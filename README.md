@@ -1,16 +1,100 @@
-# AtivaLICITEI
+<p align="center">
+  <img src="img/AtivaLICITEI_logo.png" alt="AtivaLICITEI" width="340">
+</p>
 
-**Gestão de Cotações e Custos** · Ativa Soluções Tech (uso interno)
+<h1 align="center">AtivaLICITEI</h1>
+<p align="center"><strong>Inteligência comercial, gestão de custos e análise estratégica de licitações públicas</strong></p>
+<p align="center">Uma solução desktop da Ativa Soluções Tech · Cuiabá/MT · Brasil</p>
 
-Aplicação desktop (Python, Tkinter/TTK e SQLite) para controlar as cotações de fornecedores, a composição de custos e a formação do preço de venda em licitações. Também define os limites de negociação para pregões eletrônicos.
+<p align="center">
+  <img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-3776AB">
+  <img alt="Tkinter" src="https://img.shields.io/badge/Interface-Tkinter-102B49">
+  <img alt="SQLite" src="https://img.shields.io/badge/Banco-SQLite-003B57">
+  <img alt="Windows" src="https://img.shields.io/badge/Plataforma-Windows-0078D4">
+  <img alt="MIT" src="https://img.shields.io/badge/Licen%C3%A7a-MIT-16A34A">
+</p>
+
+[Recursos](#recursos-do-sistema) · [Galeria](#galeria-de-telas) · [Instalação](#instalação-windows) · [Documentação técnica](#estrutura) · [Licença](#licença)
+
+## Sobre o projeto
+
+O **AtivaLICITEI** centraliza a busca de oportunidades, a cotação de fornecedores, a composição de custos e a análise de viabilidade econômica das licitações públicas brasileiras. Foi desenvolvido para apoiar empresas que precisam decidir quais itens disputar, quanto investir e até onde negociar sem comprometer sua rentabilidade.
+
+### Recursos do sistema
+
+| Módulo | Funcionalidade |
+|---|---|
+| Radar Licitei | Pesquisa de oportunidades por estado, município, modalidade e palavra-chave, com integração PNCP e Compras.gov.br. |
+| Gestão de licitações | Cadastro manual ou cópia do Radar, seleção de itens e validação do agrupamento por lote. |
+| Mapa de cotação | Comparação de até três fornecedores por item, preço, prazo, garantia e conformidade. |
+| Despesas e logística | Custos diretos e indiretos, rateios, transporte, equipe técnica e deslocamentos. |
+| Precificação | Preço de equilíbrio, margem mínima, simulação de lances e desconto máximo. |
+| Inteligência artificial | Análise de edital, riscos, exigências e relatório estratégico com validação do motor financeiro. |
+| Relatórios | Exportação em Excel e PDF, histórico e memória das análises. |
+| Segurança | SQLite local, backup, chaves protegidas no Windows e autorização de uso de IA em nuvem. |
+
+### Fluxo de trabalho
+
+**Buscar no Radar → Visualizar edital → Selecionar itens → Cotar fornecedores → Consolidar custos → Simular margens → Avaliar viabilidade → Decidir participação.**
+
+O sistema trabalha com valores monetários em `Decimal` e diferencia margem sobre faturamento de acréscimo sobre custo. Nenhum lance é enviado automaticamente.
+
+## Galeria de telas
+
+As imagens abaixo são **referências visuais e mockups**, não capturas certificadas da versão atual. Alguns componentes, incluindo o dashboard com widgets de clima, horário e câmbio, representam o design planejado.
+
+### 01 — Dashboard executivo
+
+Visão geral projetada com indicadores comerciais, agenda, oportunidades e widgets de clima, hora local e dólar.
+
+![Dashboard executivo do AtivaLICITEI](telas/Painel%20AtivaLICITEI%20com%20clima%2C%20hora%20e%20d%C3%B3lar.png)
+
+### 02 — Radar Licitei
+
+Pesquisa simplificada por estado e município, filtros e acesso às oportunidades de compras governamentais.
+
+![Radar Licitei](telas/Radar%20Licitei%20para%20compras%20p%C3%BAblicas.png)
+
+### 03 — Detalhes da licitação
+
+Visualização do objeto, órgão, prazos, valores, produtos, serviços e documentos vinculados.
+
+![Detalhes da licitação e itens](telas/Detalhes%20do%20preg%C3%A3o_%20pain%C3%A9is%20interativos%20e%20LED.png)
+
+### 04 — Mapa de cotação
+
+Comparação de fornecedores, composição de custos, precificação e simulação de lance.
+
+![Mapa de cotação](img/Mapa%20de%20cota%C3%A7%C3%A3o%20AtivaLICITEI.png)
+
+### 05 — Análise estratégica com IA
+
+Parecer de viabilidade, identificação de riscos e suporte à decisão comercial.
+
+![Análise estratégica com IA](telas/An%C3%A1lise%20estrat%C3%A9gica%20de%20licita%C3%A7%C3%A3o%20com%20IA-1.png)
+
+### 06 — Simulação de margens
+
+Cenários de rentabilidade de 10%, 20% e 30%, com limites de negociação e lucro projetado.
+
+![Simulação de margens](telas/Simula%C3%A7%C3%A3o%20de%20margens%20em%20licita%C3%A7%C3%A3o-2.png)
 
 ## Instalação (Windows)
 
-1. Instale o **Python 3.9 ou superior** em <https://www.python.org/downloads/>. Marque **"Add python.exe to PATH"** e mantenha a opção **"tcl/tk and IDLE"**.
-2. Dê dois cliques em **`instalar.bat`**. Ele cria o ambiente virtual `.venv`, instala OpenPyXL, OpenAI (ChatGPT), ReportLab (PDF), Requests (Radar Licitei) e pypdf (leitura de editais) e roda os testes. Na versão 2.3 o `iniciar.bat` instala sozinho o Requests e o pypdf quando eles ainda não existem no ambiente.
-3. Use **`iniciar.bat`** para abrir o sistema. Na primeira vez, se o ambiente ainda não existir, ele chama o `instalar.bat` sozinho.
+Pré-requisitos: Git e Python 3.10 ou superior com Tcl/Tk. No instalador do Python, habilite a opção de adicionar o executável ao PATH.
 
-Depois de instalado, o sistema funciona offline. Precisam de internet a IA em nuvem, as rotas e o Radar Licitei (PNCP, Compras.gov.br e IBGE). O banco é criado automaticamente na primeira execução, já com a licitação modelo.
+```powershell
+git clone https://github.com/leomarsa/ativalicitei.git
+cd ativalicitei
+.\instalar.bat
+.\iniciar.bat
+```
+
+O instalador cria o ambiente virtual, instala as dependências e executa os testes. O SQLite é inicializado na primeira execução. A internet é necessária para consultas governamentais, rotas e serviços de IA em nuvem; as funções locais de cálculo permanecem disponíveis offline.
+
+Para atualizar uma instalação clonada, faça backup dos dados antes de executar `git pull --ff-only` e novamente `instalar.bat`.
+
+## Documentação técnica
 
 ## Estrutura
 
@@ -226,16 +310,10 @@ Mudanças futuras de estrutura serão feitas por migrações numeradas (`PRAGMA 
 
 Os erros inesperados ficam registrados em `database\erros.log`.
 
-## Reinstalação por Git (Windows)
+## Privacidade e dados locais
 
-Instale Git e Python 3.10 ou superior com Tcl/Tk. Execute:
+O banco de dados de produção, credenciais, backups e exportações não fazem parte do repositório. Para migrar uma instalação, restaure um backup confiável separadamente. Configure as chaves de API no novo computador.
 
-```powershell
-git clone https://github.com/leomarsa/ativalicitei.git
-cd ativalicitei
-.\instalar.bat
-.\iniciar.bat
-```
+## Licença
 
-O banco SQLite é criado na primeira execução. Banco comercial, backups, exportações e chaves de API ficam fora do Git. Restaure os dados separadamente a partir de um backup e configure suas próprias chaves. Os mockups em telas/ são referências visuais, não funcionalidades garantidas.
-
+Distribuído sob a [licença MIT](LICENSE).
