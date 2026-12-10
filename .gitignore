@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.py[cod]
+/database/
+/backups/
+/exports/
+/cache/
+/logs/
+/editais/
+.env
+.env.*
+*.key
+*.pem
+*.db
+*.db-*
+*.sqlite*
+
