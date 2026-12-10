@@ -30,7 +30,7 @@ import licitacoes  # noqa: E402
 import relatorios  # noqa: E402
 from calculos import ZERO, de_db, fmt_moeda, fmt_pct, fmt_qtd, para_campo, resumir_licitacao  # noqa: E402
 
-VERSAO = "2.7"
+VERSAO = "2.8"
 LOG = os.path.join(BASE_DIR, "database", "erros.log")
 
 # Ícones (fonte Segoe MDL2 Assets do Windows; símbolos simples como alternativa)
@@ -49,6 +49,7 @@ ICONES_MDL2["automacoes"], ICONES_TEXTO["automacoes"] = "\uE945", "ϟ"
 ICONES_MDL2["whatsapp"], ICONES_TEXTO["whatsapp"] = "\uE8BD", "✆"
 ICONES_MDL2["agente"], ICONES_TEXTO["agente"] = "\uE99A", "☺"
 ICONES_MDL2["historico"], ICONES_TEXTO["historico"] = "\uE81C", "↺"
+ICONES_MDL2["sair"], ICONES_TEXTO["sair"] = "\uF3B1", "⎋"   # v2.8 - botão Sair do menu lateral
 # Barra lateral (paleta do Dashboard v2.4): azul-marinho com item ativo em verde
 LATERAL, LATERAL_ATIVO, LATERAL_HOVER = "#102B49", "#16A34A", "#1B3B60"
 
@@ -147,7 +148,7 @@ class App(tk.Tk):
         arq.add_command(label="Salvar backup como…", command=lambda: self.backup(escolher=True))
         arq.add_command(label="Abrir pasta de backups", command=lambda: abrir_no_sistema(database.BACKUP_DIR))
         arq.add_separator()
-        arq.add_command(label="Sair", command=self.sair)
+        arq.add_command(label="Sair", command=self.sair_confirmando)
         m.add_cascade(label="Arquivo", menu=arq)
 
         lic = tk.Menu(m, tearoff=0)
@@ -186,6 +187,7 @@ class App(tk.Tk):
         cfg.add_command(label="WhatsApp Connect (Evolution API)…", command=self.abrir_whatsapp)
         cfg.add_command(label="Automações e Worker…", command=self.abrir_automacoes)
         cfg.add_command(label="Agente de IA…", command=self.abrir_agente)
+        cfg.add_command(label="Histórico (execuções, mensagens e Worker)…", command=self.abrir_historico)
         cfg.add_command(label="Tipos de Despesas…", command=self.tipos_despesa)
         cfg.add_command(label="Dados da empresa e rotas…", command=self.dados_empresa)
         cfg.add_command(label="Veículos…", command=self.veiculos)
@@ -265,13 +267,9 @@ class App(tk.Tk):
         self.pw.add(self.painel, weight=3)
 
         # ---- barra de status
-        rod = tk.Frame(self, bg=E.BRANCO, highlightbackground=E.BORDA, highlightthickness=1)
-        rod.grid(row=1, column=1, sticky="ew")
-        self.lb_banco = tk.Label(rod, text="●", fg=E.POSITIVO, bg=E.BRANCO, font=(E.FONTE, 11))
-        self.lb_banco.pack(side="left", padx=(16, 4), pady=4)
-        tk.Label(rod, text="Banco conectado · SQLite local", fg=E.POSITIVO, bg=E.BRANCO, font=E.F_PEQUENA).pack(side="left")
-        self.lb_status = tk.Label(rod, text="", fg=E.TEXTO_SUAVE, bg=E.BRANCO, font=E.F_PEQUENA)
-        self.lb_status.pack(side="right", padx=16)
+        self.rodape = RodapeGlobal(self)
+        self.rodape.grid(row=1, column=1, sticky="ew")
+        self.lb_banco, self.lb_status = self.rodape.lb_banco, self.rodape.lb_status
 
     def _montar_lateral(self):
         lat = tk.Frame(self, bg=LATERAL, width=236)
@@ -298,15 +296,8 @@ class App(tk.Tk):
             nome.pack(side="left")
             tk.Label(nome, text="Ativa", fg=E.BRANCO, bg=LATERAL, font=(E.FONTE, 16, "bold")).pack(side="left")
             tk.Label(nome, text="LICITEI", fg="#2EC4B6", bg=LATERAL, font=(E.FONTE, 16)).pack(side="left")
-        tk.Label(lat, text="Gestão de Cotações e Custos", fg="#B8C7D1", bg=LATERAL,
-                 font=(E.FONTE, 9)).pack(anchor="w", padx=22, pady=(4, 14))
-
-        dev = tk.Label(lat, text=f"{creditos.CURTO}\n{creditos.SITE_CURTO}", fg="#7F97A6", bg=LATERAL,
-                       font=(E.FONTE, 7), justify="left", cursor="hand2")
-        dev.pack(side="bottom", anchor="w", padx=22, pady=(0, 10))
-        dev.bind("<Button-1>", lambda e: creditos.abrir_site())
-        tk.Label(lat, text=f"Ativa Soluções Tech\nversão {VERSAO}", fg="#7F97A6", bg=LATERAL,
-                 font=(E.FONTE, 8), justify="left").pack(side="bottom", anchor="w", padx=22, pady=(6, 2))
+        tk.Frame(lat, bg=LATERAL, height=18).pack(fill="x")   # respiro entre a logomarca e o menu
+        # v2.8: abaixo do botão Sair não há mais nada (créditos, versão e banco ficam no rodapé global / Sobre)
 
         self.nav = {}
         for chave, rotulo, acao in (("dashboard", "Dashboard", self.abrir_dashboard),
@@ -316,15 +307,16 @@ class App(tk.Tk):
                                     ("cotacoes", "Cotações", lambda: self.tv.focus_set()),
                                     ("despesas", "Despesas", lambda: self._popup("despesas")),
                                     ("ia", "Análise IA", lambda: self.abrir_analise("diagnostico")),
+                                    ("relatorios", "Relatórios", lambda: self._popup("relatorios")),
                                     ("automacoes", "Automações", self.abrir_automacoes),
                                     ("whatsapp", "WhatsApp Connect", self.abrir_whatsapp),
-                                    ("agente", "Agente de IA", self.abrir_agente),
-                                    ("historico", "Histórico", self.abrir_historico),
-                                    ("relatorios", "Relatórios", lambda: self._popup("relatorios")),
                                     ("config", "Configurações", self.configuracoes)):
             if chave in ("cotacoes", "despesas", "ia"):  # telas que trabalham sobre o mapa de cotação
                 acao = (lambda a: lambda: (self._mostrar_mapa(), a()))(acao)
             self.nav[chave] = self._botao_nav(lat, chave, rotulo, acao)
+        # Agente de IA e Histórico continuam acessíveis pela Central de Automações e pelo menu Configurações
+        tk.Frame(lat, bg="#2C4A6B", height=1).pack(fill="x", padx=20, pady=(10, 8))
+        self.bt_sair = self._botao_nav(lat, "sair", "Sair", self.sair_confirmando)
         self._marcar_nav("cotacoes")
 
     def _botao_nav(self, pai, chave, rotulo, acao):
@@ -358,6 +350,8 @@ class App(tk.Tk):
                 chave = "radar"
             elif getattr(self, "dashboard", None) is not None and self.dashboard.winfo_ismapped():
                 chave = "dashboard"
+        if chave in ("agente", "historico"):   # telas abertas a partir de Automações
+            chave = "automacoes"
         for k, b in self.nav.items():
             b["pintar"](LATERAL_ATIVO if k == chave else LATERAL)
 
@@ -648,10 +642,10 @@ class App(tk.Tk):
 
     def atualizar_status(self):
         st = database.estatisticas()
-        self.lb_status.configure(
-            text=f"{st['caminho']}   ·   {st['licitacoes']} licitações · {st['itens']} itens · "
-                 f"{st['fornecedores']} fornecedores   ·   {st['tamanho_kb']:.0f} KB   ·   "
-                 f"atualizado às {datetime.now():%H:%M:%S}")
+        self.rodape.definir_status(
+            st['caminho'], f"{st['licitacoes']} licitações · {st['itens']} itens · "
+                           f"{st['fornecedores']} fornecedores  ·  {st['tamanho_kb']:.0f} KB  ·  "
+                           f"atualizado às {datetime.now():%H:%M:%S}")
 
     def resumo_de(self, lid):
         lic = licitacoes.obter(lid)
@@ -987,6 +981,19 @@ class App(tk.Tk):
     def sobre(self):
         DialogoSobre(self)
 
+    def sair_confirmando(self):
+        """Botão Sair (menu lateral / Arquivo): pede confirmação. O Worker, se ativo, é um processo independente e
+        continua rodando; só a interface é encerrada."""
+        import automacao_dados as AD
+        try:
+            worker = AD.worker_ativo()
+        except Exception:  # noqa: BLE001
+            worker = False
+        msg = "Deseja encerrar o AtivaLICITEI?" + (
+            "\n\nO AtivaLICITEI Worker continuará executando as automações em segundo plano." if worker else "")
+        if E.confirmar(self, "Sair", msg):
+            self.sair()
+
     def sair(self):
         if self._confirmar_descarte():
             database.fechar()
@@ -997,6 +1004,104 @@ class App(tk.Tk):
         registrar_erro(texto)
         messagebox.showerror("Erro inesperado",
                              f"Ocorreu um erro inesperado:\n\n{val}\n\nDetalhes registrados em:\n{LOG}", parent=self)
+
+
+class RodapeGlobal(tk.Frame):
+    """Barra de status global (única, abaixo de todas as telas): banco à esquerda, crédito do desenvolvedor
+    centralizado na largura total e estatísticas à direita. O texto da direita é abreviado (o caminho primeiro)
+    quando falta espaço, para nunca sobrepor o centro."""
+
+    SITE = "https://lsabrasil.com.br"
+    COR_LINK = "#102B49"
+
+    def __init__(self, master):
+        import tkinter.font as tkfont
+        super().__init__(master, bg=E.BRANCO, highlightbackground=E.BORDA, highlightthickness=1, height=28)
+        self.pack_propagate(False)
+        self.grid_propagate(False)
+        self._fonte = tkfont.Font(font=E.F_PEQUENA)
+        esq = tk.Frame(self, bg=E.BRANCO)
+        esq.place(x=0, rely=0.5, anchor="w")
+        self.lb_banco = tk.Label(esq, text="●", fg=E.POSITIVO, bg=E.BRANCO, font=(E.FONTE, 11))
+        self.lb_banco.pack(side="left", padx=(16, 4))
+        tk.Label(esq, text="Banco conectado · SQLite local", fg=E.POSITIVO, bg=E.BRANCO, font=E.F_PEQUENA).pack(
+            side="left")
+        self.esq = esq
+        centro = tk.Frame(self, bg=E.BRANCO)
+        centro.place(relx=0.5, rely=0.5, anchor="center")
+        tk.Label(centro, text="Desenvolvido por", fg=E.TEXTO_SUAVE, bg=E.BRANCO, font=E.F_PEQUENA).pack(side="left")
+        self.lb_site = tk.Label(centro, text=self.SITE, fg=self.COR_LINK, bg=E.BRANCO, cursor="hand2",
+                                font=(E.FONTE, 9, "bold"))
+        self.lb_site.pack(side="left", padx=(4, 0))
+        self.lb_site.bind("<Button-1>", lambda e: self.abrir_site())
+        self.lb_site.bind("<Enter>", lambda e: self.lb_site.configure(font=(E.FONTE, 9, "bold", "underline")))
+        self.lb_site.bind("<Leave>", lambda e: self.lb_site.configure(font=(E.FONTE, 9, "bold")))
+        self.centro = centro
+        self.lb_status = tk.Label(self, text="", fg=E.TEXTO_SUAVE, bg=E.BRANCO, font=E.F_PEQUENA, anchor="e")
+        self.lb_status.place(relx=1.0, x=-16, rely=0.5, anchor="e")
+        self.lb_status.bind("<Enter>", self._dica)
+        self.lb_status.bind("<Leave>", lambda e: self._fechar_dica())
+        self._janela_dica = None
+        self._caminho, self._resto = "", ""
+        # altura original da barra (rótulos + 4 px de margem), calculada para a escala de fonte do Windows
+        self.update_idletasks()
+        self.configure(height=max(esq.winfo_reqheight(), centro.winfo_reqheight()) + 10)
+        self.bind("<Configure>", lambda e: self._ajustar())
+
+    def abrir_site(self):
+        import webbrowser
+        webbrowser.open(self.SITE)
+
+    def _dica(self, _=None):
+        """Mostra o texto completo (caminho do banco inteiro) quando ele foi abreviado."""
+        self._fechar_dica()
+        completo = f"{self._caminho}  ·  {self._resto}" if self._caminho else self._resto
+        if not completo or completo == self.lb_status.cget("text"):
+            return
+        t = self._janela_dica = tk.Toplevel(self)
+        t.wm_overrideredirect(True)
+        tk.Label(t, text=completo, bg="#102B49", fg="#FFFFFF", font=E.F_PEQUENA, padx=8, pady=4).pack()
+        t.update_idletasks()
+        x = self.winfo_rootx() + self.winfo_width() - t.winfo_reqwidth() - 8
+        t.wm_geometry(f"+{max(0, x)}+{self.winfo_rooty() - t.winfo_reqheight() - 4}")
+
+    def _fechar_dica(self):
+        if self._janela_dica is not None:
+            self._janela_dica.destroy()
+            self._janela_dica = None
+
+    def definir_status(self, caminho: str, resto: str):
+        self._caminho, self._resto = caminho or "", resto or ""
+        self._ajustar()
+
+    def _ajustar(self):
+        total = self.winfo_width()
+        cam, resto = self._caminho, self._resto
+        if total <= 1:
+            self.lb_status.configure(text=f"{cam}  ·  {resto}" if cam else resto)
+            return
+        cw = self.centro.winfo_reqwidth()
+        livre = max(0, total // 2 - cw // 2 - 16 - 16)       # espaço à direita do bloco central
+        f = self._fonte
+        nome = os.path.basename(cam)
+        pasta = os.path.basename(os.path.dirname(cam))
+        candidatos = [f"{cam}  ·  {resto}" if cam else resto]
+        if cam:                                              # o caminho é abreviado primeiro
+            candidatos += [f"…{os.sep}{pasta}{os.sep}{nome}  ·  {resto}", f"{nome}  ·  {resto}",
+                           f"{nome}  ·  {resto.replace('atualizado às ', '')}",
+                           resto.replace("atualizado às ", "")]   # caminho completo fica na dica (passar o mouse)
+        texto = next((t for t in candidatos if f.measure(t) <= livre), None)
+        if texto is None:
+            texto = candidatos[-1]
+            while texto and f.measure(texto + "…") > livre:
+                texto = texto[:-1]
+            texto = texto + "…" if texto else ""
+        self.lb_status.configure(text=texto)
+        # o bloco da esquerda nunca encosta no centro: some quando não há espaço
+        if self.esq.winfo_reqwidth() + 24 > total // 2 - cw // 2:
+            self.esq.place_forget()
+        elif not self.esq.winfo_ismapped():
+            self.esq.place(x=0, rely=0.5, anchor="w")
 
 
 class DialogoPercentuais(E.Dialogo):

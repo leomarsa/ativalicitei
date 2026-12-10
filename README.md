@@ -82,25 +82,46 @@ Cenários de rentabilidade de 10%, 20% e 30%, com limites de negociação e lucr
 
 ![Simulação de margens](telas/Simula%C3%A7%C3%A3o%20de%20margens%20em%20licita%C3%A7%C3%A3o-2.png)
 
-### 07 — WhatsApp Connect (Evolution API)
+### 07 — Menu lateral e rodapé global (versão 2.8)
 
-![WhatsApp Connect](telas/v27_1_whatsapp_inicial.png)
+Menu na ordem Dashboard, Radar Licitei, Licitações, Fornecedores, Cotações, Despesas, Análise IA, Relatórios,
+Automações, WhatsApp Connect e Configurações, com o botão **Sair** abaixo de uma linha divisória. O rodapé único
+mostra o banco à esquerda, o crédito **Desenvolvido por https://lsabrasil.com.br** (clicável) no centro e as
+estatísticas do banco à direita.
 
-### 08 — Automações e Radar Automático
+![Dashboard com o menu lateral e o rodapé](telas/v28_01_dashboard.png)
 
-![Automações](telas/v27_5_automacoes.png)
+![Radar Licitei](telas/v28_02_radar.png)
 
-![Editor de monitor](telas/v27_6_editor_monitor.png)
+![Mapa de cotação](telas/v28_03_cotacoes.png)
 
-### 09 — AtivaLICITEI Worker
+![Fornecedores](telas/v28_05_fornecedores.png)
 
-![Worker](telas/v27_7_worker.png)
+### 08 — Central de Automações
 
-### 10 — Agente de IA e Histórico
+![Central de Automações](telas/v28_08_automacoes_central.png)
 
-![Agente de IA](telas/v27_8_agente.png)
+### 09 — Cadastro de automação
 
-![Histórico](telas/v27_9_historico.png)
+![Cadastro de automação — dados e palavras-chave](telas/v28_09_cadastro_automacao.png)
+
+![Cadastro de automação — filtros, fonte e frequência](telas/v28_10_cadastro_filtros.png)
+
+![Cadastro de automação — envio, destinatários, IA e ações](telas/v28_11_cadastro_envio_ia.png)
+
+### 10 — Execução manual com progresso real
+
+![Execução com barra de progresso](telas/v28_12_execucao_progresso.png)
+
+### 11 — Worker, WhatsApp Connect, Agente de IA e Histórico
+
+![Worker](telas/v28_13_worker.png)
+
+![WhatsApp Connect](telas/v28_14_whatsapp.png)
+
+![Agente de IA](telas/v28_15_agente_ia.png)
+
+![Histórico](telas/v28_16_historico.png)
 
 ## Instalação (Windows)
 
@@ -123,7 +144,7 @@ Para atualizar uma instalação clonada, faça backup dos dados antes de executa
 
 ```text
 C:\AtivaLICITEI\
-├── main.py            janela principal (menu lateral, Dashboard, mapa de cotação, Radar)
+├── main.py            janela principal (menu lateral, rodapé global, Dashboard, mapa de cotação, Radar)
 ├── dashboard.py       Dashboard (tela inicial): clima, relógio, dólar, cards, etapas, prazos, alertas
 ├── dashboard_dados.py indicadores, prazos, alertas, configurações e cache do Dashboard (SQLite)
 ├── dashboard_api.py   Open-Meteo (clima), AwesomeAPI e PTAX/Banco Central (dólar), fusos horários
@@ -163,7 +184,8 @@ C:\AtivaLICITEI\
 ├── compatibilidade.py pontuação 0–100 em relação ao portfólio (determinística + IA opcional)
 ├── agente_whatsapp.py Agente de IA pelo WhatsApp (comandos, confirmações, respostas)
 ├── worker.py / worker_controle.py  AtivaLICITEI Worker (APScheduler) e controle/autostart
-├── automacoes.py      telas Automações, editor de monitor, Agente de IA e Histórico
+├── automacoes.py      Central de Automações, Cadastro de automação, progresso, Agente de IA e Histórico
+├── automacao_modelos.py 12 modelos de automação (oferecidos no cadastro, nunca ativados sozinhos)
 ├── painel_ui.py       componentes visuais das telas da versão 2.7
 ├── iniciar_worker.bat inicia o Worker em segundo plano
 ├── docs\              guia da Evolution API e do Worker
@@ -285,6 +307,26 @@ Cores: verde (margem desejada), amarelo (aceitável), laranja (abaixo da mínima
 - Todos os provedores recebem as mesmas instruções e os mesmos dados. As chaves ficam protegidas pelo Windows (DPAPI) em `%APPDATA%\AtivaLICITEI`; as variáveis `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY` e `OPENAI_API_KEY` têm prioridade. Nomes de fornecedores, CNPJ, órgão, endereços completos, placas e observações não são enviados. Números são sempre do Python; valor em R$ citado pela IA que não exista nos cálculos é sinalizado. A chamada roda em segundo plano.
 
 Nenhum lance é enviado automaticamente. A participação e cada lance exigem validação humana.
+
+## Cadastro de Automações e Radar Automático (versão 2.8)
+
+Guia completo: [docs/AUTOMACOES.md](docs/AUTOMACOES.md).
+
+- **Central de Automações**: indicadores (cadastradas, ativas, pausadas, oportunidades, alertas enviados, última e
+  próxima execução, serviço), lista com categoria, região, frequência, oportunidades e status
+  (Ativa / Pausada / Executando / Erro) e as abas Histórico (filtros por período, automação e status),
+  Oportunidades e Worker.
+- **Cadastro de automação** (página no padrão do mockup): palavras de inclusão (OU, E, expressão exata ou
+  correspondência inteligente por IA) e de exclusão (com prioridade ou por contexto), Brasil inteiro, regiões,
+  estados e municípios do IBGE, modalidades e situações, faixa de valor, sigilosas, mínimo de itens, prazo mínimo,
+  fontes PNCP / Compras.gov.br, frequência (15 min a diária ou horários), janela, dias, fuso (America/Cuiaba por
+  padrão), horários de envio separados da busca, destinatários autorizados, análise IA com pontuação mínima,
+  tipos de notificação e ações automáticas.
+- **12 modelos** prontos (Painéis LED, lousas, totens, CFTV, redes...) oferecidos no campo “Usar modelo”;
+  nenhum é cadastrado nem ativado sozinho.
+- **Execução manual** com barra de progresso real (fonte, página, registros, tempo, compatíveis e etapa) em
+  segundo plano.
+- Sem lances, propostas ou importações automáticas; a IA não inventa custos, valores ou margens.
 
 ## WhatsApp Connect, Radar Automático, Worker e Agente de IA (versão 2.7)
 
@@ -411,7 +453,7 @@ Para rodar os testes: `.venv\Scripts\python.exe -m unittest discover -s tests`
 
 ## Banco de dados
 
-O banco fica em `database\ativalicitei.db` e tem as tabelas `licitacoes`, `itens`, `fornecedores`, `cotacoes`, `custos`, `precificacao` `configuracoes`, `tipos_despesa`, `despesas` (lançamentos da composição), `premissas_licitacao`, `analises` (histórico de pareceres), `uso_ia` (tokens consumidos), `empresa`, `locais_saida`, `veiculos`, `destinos`, `trajetos`, `alternativas_execucao`, `provedores_ia` e, desde a versão 7, `radar_licitacoes`, `radar_itens`, `radar_documentos`, `radar_favoritos`, `radar_consultas`, `radar_configuracoes`, `radar_logs`, `ibge_estados` e `ibge_municipios` e, desde a versão 8, `prazos`, `alertas`, `dashboard_config`, `dashboard_cache` e `dashboard_insights`. Na versão 9 a tabela `provedores_ia` aceita o tipo `anthropic` e ganhou `limite_custo_mes`; na 10, `radar_consultas` ganhou `chave` (filtros normalizados) e `duracao_ms`, `radar_licitacoes` ganhou `detalhes_em`, e foram criados índices para o cache. Na versão 11 vieram as tabelas do WhatsApp (`whatsapp_config`, `whatsapp_instancias`, `whatsapp_autorizados`, `whatsapp_mensagens`, `whatsapp_eventos`); na 12, as das automações (`automacao_config`, `automacao_monitores`, `automacao_execucoes`, `automacao_vistos`, `automacao_notificacoes`, `travas`, `worker_estado`, `worker_eventos`); na 13, `agente_confirmacoes`, `agente_interacoes` e `radar_pontuacoes`. O banco passa a usar o modo WAL (acesso simultâneo do programa e do Worker). Versão atual do esquema: 13. Ele usa chaves estrangeiras e consultas parametrizadas.
+O banco fica em `database\ativalicitei.db` e tem as tabelas `licitacoes`, `itens`, `fornecedores`, `cotacoes`, `custos`, `precificacao` `configuracoes`, `tipos_despesa`, `despesas` (lançamentos da composição), `premissas_licitacao`, `analises` (histórico de pareceres), `uso_ia` (tokens consumidos), `empresa`, `locais_saida`, `veiculos`, `destinos`, `trajetos`, `alternativas_execucao`, `provedores_ia` e, desde a versão 7, `radar_licitacoes`, `radar_itens`, `radar_documentos`, `radar_favoritos`, `radar_consultas`, `radar_configuracoes`, `radar_logs`, `ibge_estados` e `ibge_municipios` e, desde a versão 8, `prazos`, `alertas`, `dashboard_config`, `dashboard_cache` e `dashboard_insights`. Na versão 9 a tabela `provedores_ia` aceita o tipo `anthropic` e ganhou `limite_custo_mes`; na 10, `radar_consultas` ganhou `chave` (filtros normalizados) e `duracao_ms`, `radar_licitacoes` ganhou `detalhes_em`, e foram criados índices para o cache. Na versão 11 vieram as tabelas do WhatsApp (`whatsapp_config`, `whatsapp_instancias`, `whatsapp_autorizados`, `whatsapp_mensagens`, `whatsapp_eventos`); na 12, as das automações (`automacao_config`, `automacao_monitores`, `automacao_execucoes`, `automacao_vistos`, `automacao_notificacoes`, `travas`, `worker_estado`, `worker_eventos`); na 13, `agente_confirmacoes`, `agente_interacoes` e `radar_pontuacoes`. O banco passa a usar o modo WAL (acesso simultâneo do programa e do Worker). Na versão 14 (cadastro de automações) as tabelas existentes foram ampliadas em vez de duplicadas: `automacao_monitores` ganhou descrição, categoria, prioridade, operador, regra de exclusão, regiões, situações, sigilosas, mínimo de itens, prazo mínimo, horários e modo de envio, fuso, tipos de notificação e ações; `automacao_vistos` ganhou classificação, oportunidade e contagem de alterações; `automacao_execucoes` ganhou fonte, descartados, análises IA e falhas; e foram criadas `automacao_fila_alertas` (envios agrupados) e `automacao_entregas` (o que cada destinatário já recebeu, sem repetição). Versão atual do esquema: 14. Ele usa chaves estrangeiras e consultas parametrizadas.
 
 Os valores são gravados como texto decimal exato. `NULL` significa "não informado".
 

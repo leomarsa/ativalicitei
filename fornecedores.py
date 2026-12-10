@@ -128,7 +128,7 @@ class JanelaFornecedores(E.Dialogo):
         corpo = ttk.Frame(self, padding=16)
         corpo.pack(fill="both", expand=True)
         corpo.columnconfigure(0, weight=3)
-        corpo.columnconfigure(1, weight=2)
+        corpo.columnconfigure(1, weight=2, minsize=380)   # o formulário nunca corta os botões
         corpo.rowconfigure(1, weight=1)
 
         ttk.Label(corpo, text="Fornecedores", style="Titulo.TLabel").grid(row=0, column=0, sticky="w")
@@ -152,10 +152,13 @@ class JanelaFornecedores(E.Dialogo):
         for i, (k, rot, larg) in enumerate(CAMPOS):
             E.campo(form, i, 0, rot, self.vars[k], larg)
         botoes = ttk.Frame(form)
-        botoes.grid(row=len(CAMPOS), column=0, columnspan=2, sticky="e", pady=(12, 0))
-        ttk.Button(botoes, text="Novo", command=self.limpar).pack(side="left", padx=4)
-        ttk.Button(botoes, text="Excluir", style="Perigo.TButton", command=self.excluir).pack(side="left", padx=4)
-        ttk.Button(botoes, text="Salvar", style="Accent.TButton", command=self.salvar).pack(side="left", padx=4)
+        botoes.grid(row=len(CAMPOS), column=0, columnspan=2, sticky="ew", pady=(12, 0))
+        for i, (txt, estilo, cmd) in enumerate((("Novo", "TButton", self.limpar),
+                                                ("Excluir", "Perigo.TButton", self.excluir),
+                                                ("Salvar", "Accent.TButton", self.salvar))):
+            botoes.columnconfigure(i, weight=1, uniform="bt")
+            ttk.Button(botoes, text=txt, style=estilo, command=cmd, width=8).grid(
+                row=0, column=i, sticky="ew", padx=(0 if i == 0 else 4, 0 if i == 2 else 4))
 
         ttk.Label(corpo, text="Fornecedores digitados nas cotações também são cadastrados aqui automaticamente.",
                   style="Suave.TLabel").grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 0))
@@ -218,4 +221,3 @@ class JanelaFornecedores(E.Dialogo):
         self.recarregar()
         if self.ao_alterar:
             self.ao_alterar()
-
