@@ -23,7 +23,8 @@ import database
 
 FMT = "%Y-%m-%d %H:%M:%S"
 FREQUENCIAS = (("15", "A cada 15 minutos"), ("30", "A cada 30 minutos"), ("60", "A cada 1 hora"),
-               ("120", "A cada 2 horas"), ("diaria", "Diária"), ("horarios", "Horários personalizados"))
+               ("120", "A cada 2 horas"), ("360", "A cada 6 horas"), ("720", "A cada 12 horas"),
+               ("diaria", "Uma vez por dia"), ("horarios", "Horários personalizados"))
 NOME_FREQ = dict(FREQUENCIAS)
 DIAS = ("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
 FONTES = (("ambas", "PNCP + Compras.gov.br"), ("pncp", "Somente PNCP"), ("compras", "Somente Compras.gov.br"))
@@ -50,7 +51,58 @@ CONFIG_PADRAO = {
     "agente_saudacao": "",
 }
 
-_SEG_POR_FREQ = {"15": 15, "30": 30, "60": 60, "120": 120}
+_SEG_POR_FREQ = {"15": 15, "30": 30, "60": 60, "120": 120, "360": 360, "720": 720}   # minutos
+
+FUSO_PADRAO = "America/Cuiaba"
+PRIORIDADES = (("alta", "Alta"), ("media", "Média"), ("baixa", "Baixa"))
+OPERADORES = (("ou", "OU – qualquer palavra"), ("e", "E – todas as palavras"), ("exata", "Expressão exata"),
+              ("ia", "Correspondência inteligente (IA)"))
+REGRAS_EXCLUSAO = (("prioritaria", "Exclusão sempre tem prioridade"),
+                   ("contexto", "Excluir só se a inclusão aparecer apenas dentro do termo excluído"))
+# Regiões do IBGE (siglas oficiais): usadas para expandir a seleção em estados.
+REGIOES = {"Norte": ("AC", "AM", "AP", "PA", "RO", "RR", "TO"),
+           "Nordeste": ("AL", "BA", "CE", "MA", "PB", "PE", "PI", "RN", "SE"),
+           "Centro-Oeste": ("DF", "GO", "MS", "MT"),
+           "Sudeste": ("ES", "MG", "RJ", "SP"),
+           "Sul": ("PR", "RS", "SC")}
+UFS = tuple(sorted(u for us in REGIOES.values() for u in us))
+SITUACOES = (("abertas", "Abertas"), ("recebendo", "Com propostas em recebimento"),
+             ("recentes", "Publicadas recentemente (7 dias)"), ("retificadas", "Retificadas"),
+             ("republicadas", "Republicadas"), ("encerrando", "Com encerramento próximo"))
+TIPOS_NOTIFICACAO = (("nova", "Nova licitação encontrada"), ("alta_prioridade", "Oportunidade de alta prioridade"),
+                     ("alteracao", "Alteração de edital"), ("republicacao", "Republicação"),
+                     ("prazo", "Mudança de prazo"), ("encerramento", "Encerramento próximo"),
+                     ("resumo_diario", "Resumo diário"), ("falha", "Falha de monitoramento"))
+TIPOS_PADRAO = "nova,alta_prioridade,alteracao,republicacao,prazo,encerramento"
+ACOES = (("registrar_radar", "Registrar no Radar"), ("favoritar", "Adicionar aos favoritos"),
+         ("analisar_ia", "Analisar com IA"), ("gerar_resumo", "Gerar resumo"),
+         ("whatsapp", "Enviar alerta WhatsApp"), ("relatorio", "Gerar relatório (PDF)"),
+         ("aprovar_importacao", "Solicitar aprovação para importar"))
+MODOS_ENVIO = (("imediato", "Imediato (a cada execução)"), ("resumo", "Agrupado nos horários de envio"))
+CLASSES = ((80, "alta", "Alta prioridade"), (60, "interessante", "Oportunidade interessante"),
+           (40, "avaliar", "Necessita avaliação"), (0, "baixa", "Baixa compatibilidade"))
+
+
+def classificar(p) -> tuple:
+    """(código, rótulo) da faixa de compatibilidade: 80-100 alta, 60-79 interessante, 40-59 avaliar, 0-39 baixa."""
+    if p is None:
+        return "nao_avaliada", "Não avaliada"
+    for minimo, cod, rot in CLASSES:
+        if p >= minimo:
+            return cod, rot
+    return "baixa", "Baixa compatibilidade"
+
+
+def _conjunto(texto) -> set:
+    return {x.strip() for x in re.split(r"[,; ]+", str(texto or "")) if x.strip()}
+
+
+def ufs_efetivas(m: dict) -> list:
+    """Estados escolhidos + estados das regiões escolhidas. Lista vazia = Brasil inteiro."""
+    ufs = _conjunto((m.get("ufs") or "").upper())
+    for r in [x for x in (m.get("regioes") or "").split(",") if x]:
+        ufs |= set(REGIOES.get(r, ()))
+    return sorted(ufs)
 
 
 def _con():
@@ -158,9 +210,6 @@ def validar(m: dict) -> dict:
         mun = json.loads(mun) if mun.strip().startswith("[") else []
     d["municipios"] = json.dumps([{"uf": x["uf"], "codigo": str(x["codigo"]), "nome": x.get("nome", "")}
                                   for x in mun if x.get("codigo")], ensure_ascii=False)
-    for x in json.loads(d["municipios"]):
-        if ufs and x["uf"] not in ufs:
-            raise ErroMonitor(f"O município {x['nome']} não pertence aos estados selecionados.")
     mods = sorted({int(x) for x in re.split(r"[,; ]+", str(d.get("modalidades") or "")) if str(x).strip()})
     d["modalidades"] = ",".join(str(x) for x in mods)
     d["valor_min"], d["valor_max"] = _decimal(d.get("valor_min")), _decimal(d.get("valor_max"))
@@ -199,12 +248,92 @@ def validar(m: dict) -> dict:
     d["status"] = d.get("status") or "ativo"
     if d["status"] not in ("ativo", "pausado"):
         raise ErroMonitor("Situação inválida.")
+    # ---- v2.8: cadastro de automações
+    d["descricao"] = (d.get("descricao") or "").strip()[:500]
+    d["categoria"] = (d.get("categoria") or "").strip()[:80]
+    d["prioridade"] = d.get("prioridade") or "media"
+    if d["prioridade"] not in dict(PRIORIDADES):
+        raise ErroMonitor("Prioridade inválida.")
+    d["operador"] = d.get("operador") or "ou"
+    if d["operador"] not in dict(OPERADORES):
+        raise ErroMonitor("Operador das palavras-chave inválido.")
+    d["regra_exclusao"] = d.get("regra_exclusao") or "prioritaria"
+    if d["regra_exclusao"] not in dict(REGRAS_EXCLUSAO):
+        raise ErroMonitor("Regra de exclusão inválida.")
+    regs = [r.strip() for r in (d.get("regioes") or "").split(",") if r.strip()]
+    if any(r not in REGIOES for r in regs):
+        raise ErroMonitor("Região inválida.")
+    d["regioes"] = ",".join(sorted(set(regs)))
+    if any(u not in UFS for u in ufs):
+        raise ErroMonitor("Estado inválido: " + ", ".join(u for u in ufs if u not in UFS))
+    efetivas = ufs_efetivas(d)
+    for x in json.loads(d["municipios"]):
+        if efetivas and x["uf"] not in efetivas:
+            raise ErroMonitor(f"O município {x['nome']} não pertence aos estados/regiões selecionados.")
+    sits = sorted(_conjunto(d.get("situacoes")))
+    if any(x not in dict(SITUACOES) for x in sits):
+        raise ErroMonitor("Situação de licitação inválida.")
+    d["situacoes"] = ",".join(sits)
+    d["incluir_sigiloso"] = 0 if d.get("incluir_sigiloso", 1) in (0, False, "0") else 1
+    for k, rot, maximo in (("min_itens", "quantidade mínima de itens", 100000),
+                           ("prazo_min_dias", "prazo mínimo restante (dias)", 365),
+                           ("dias_encerramento", "aviso de encerramento próximo (dias)", 60)):
+        v = d.get(k)
+        if v in (None, ""):
+            d[k] = 3 if k == "dias_encerramento" else None
+            continue
+        try:
+            d[k] = int(str(v).strip())
+        except ValueError:
+            raise ErroMonitor(f"Informe um número inteiro em {rot}.") from None
+        if d[k] < 0 or d[k] > maximo:
+            raise ErroMonitor(f"Valor fora do limite em {rot}.")
+    he = [_horario(h) for h in lista_texto(d.get("horarios_envio"))]
+    d["horarios_envio"] = ",".join(sorted({h.strftime("%H:%M") for h in he if h}))
+    d["modo_envio"] = d.get("modo_envio") or "imediato"
+    if d["modo_envio"] not in dict(MODOS_ENVIO):
+        raise ErroMonitor("Modo de envio inválido.")
+    if d["modo_envio"] == "resumo" and not d["horarios_envio"]:
+        raise ErroMonitor("Informe os horários de envio dos resumos (ex.: 08:00, 12:00, 17:00).")
+    d["fuso"] = (d.get("fuso", FUSO_PADRAO) or "").strip()
+    if d["fuso"]:
+        try:
+            from zoneinfo import ZoneInfo
+            ZoneInfo(d["fuso"])
+        except Exception:  # noqa: BLE001
+            raise ErroMonitor(f"Fuso horário inválido: {d['fuso']}") from None
+    tipos = _conjunto(d.get("tipos_notificacao", TIPOS_PADRAO))
+    if any(t not in dict(TIPOS_NOTIFICACAO) for t in tipos):
+        raise ErroMonitor("Tipo de notificação inválido.")
+    d["tipos_notificacao"] = ",".join(t for t, _ in TIPOS_NOTIFICACAO if t in tipos)
+    if "acoes" in m and m.get("acoes") is not None:      # cadastro v2.8: as ações governam os interruptores
+        acoes = _conjunto(m.get("acoes"))
+        if any(a not in dict(ACOES) for a in acoes):
+            raise ErroMonitor("Ação automática inválida.")
+        d["analise_ia"] = int("analisar_ia" in acoes)
+        d["notificar_whatsapp"] = int("whatsapp" in acoes)
+    else:                                                  # registros/chamadas da v2.7
+        acoes = {"registrar_radar"} | ({"whatsapp"} if d["notificar_whatsapp"] else set()) | \
+                ({"analisar_ia"} if d["analise_ia"] else set())
+    acoes.add("registrar_radar")            # o Radar sempre guarda o que foi consultado (cache oficial)
+    d["acoes"] = ",".join(a for a, _ in ACOES if a in acoes)
+    d["avisar_alteracoes"] = int(bool(d["avisar_alteracoes"]) and ("alteracao" in tipos or "republicacao" in tipos))
+    d["avisar_prazos"] = int(bool(d["avisar_prazos"]) and "prazo" in tipos)
+    if d["operador"] == "ia" and not d["palavras"]:
+        raise ErroMonitor("Informe as palavras-chave para a correspondência inteligente.")
     return d
+
+
+def tem(m: dict, campo: str, valor: str) -> bool:
+    return valor in _conjunto(m.get(campo))
 
 
 CAMPOS = ("nome", "palavras", "excluir", "ufs", "municipios", "modalidades", "valor_min", "valor_max", "fontes",
           "frequencia", "horarios", "hora_inicio", "hora_fim", "dias_semana", "destinatarios", "notificar_whatsapp",
-          "notificar_painel", "analise_ia", "pontuacao_minima", "avisar_alteracoes", "avisar_prazos", "status")
+          "notificar_painel", "analise_ia", "pontuacao_minima", "avisar_alteracoes", "avisar_prazos", "status",
+          "descricao", "categoria", "prioridade", "operador", "regra_exclusao", "regioes", "situacoes",
+          "incluir_sigiloso", "min_itens", "prazo_min_dias", "dias_encerramento", "horarios_envio", "modo_envio",
+          "fuso", "tipos_notificacao", "acoes")
 
 
 def salvar_monitor(m: dict, mid: int = None, agora: datetime = None) -> int:
@@ -280,8 +409,64 @@ def _permitido(m: dict, quando: datetime) -> bool:
     return True
 
 
+def _zona(m: dict):
+    nome = (m.get("fuso") or "").strip()
+    if not nome:
+        return None
+    try:
+        from zoneinfo import ZoneInfo
+        return ZoneInfo(nome)
+    except Exception:  # noqa: BLE001 - fuso inválido/sem tzdata: usa o relógio do computador
+        return None
+
+
+def para_fuso(m: dict, local: datetime) -> datetime:
+    """Horário do computador (ingênuo) -> horário no fuso da automação (ingênuo)."""
+    z = _zona(m)
+    return local.astimezone(z).replace(tzinfo=None) if z else local
+
+
+def do_fuso(m: dict, no_fuso: datetime) -> datetime:
+    """Horário no fuso da automação (ingênuo) -> horário do computador (ingênuo), que é o gravado no banco."""
+    z = _zona(m)
+    return no_fuso.replace(tzinfo=z).astimezone().replace(tzinfo=None) if z else no_fuso
+
+
+def permitido(m: dict, quando_local: datetime) -> bool:
+    return _permitido(m, para_fuso(m, quando_local))
+
+
 def proxima_execucao(m: dict, depois: datetime) -> datetime:
-    """Próximo horário permitido estritamente depois de `depois` (agenda persistente: grava-se no banco)."""
+    """Próximo horário permitido estritamente depois de `depois` (horário do computador). Dias, janela e
+    horários são interpretados no fuso da automação (padrão America/Cuiaba)."""
+    return do_fuso(m, _proxima_no_fuso(m, para_fuso(m, depois)))
+
+
+def proximo_envio(m: dict, depois: datetime) -> Optional[datetime]:
+    """Próximo horário de envio de resumos (horários de envio, dias da semana), no horário do computador."""
+    hs = [_horario(h) for h in (m.get("horarios_envio") or "").split(",") if h.strip()]
+    if not hs:
+        return None
+    return do_fuso(m, _proxima_no_fuso(dict(m, frequencia="horarios", horarios=m["horarios_envio"]),
+                                       para_fuso(m, depois)))
+
+
+def ultimo_envio(m: dict, ate: datetime) -> Optional[datetime]:
+    """Último horário de envio já ocorrido (<= ate), olhando até 8 dias para trás."""
+    hs = sorted(_horario(h) for h in (m.get("horarios_envio") or "").split(",") if h.strip())
+    if not hs:
+        return None
+    ate_f = para_fuso(m, ate)
+    for dia in range(0, 9):
+        data = (ate_f - timedelta(days=dia)).date()
+        for h in reversed(hs):
+            c = datetime.combine(data, h)
+            if c <= ate_f and _permitido(dict(m, hora_inicio="", hora_fim=""), c):
+                return do_fuso(m, c)
+    return None
+
+
+def _proxima_no_fuso(m: dict, depois: datetime) -> datetime:
     freq = m.get("frequencia") or "60"
     depois = depois.replace(second=0, microsecond=0)
     if freq in ("diaria", "horarios"):
@@ -316,7 +501,7 @@ def reagendar(mid: int, agora: datetime, imediata=False) -> Optional[datetime]:
     m = monitor(mid)
     if not m:
         return None
-    if imediata and _permitido(m, agora) and m["frequencia"] not in ("diaria", "horarios"):
+    if imediata and permitido(m, agora) and m["frequencia"] not in ("diaria", "horarios"):
         prox = agora.replace(second=0, microsecond=0)
     else:
         prox = proxima_execucao(m, agora)
@@ -331,7 +516,8 @@ def monitores_devidos(agora: datetime) -> list:
         return []
     return [dict(r) for r in _con().execute(
         "SELECT * FROM automacao_monitores WHERE status='ativo' AND (proxima_execucao IS NULL OR proxima_execucao <= ?) "
-        "ORDER BY proxima_execucao, id", (_fmt(agora),))]
+        "ORDER BY CASE prioridade WHEN 'alta' THEN 0 WHEN 'media' THEN 1 ELSE 2 END, proxima_execucao, id",
+        (_fmt(agora),))]
 
 
 # ==========================================================================
@@ -380,7 +566,7 @@ def iniciar_execucao(m: dict, origem: str, dono: str, agora: datetime = None) ->
 
 def concluir_execucao(eid: int, status: str, agora: datetime = None, **valores) -> None:
     campos = ("encontrados", "novos", "alterados", "prazos", "notificacoes", "do_cache", "requisicoes", "duracao_ms",
-              "mensagem")
+              "mensagem", "fonte", "descartados", "analises_ia", "falhas")
     sets = ", ".join(f"{k}=?" for k in campos)
     con = _con()
     with con:
@@ -395,11 +581,24 @@ def registrar_ignorada(m: dict, origem: str, motivo: str, agora: datetime = None
     return eid
 
 
-def execucoes(monitor_id: int = None, limite: int = 300) -> list:
-    sql, args = "SELECT * FROM automacao_execucoes", []
+def execucoes(monitor_id: int = None, limite: int = 300, status: str = None, desde: str = None,
+              ate: str = None) -> list:
+    """Histórico com filtros por automação, situação e período (datas 'AAAA-MM-DD')."""
+    sql, cond, args = "SELECT * FROM automacao_execucoes", [], []
     if monitor_id:
-        sql += " WHERE monitor_id = ?"
+        cond.append("monitor_id = ?")
         args.append(monitor_id)
+    if status:
+        cond.append("status = ?")
+        args.append(status)
+    if desde:
+        cond.append("iniciada_em >= ?")
+        args.append(desde[:10] + " 00:00:00")
+    if ate:
+        cond.append("iniciada_em <= ?")
+        args.append(ate[:10] + " 23:59:59")
+    if cond:
+        sql += " WHERE " + " AND ".join(cond)
     sql += " ORDER BY id DESC LIMIT ?"
     args.append(limite)
     return [dict(r) for r in _con().execute(sql, args)]
@@ -428,17 +627,147 @@ def vistos(mid: int) -> dict:
 
 
 def gravar_vistos(mid: int, linhas: list, agora: datetime) -> None:
+    """Primeira identificação, última atualização, pontuação/classificação, alterações relevantes e resumo."""
     con = _con()
     q = _fmt(agora)
     with con:
         for x in linhas:
+            p = x.get("pontuacao")
             con.execute("INSERT INTO automacao_vistos (monitor_id, numero_controle, assinatura, data_encerramento, situacao, "
-                        "pontuacao, primeira_vez, ultima_vez) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+                        "pontuacao, primeira_vez, ultima_vez, classificacao, oportunidade, resumo, alteracoes, "
+                        "ultima_alteracao) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL) "
                         "ON CONFLICT(monitor_id, numero_controle) DO UPDATE SET assinatura=excluded.assinatura, "
                         "data_encerramento=excluded.data_encerramento, situacao=excluded.situacao, "
-                        "pontuacao=COALESCE(excluded.pontuacao, pontuacao), ultima_vez=excluded.ultima_vez",
+                        "pontuacao=COALESCE(excluded.pontuacao, pontuacao), ultima_vez=excluded.ultima_vez, "
+                        "classificacao=COALESCE(excluded.classificacao, classificacao), "
+                        "oportunidade=MAX(oportunidade, excluded.oportunidade), "
+                        "resumo=COALESCE(excluded.resumo, resumo), "
+                        "alteracoes=alteracoes + CASE WHEN ? <> '' THEN 1 ELSE 0 END, "
+                        "ultima_alteracao=CASE WHEN ? <> '' THEN ? ELSE ultima_alteracao END",
                         (mid, x["numero_controle"], x["assinatura"], x.get("data_encerramento"), x.get("situacao"),
-                         x.get("pontuacao"), q, q))
+                         p, q, q, classificar(p)[0] if p is not None else None, int(bool(x.get("oportunidade"))),
+                         x.get("resumo"), x.get("alteracao") or "", x.get("alteracao") or "",
+                         f"{q} · {x.get('alteracao') or ''}"[:200]))
+
+
+def oportunidades(mid: int = None, limite: int = 500) -> list:
+    """Oportunidades identificadas (licitações que passaram pelos filtros e pela pontuação mínima)."""
+    sql = ("SELECT v.*, m.nome AS automacao, r.objeto, r.orgao, r.municipio, r.uf, r.valor_estimado, r.modalidade "
+           "FROM automacao_vistos v JOIN automacao_monitores m ON m.id = v.monitor_id "
+           "LEFT JOIN radar_licitacoes r ON r.numero_controle = v.numero_controle WHERE v.oportunidade = 1")
+    args = []
+    if mid:
+        sql += " AND v.monitor_id = ?"
+        args.append(mid)
+    sql += " ORDER BY v.primeira_vez DESC LIMIT ?"
+    return [dict(r) for r in _con().execute(sql, args + [limite])]
+
+
+def contar_oportunidades(mid: int) -> int:
+    return _con().execute("SELECT COUNT(*) FROM automacao_vistos WHERE monitor_id = ? AND oportunidade = 1",
+                          (mid,)).fetchone()[0]
+
+
+def somar_alertas(mid: int, n: int) -> None:
+    if n:
+        con = _con()
+        with con:
+            con.execute("UPDATE automacao_monitores SET alertas_enviados = alertas_enviados + ? WHERE id = ?", (n, mid))
+
+
+# ---------------------------------------------------------------- fila de resumos e entregas
+def enfileirar_alerta(mid: int, nc: str, tipo: str, chave: str, detalhe: str = "", pontuacao=None) -> bool:
+    con = _con()
+    with con:
+        return con.execute("INSERT OR IGNORE INTO automacao_fila_alertas (monitor_id, numero_controle, tipo, chave, "
+                           "detalhe, pontuacao) VALUES (?, ?, ?, ?, ?, ?)",
+                           (mid, nc, tipo, chave, detalhe, pontuacao)).rowcount == 1
+
+
+def alertas_pendentes(mid: int, criados_ate: datetime = None) -> list:
+    sql, args = "SELECT * FROM automacao_fila_alertas WHERE monitor_id = ? AND enviado_em IS NULL", [mid]
+    if criados_ate:
+        sql += " AND criado_em <= ?"
+        args.append(_fmt(criados_ate))
+    return [dict(r) for r in _con().execute(sql + " ORDER BY id", args)]
+
+
+def marcar_alertas_enviados(ids: list, agora: datetime) -> None:
+    con = _con()
+    with con:
+        con.executemany("UPDATE automacao_fila_alertas SET enviado_em = ? WHERE id = ?", [(_fmt(agora), i) for i in ids])
+
+
+def resumos_devidos(agora: datetime) -> list:
+    """Automações em modo resumo com alertas criados antes do último horário de envio já ocorrido."""
+    saida = []
+    for m in monitores():
+        if m.get("modo_envio") != "resumo":
+            continue
+        ult = ultimo_envio(m, agora)
+        if ult and alertas_pendentes(m["id"], ult):
+            saida.append((m, ult))
+    return saida
+
+
+def entrega_nova(numero: str, nc: str, tipo: str, assin: str, mid: int, agora: datetime = None) -> bool:
+    """Registra que `numero` recebeu a ocorrência; False se ele já a recebeu (de qualquer automação)."""
+    con = _con()
+    with con:
+        return con.execute("INSERT OR IGNORE INTO automacao_entregas (numero, numero_controle, tipo, assinatura, "
+                           "monitor_id, quando) VALUES (?, ?, ?, ?, ?, ?)",
+                           (numero, nc, tipo, assin or "", mid, _fmt(agora or datetime.now()))).rowcount == 1
+
+
+def entregas(nc: str = None, limite: int = 500) -> list:
+    sql, args = "SELECT * FROM automacao_entregas", []
+    if nc:
+        sql += " WHERE numero_controle = ?"
+        args.append(nc)
+    return [dict(r) for r in _con().execute(sql + " ORDER BY quando DESC LIMIT ?", args + [limite])]
+
+
+def resumo_diario_devido(m: dict, agora: datetime) -> bool:
+    prox = _dt(m.get("proximo_resumo_diario"))
+    return prox is not None and prox <= agora
+
+
+def agendar_resumo_diario(m: dict, agora: datetime) -> Optional[datetime]:
+    """Primeiro horário de envio do dia seguinte (ou 08:00) no fuso da automação."""
+    if not tem(m, "tipos_notificacao", "resumo_diario"):
+        prox = None
+    else:
+        base = dict(m, horarios_envio=(m.get("horarios_envio") or "08:00").split(",")[0])
+        prox = proximo_envio(base, agora)
+    con = _con()
+    with con:
+        con.execute("UPDATE automacao_monitores SET proximo_resumo_diario = ? WHERE id = ?",
+                    (_fmt(prox) if prox else None, m["id"]))
+    return prox
+
+
+def central(agora: datetime = None) -> dict:
+    """Indicadores da Central de Automações."""
+    agora = agora or datetime.now()
+    con = _con()
+    um = lambda sql, *a: con.execute(sql, a).fetchone()[0]  # noqa: E731
+    return {
+        "cadastradas": um("SELECT COUNT(*) FROM automacao_monitores"),
+        "ativas": um("SELECT COUNT(*) FROM automacao_monitores WHERE status = 'ativo'"),
+        "pausadas": um("SELECT COUNT(*) FROM automacao_monitores WHERE status = 'pausado'"),
+        "oportunidades": um("SELECT COUNT(*) FROM automacao_vistos WHERE oportunidade = 1"),
+        "alertas": um("SELECT COALESCE(SUM(alertas_enviados), 0) FROM automacao_monitores"),
+        "ultima": um("SELECT MAX(ultima_execucao) FROM automacao_monitores"),
+        "proxima": None if ligado("automacoes_pausadas") else
+        um("SELECT MIN(proxima_execucao) FROM automacao_monitores WHERE status = 'ativo'"),
+        "worker": worker_ativo(agora),
+    }
+
+
+def em_execucao() -> set:
+    agora = _fmt(datetime.now())
+    return {int(r["nome"].split(":")[1]) for r in _con().execute(
+        "SELECT nome FROM travas WHERE nome LIKE 'monitor:%' AND expira_em >= ?", (agora,))}
 
 
 def notificacao_nova(chave: str, mid: int, nc: str, tipo: str) -> bool:
@@ -449,15 +778,16 @@ def notificacao_nova(chave: str, mid: int, nc: str, tipo: str) -> bool:
                            "VALUES (?, ?, ?, ?)", (chave, mid, nc, tipo)).rowcount == 1
 
 
-def finalizar_monitor(mid: int, agora: datetime, resumo: str) -> None:
+def finalizar_monitor(mid: int, agora: datetime, resumo: str, status: str = "concluida") -> None:
     m = monitor(mid)
     if not m:
         return
     prox = proxima_execucao(m, agora)
     con = _con()
     with con:
-        con.execute("UPDATE automacao_monitores SET ultima_execucao=?, proxima_execucao=?, ultimo_resultado=? WHERE id=?",
-                    (_fmt(agora), _fmt(prox), resumo[:300], mid))
+        con.execute("UPDATE automacao_monitores SET ultima_execucao=?, proxima_execucao=?, ultimo_resultado=?, "
+                    "ultimo_status=?, oportunidades=(SELECT COUNT(*) FROM automacao_vistos WHERE monitor_id=? AND "
+                    "oportunidade=1) WHERE id=?", (_fmt(agora), _fmt(prox), resumo[:300], status, mid, mid))
 
 
 def adiar_monitor(mid: int, agora: datetime, minutos: int = 2) -> None:

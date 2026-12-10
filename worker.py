@@ -135,6 +135,7 @@ class Worker:
         ag.add_job(self.agente, "interval", seconds=10, id="agente")
         ag.add_job(self.recebimento, "interval", seconds=30, id="recebimento")
         ag.add_job(self.limpeza, "interval", seconds=6 * 3600, id="limpeza")
+        ag.add_job(self.resumos, "interval", seconds=60, id="resumos")
         ag.start()
         self.ajustar_receptor()
         A.evento(f"Worker iniciado (PID {os.getpid()}, {self.motor}).")
@@ -208,7 +209,14 @@ class Worker:
         for nome, r in automacao.ciclo(self.dono, sessao=self.sessao_radar, parar=self.parar_evento.is_set,
                                        dormir=lambda s: self.parar_evento.wait(s)):
             nivel = "erro" if r.get("status") == "falha" else "info"
-            A.evento(f"Monitor “{nome}”: {r.get('status')} — {r.get('mensagem', '')}"[:480], nivel, "radar")
+            A.evento(f"Automação “{nome}”: {r.get('status')} — {r.get('mensagem', '')}"[:480], nivel, "radar")
+
+    @_protegido("resumos")
+    def resumos(self):
+        """Alertas agrupados (horários de envio de cada automação) e resumos diários."""
+        n = automacao.enviar_resumos() + automacao.enviar_resumos_diarios()
+        if n:
+            A.evento(f"Resumos das automações: {n} mensagem(ns) na fila do WhatsApp.", "info", "radar")
 
     @_protegido("fila")
     def fila(self):
@@ -278,6 +286,7 @@ class Worker:
             return 2
         try:
             self.monitores()
+            self.resumos()
             self.recebimento()
             self.agente()
             self.fila()

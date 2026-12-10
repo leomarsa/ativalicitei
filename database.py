@@ -895,6 +895,72 @@ MIGRACOES[13] = """
     );
 """
 
+# v2.8 - Cadastro de Automações: evolui os monitores da v2.7 (mesmas tabelas, sem duplicar a integração com o
+# Radar): dados gerais, operadores de palavras-chave, regiões, situações, filtros financeiros, frequência de
+# busca separada dos horários de envio, fuso horário, tipos de notificação, ações automáticas, oportunidades
+# identificadas, fila de resumos e registro de destinatários notificados (consolidação entre automações).
+MIGRACOES[14] = """
+    ALTER TABLE automacao_monitores ADD COLUMN descricao TEXT NOT NULL DEFAULT '';
+    ALTER TABLE automacao_monitores ADD COLUMN categoria TEXT NOT NULL DEFAULT '';
+    ALTER TABLE automacao_monitores ADD COLUMN prioridade TEXT NOT NULL DEFAULT 'media';
+    ALTER TABLE automacao_monitores ADD COLUMN operador TEXT NOT NULL DEFAULT 'ou';
+    ALTER TABLE automacao_monitores ADD COLUMN regra_exclusao TEXT NOT NULL DEFAULT 'prioritaria';
+    ALTER TABLE automacao_monitores ADD COLUMN regioes TEXT NOT NULL DEFAULT '';
+    ALTER TABLE automacao_monitores ADD COLUMN situacoes TEXT NOT NULL DEFAULT '';
+    ALTER TABLE automacao_monitores ADD COLUMN incluir_sigiloso INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE automacao_monitores ADD COLUMN min_itens INTEGER;
+    ALTER TABLE automacao_monitores ADD COLUMN prazo_min_dias INTEGER;
+    ALTER TABLE automacao_monitores ADD COLUMN dias_encerramento INTEGER NOT NULL DEFAULT 3;
+    ALTER TABLE automacao_monitores ADD COLUMN horarios_envio TEXT NOT NULL DEFAULT '';
+    ALTER TABLE automacao_monitores ADD COLUMN modo_envio TEXT NOT NULL DEFAULT 'imediato';
+    ALTER TABLE automacao_monitores ADD COLUMN fuso TEXT NOT NULL DEFAULT 'America/Cuiaba';
+    ALTER TABLE automacao_monitores ADD COLUMN tipos_notificacao TEXT NOT NULL
+        DEFAULT 'nova,alta_prioridade,alteracao,republicacao,prazo,encerramento';
+    ALTER TABLE automacao_monitores ADD COLUMN acoes TEXT NOT NULL DEFAULT 'registrar_radar,whatsapp';
+    ALTER TABLE automacao_monitores ADD COLUMN proximo_resumo_diario TEXT;
+    ALTER TABLE automacao_monitores ADD COLUMN oportunidades INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE automacao_monitores ADD COLUMN alertas_enviados INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE automacao_monitores ADD COLUMN ultimo_status TEXT;
+    ALTER TABLE automacao_vistos ADD COLUMN classificacao TEXT;
+    ALTER TABLE automacao_vistos ADD COLUMN alteracoes INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE automacao_vistos ADD COLUMN ultima_alteracao TEXT;
+    ALTER TABLE automacao_vistos ADD COLUMN resumo TEXT;
+    ALTER TABLE automacao_vistos ADD COLUMN oportunidade INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE automacao_execucoes ADD COLUMN fonte TEXT;
+    ALTER TABLE automacao_execucoes ADD COLUMN descartados INTEGER;
+    ALTER TABLE automacao_execucoes ADD COLUMN analises_ia INTEGER;
+    ALTER TABLE automacao_execucoes ADD COLUMN falhas TEXT;
+    ALTER TABLE automacao_notificacoes ADD COLUMN detalhe TEXT;
+    ALTER TABLE radar_pontuacoes ADD COLUMN detalhes TEXT;
+    CREATE INDEX IF NOT EXISTS ix_automacao_exec_data ON automacao_execucoes(iniciada_em);
+    CREATE INDEX IF NOT EXISTS ix_automacao_vistos_op ON automacao_vistos(monitor_id, oportunidade);
+    -- alertas aguardando o próximo horário de envio (modo "resumo")
+    CREATE TABLE IF NOT EXISTS automacao_fila_alertas (
+        id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+        monitor_id         INTEGER NOT NULL REFERENCES automacao_monitores(id) ON DELETE CASCADE,
+        numero_controle    TEXT NOT NULL,
+        tipo               TEXT NOT NULL,
+        chave              TEXT NOT NULL UNIQUE,
+        detalhe            TEXT,
+        pontuacao          INTEGER,
+        criado_em          TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        enviado_em         TEXT
+    );
+    CREATE INDEX IF NOT EXISTS ix_automacao_fila_pend ON automacao_fila_alertas(monitor_id, enviado_em);
+    -- quem já recebeu cada ocorrência (evita repetir a mesma licitação vinda de duas automações)
+    CREATE TABLE IF NOT EXISTS automacao_entregas (
+        numero             TEXT NOT NULL,
+        numero_controle    TEXT NOT NULL,
+        tipo               TEXT NOT NULL,
+        assinatura         TEXT NOT NULL DEFAULT '',
+        monitor_id         INTEGER,
+        mensagem_id        INTEGER,
+        quando             TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        PRIMARY KEY (numero, numero_controle, tipo, assinatura)
+    );
+    CREATE INDEX IF NOT EXISTS ix_automacao_entregas_nc ON automacao_entregas(numero_controle);
+"""
+
 VERSAO_ATUAL = max(MIGRACOES)
 
 CONFIG_PADRAO = {

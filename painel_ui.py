@@ -207,16 +207,20 @@ def cabecalho(pai, titulo: str, subtitulo: str, tipo_icone="whatsapp") -> tuple:
     return topo, selo, direita
 
 
-def cartao(pai, titulo: str, tipo_icone: str = "", **kw) -> tuple:
+def cartao(pai, titulo: str, tipo_icone: str = "", compacto=False, obrigatorio=False, **kw) -> tuple:
     """Cartão branco com título e ícone. Retorna (cartao, corpo, cabecalho)."""
     c = caixa(pai, **kw)
     cab = tk.Frame(c, bg=BRANCO)
-    cab.pack(fill="x", padx=20, pady=(16, 8))
+    px, py = (14, (10, 4)) if compacto else (20, (16, 8))
+    cab.pack(fill="x", padx=px, pady=py)
     if tipo_icone:
-        icone(cab, tipo_icone, 28, AZUL).pack(side="left", padx=(0, 12))
-    tk.Label(cab, text=titulo, bg=BRANCO, fg=TEXTO, font=(FONTE, 14, "bold")).pack(side="left")
+        icone(cab, tipo_icone, 22 if compacto else 28, VERDE_ESC if compacto else AZUL).pack(
+            side="left", padx=(0, 10 if compacto else 12))
+    tk.Label(cab, text=titulo, bg=BRANCO, fg=TEXTO, font=(FONTE, 12 if compacto else 14, "bold")).pack(side="left")
+    if obrigatorio:
+        tk.Label(cab, text="*", bg=BRANCO, fg=CRITICO, font=(FONTE, 12, "bold")).pack(side="left", padx=(2, 0))
     corpo = tk.Frame(c, bg=BRANCO)
-    corpo.pack(fill="both", expand=True, padx=20, pady=(0, 16))
+    corpo.pack(fill="both", expand=True, padx=px, pady=(0, 12 if compacto else 16))
     return c, corpo, cab
 
 
@@ -364,3 +368,169 @@ class AreaRolavel(tk.Frame):
             self.canvas.yview_scroll(int(-e.delta / 120), "units")
         except (tk.TclError, AttributeError):
             pass
+
+
+# ==========================================================================
+# Seleção por "chips" (palavras-chave, estados, municípios, horários, destinatários)
+# ==========================================================================
+
+CORES_CHIP = {"verde": ("#DCFCE7", "#14532D"), "vermelho": ("#FEE2E2", "#991B1B"), "azul": ("#DBEAFE", "#1E3A8A")}
+
+
+class Chips(tk.Frame):
+    """Campo com etiquetas removíveis (✕). Entrada livre (Enter adiciona; vírgula/; separam) ou lista de opções
+    (combobox). Os chips quebram linha conforme a largura (layout fluido)."""
+
+    def __init__(self, pai, cor="verde", exemplo="Digite e pressione Enter", opcoes=None, livre=True,
+                 ao_mudar=None, validar=None, largura_entrada=24):
+        super().__init__(pai, bg=BRANCO, highlightbackground="#CBD5E1", highlightthickness=1)
+        self.cor, self.ao_mudar, self.validar, self.livre = cor, ao_mudar, validar, livre
+        self.itens = []          # [(valor, texto)]
+        self._chips = []
+        self._larg = 0
+        self.area = tk.Frame(self, bg=BRANCO, height=1)
+        self.area.pack(fill="x", padx=8, pady=(6, 0))
+        self.area.bind("<Configure>", self._configurar)
+        self.var = tk.StringVar()
+        self.exemplo = exemplo
+        if opcoes is not None:
+            self.ent = ttk.Combobox(self, textvariable=self.var, values=list(opcoes), width=largura_entrada,
+                                    state="normal" if livre else "readonly")
+            self.ent.bind("<<ComboboxSelected>>", lambda e: self._adicionar_texto())
+        else:
+            self.ent = tk.Entry(self, textvariable=self.var, relief="flat", bd=0, bg=BRANCO, fg="#94A3B8",
+                                font=(FONTE, 10), highlightthickness=0, width=largura_entrada)
+            self.var.set(exemplo)
+            self.ent.bind("<FocusIn>", self._foco_in)
+            self.ent.bind("<FocusOut>", self._foco_out)
+        self.ent.pack(fill="x", padx=8, pady=(4, 6))
+        self.ent.bind("<Return>", lambda e: self._adicionar_texto())
+
+    # ---- entrada
+    def _foco_in(self, _=None):
+        if self.ent.cget("fg") == "#94A3B8":
+            self.var.set("")
+            self.ent.configure(fg=TEXTO)
+
+    def _foco_out(self, _=None):
+        if not self.var.get():
+            self.ent.configure(fg="#94A3B8")
+            self.var.set(self.exemplo)
+
+    def opcoes(self, valores):
+        if isinstance(self.ent, ttk.Combobox):
+            self.ent.configure(values=list(valores))
+
+    def _adicionar_texto(self):
+        texto = self.var.get().strip()
+        if isinstance(self.ent, tk.Entry) and self.ent.cget("fg") == "#94A3B8":
+            return
+        partes = [t.strip() for t in texto.replace(";", ",").split(",")] if isinstance(self.ent, tk.Entry) else [texto]
+        for t in partes:
+            if t:
+                item = self.validar(t) if self.validar else (t, t)
+                if item:
+                    self.adicionar(*item, avisar=False)
+        self.var.set("")
+        if self.ao_mudar:
+            self.ao_mudar()
+
+    # ---- itens
+    def adicionar(self, valor, texto=None, avisar=True):
+        if any(v == valor or (isinstance(v, str) and isinstance(valor, str) and v.lower() == valor.lower())
+               for v, _ in self.itens):
+            return
+        self.itens.append((valor, texto if texto is not None else str(valor)))
+        self._redesenhar()
+        if avisar and self.ao_mudar:
+            self.ao_mudar()
+
+    def remover(self, valor):
+        self.itens = [(v, t) for v, t in self.itens if v != valor]
+        self._redesenhar()
+        if self.ao_mudar:
+            self.ao_mudar()
+
+    def definir(self, itens):
+        self.itens = []
+        for it in itens:
+            v, t = it if isinstance(it, tuple) else (it, it)
+            if not any(x == v for x, _ in self.itens):
+                self.itens.append((v, t))
+        self._redesenhar()
+
+    def valores(self) -> list:
+        return [v for v, _ in self.itens]
+
+    def _redesenhar(self):
+        for c in self._chips:
+            c.destroy()
+        self._chips = []
+        fundo, cor = CORES_CHIP.get(self.cor, CORES_CHIP["verde"])
+        for v, t in self.itens:
+            c = tk.Frame(self.area, bg=fundo)
+            tk.Label(c, text=t, bg=fundo, fg=cor, font=(FONTE, 10)).pack(side="left", padx=(8, 4), pady=3)
+            x = tk.Label(c, text="✕", bg=fundo, fg=cor, font=(FONTE, 9, "bold"), cursor="hand2")
+            x.pack(side="left", padx=(0, 7))
+            x.bind("<Button-1>", lambda e, val=v: self.remover(val))
+            self._chips.append(c)
+        self._fluir()
+
+    def _configurar(self, e):
+        if e.width != self._larg:
+            self._larg = e.width
+            self._fluir()
+
+    def _fluir(self):
+        w = self.area.winfo_width()
+        if w <= 1:
+            w = max(200, self.winfo_reqwidth() - 20)
+        x = y = alt = 0
+        for c in self._chips:
+            c.update_idletasks()
+            cw, ch = c.winfo_reqwidth(), c.winfo_reqheight()
+            if x and x + cw > w:
+                x, y, alt = 0, y + alt + 6, 0
+            c.place(x=x, y=y)
+            x += cw + 6
+            alt = max(alt, ch)
+        self.area.configure(height=(y + alt) if self._chips else 1)
+
+
+class MultiSelecao(ttk.Menubutton):
+    """Lista suspensa com várias opções marcáveis (modalidades, situações...). Nenhuma marcada = `vazio`."""
+
+    def __init__(self, pai, opcoes, marcados=(), vazio="Todas", ao_mudar=None, largura=28):
+        self.var_txt = tk.StringVar()
+        super().__init__(pai, textvariable=self.var_txt, width=largura, style="Selecao.TMenubutton")
+        st = ttk.Style(self)
+        st.configure("Selecao.TMenubutton", background=BRANCO, foreground=TEXTO, bordercolor="#CBD5E1",
+                     arrowcolor="#475569", padding=(8, 6), font=(FONTE, 10), relief="solid")
+        self.menu = tk.Menu(self, tearoff=False, font=(FONTE, 10))
+        self["menu"] = self.menu
+        self.vazio, self.ao_mudar = vazio, ao_mudar
+        self.vars = {}
+        for valor, texto in opcoes:
+            v = tk.BooleanVar(value=valor in set(marcados))
+            self.vars[valor] = (v, texto)
+            self.menu.add_checkbutton(label=texto, variable=v, command=self._mudou)
+        self._resumo()
+
+    def _mudou(self):
+        self._resumo()
+        if self.ao_mudar:
+            self.ao_mudar()
+
+    def _resumo(self):
+        sel = [t for v, (var, t) in self.vars.items() if var.get()]
+        self.var_txt.set(self.vazio if not sel else ", ".join(sel) if len(", ".join(sel)) <= 40
+                         else f"{len(sel)} selecionadas")
+
+    def valores(self) -> list:
+        return [v for v, (var, _) in self.vars.items() if var.get()]
+
+    def definir(self, valores):
+        alvo = set(valores)
+        for v, (var, _) in self.vars.items():
+            var.set(v in alvo)
+        self._resumo()

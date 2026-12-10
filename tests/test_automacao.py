@@ -34,7 +34,7 @@ AGORA = datetime(2026, 12, 10, 10, 0)          # quinta-feira
 def monitor_base(**kw):
     d = {"nome": "Painéis LED MT", "palavras": "painel LED, painéis LED\nlousa interativa", "excluir": "locação",
          "ufs": "MT", "frequencia": "60", "dias_semana": "0,1,2,3,4", "status": "ativo", "notificar_whatsapp": 1,
-         "notificar_painel": 1}
+         "notificar_painel": 1, "fuso": ""}   # fuso "" = relógio do computador (testes independem do TZ)
     d.update(kw)
     return d
 
@@ -164,7 +164,8 @@ class TestMotor(BaseBanco):
         self.assertTrue(AU.aceita(dict(base, objeto="Aquisição de LOUSA INTERATIVA"), m))
         m2 = A.validar(dict(m, valor_min="5000"))
         self.assertFalse(AU.aceita(base, m2))                                          # 1.000 < 5.000
-        self.assertFalse(AU.aceita(dict(base, valor_estimado=None), m2))               # sem valor: fora
+        self.assertTrue(AU.aceita(dict(base, valor_estimado=None), m2))                # sigiloso: incluído (padrão)
+        self.assertFalse(AU.aceita(dict(base, valor_estimado=None), dict(m2, incluir_sigiloso=0)))
         m3 = A.validar(dict(m, municipios=[{"uf": "MT", "codigo": "5108402", "nome": "Várzea Grande"}]))
         self.assertFalse(AU.aceita(base, m3))
         m4 = A.validar(dict(m, modalidades="8"))
@@ -206,7 +207,7 @@ class TestMotor(BaseBanco):
         self.assertTrue(r["primeira"])
         msgs = WD.historico("saida")
         self.assertEqual(len(msgs), 1)                      # um resumo, não um alerta por licitação
-        self.assertIn("Monitor ativado", msgs[0]["conteudo"])
+        self.assertIn("Automação ativada", msgs[0]["conteudo"])
 
         # nova licitação + prazo alterado + edital alterado
         novo_prazo = (datetime.now() + timedelta(days=40)).strftime("%Y-%m-%dT%H:%M:%S")
@@ -220,7 +221,8 @@ class TestMotor(BaseBanco):
         msgs = WD.historico("saida")
         self.assertEqual(len(msgs), 2)
         texto = msgs[0]["conteudo"]
-        for trecho in ("Nova", "Alterada", "Prazo alterado", "Painel LED outdoor"):
+        for trecho in ("Oportunidade de alta prioridade", "Alteração de edital", "Mudança de prazo", "Painel LED outdoor",
+                       "Parecer preliminar", "pncp.gov.br/app/editais/"):
             self.assertIn(trecho, texto)
         import dashboard_dados as DD
         tipos = {a["tipo"] for a in DD.listar_alertas()}
