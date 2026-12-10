@@ -141,7 +141,7 @@ class TestIntegracaoDespesas(unittest.TestCase):
         database.fechar()
         self._backup = database.BACKUP_DIR
         database.BACKUP_DIR = self.dir
-        database.inicializar(os.path.join(self.dir, "t.db"))
+        database.inicializar(os.path.join(self.dir, "t.db"), criar_modelo=True)
 
     def tearDown(self):
         self.database.fechar()

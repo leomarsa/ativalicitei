@@ -593,7 +593,7 @@ CONFIG_PADRAO = {
     "impostos_padrao": "",          # percentuais padrão para novos itens (vazio = não preencher)
     "margem_padrao": "",
     "margem_minima_padrao": "",
-    "empresa": "Ativa Soluções Tech",
+    "empresa": "",
     "licitacao_ativa": "",
     "modelo_criado": "0",
     # estratégia de lances definida na base de conhecimento (alteráveis pelo administrador)
@@ -613,7 +613,7 @@ def _garantir_pastas():
         os.makedirs(pasta, exist_ok=True)
 
 
-def inicializar(caminho: str = None) -> sqlite3.Connection:
+def inicializar(caminho: str = None, *, criar_modelo: bool = False) -> sqlite3.Connection:
     """Abre (ou cria) o banco, aplica migrações pendentes e dados iniciais."""
     global _conexao, _caminho
     _garantir_pastas()
@@ -646,8 +646,9 @@ def inicializar(caminho: str = None) -> sqlite3.Connection:
 
     _conexao = con
     _semear_tipos_despesa(con)
-    _semear_provedores_ia(con)
-    _criar_licitacao_modelo(con)
+    _semear_provedores_ia(con, permitir_legado=existia)
+    if criar_modelo:
+        _criar_licitacao_modelo(con)
     return con
 
 
@@ -786,7 +787,7 @@ def _semear_tipos_despesa(con) -> None:
                         (chave, codigo, desc, cat, mod, base, apl, ess))
 
 
-def _semear_provedores_ia(con) -> None:
+def _semear_provedores_ia(con, *, permitir_legado: bool = True) -> None:
     """Cria os 5 provedores de IA na primeira execução. A configuração anterior do ChatGPT é preservada:
     quem já tinha a chave da OpenAI cadastrada continua com ela ativa (autorização dada antes)."""
     if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='provedores_ia'").fetchone():
@@ -801,7 +802,7 @@ def _semear_provedores_ia(con) -> None:
         return (r[0] if r and r[0] else padrao)
 
     try:
-        tinha_openai = bool(segredos.obter("openai"))
+        tinha_openai = permitir_legado and bool(segredos.obter("openai"))
     except Exception:  # noqa: BLE001
         tinha_openai = False
     with con:

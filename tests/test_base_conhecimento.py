@@ -171,7 +171,7 @@ class ComBanco(unittest.TestCase):
         self.dir = tempfile.mkdtemp()
         self.db = database
         database.fechar()
-        database.inicializar(os.path.join(self.dir, "t.db"))
+        database.inicializar(os.path.join(self.dir, "t.db"), criar_modelo=True)
 
     def tearDown(self):
         self.db.fechar()

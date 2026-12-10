@@ -90,7 +90,7 @@ cd ativalicitei
 .\iniciar.bat
 ```
 
-O instalador cria o ambiente virtual, instala as dependências e executa os testes. O SQLite é inicializado na primeira execução. A internet é necessária para consultas governamentais, rotas e serviços de IA em nuvem; as funções locais de cálculo permanecem disponíveis offline.
+O instalador cria o ambiente virtual, instala as dependências e executa os testes. O SQLite é inicializado na primeira execução, sem licitações, itens, fornecedores, cotações ou credenciais de API cadastradas. Apenas a estrutura e os parâmetros técnicos de referência são criados. A internet é necessária para consultas governamentais, rotas e serviços de IA em nuvem; as funções locais de cálculo permanecem disponíveis offline.
 
 Para atualizar uma instalação clonada, faça backup dos dados antes de executar `git pull --ff-only` e novamente `instalar.bat`.
 
@@ -101,7 +101,7 @@ Para atualizar uma instalação clonada, faça backup dos dados antes de executa
 ```text
 C:\AtivaLICITEI\
 ├── main.py            tela principal (menu lateral, cards, tabela e painel do item)
-├── database.py        conexão SQLite, criação/migração do banco, licitação modelo e backup
+├── database.py        conexão SQLite, criação/migração do banco, estrutura inicial e backup
 ├── calculos.py        regras de cálculo (Decimal), sem interface
 ├── licitacoes.py      cadastro e consulta de licitações
 ├── fornecedores.py    cadastro de fornecedores
@@ -312,7 +312,7 @@ Os erros inesperados ficam registrados em `database\erros.log`.
 
 ## Privacidade e dados locais
 
-O banco de dados de produção, credenciais, backups e exportações não fazem parte do repositório. Para migrar uma instalação, restaure um backup confiável separadamente. Configure as chaves de API no novo computador.
+O banco de dados de produção, credenciais, backups, documentos baixados e exportações não fazem parte do repositório. A instalação limpa não cria licitações de exemplo nem autoriza IA em nuvem automaticamente. Os endereços públicos de serviços e modelos disponíveis são padrões técnicos, não credenciais. Para migrar uma instalação, restaure um backup confiável separadamente. Configure as chaves de API no novo computador.
 
 ## Licença
 
