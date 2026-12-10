@@ -15,6 +15,7 @@ import automacao_dados as A
 import estilo as E
 import painel_ui as U
 import radar_api as R
+import radar_itens as RI
 from painel_ui import BRANCO, FONTE, FUNDO, SUAVE, TEXTO, VERDE
 
 
@@ -784,6 +785,22 @@ class CadastroAutomacao(tk.Frame):
         self.var_oper = tk.StringVar()
         ttk.Combobox(lo, textvariable=self.var_oper, values=[t for _, t in A.OPERADORES], state="readonly",
                      width=36).pack(side="left", padx=6)
+        # v2.9: produtos do Radar › Monitoramento de itens (cadastro único: sem duplicar palavras-chave)
+        lp = tk.Frame(b, bg=BRANCO)
+        lp.pack(fill="x", pady=(10, 0))
+        lp.columnconfigure(1, weight=1)
+        lbl(lp, "Produtos monitorados").grid(row=0, column=0, sticky="w")
+        prods = [(p["id"], p["nome"] + ("" if p["ativo"] else " (inativo)")) for p in RI.produtos()]
+        self.ms_prod = U.MultiSelecao(lp, prods, vazio="Nenhum (somente palavras-chave)" if prods else
+                                      "Nenhum produto cadastrado", largura=34)
+        self.ms_prod.grid(row=0, column=1, sticky="ew", padx=6)
+        lbl(lp, "Pesquisar em").grid(row=1, column=0, sticky="w", pady=(6, 0))
+        self.var_pesq = tk.StringVar(value=dict(RI.MODOS)["objeto"])
+        ttk.Combobox(lp, textvariable=self.var_pesq, values=[t for _, t in RI.MODOS], state="readonly",
+                     width=34).grid(row=1, column=1, sticky="w", padx=6, pady=(6, 0))
+        lbl(b, "Cadastre os produtos em Radar Licitei › Configurações › Monitoramento de itens. Na pesquisa pelos "
+               "itens, a licitação não é descartada só porque o objeto não cita o produto.", True).pack(
+            fill="x", pady=(4, 0))
         b, cab = self._card(c, 1, 1, "Palavras-chave de exclusão", "escudo")
         self.ch_exc = U.Chips(b, "vermelho", "Digite uma palavra e pressione Enter")
         self.ch_exc.pack(fill="x")
@@ -1075,6 +1092,8 @@ class CadastroAutomacao(tk.Frame):
         self.ch_exc.definir(A.lista_texto(m.get("excluir")))
         self.var_oper.set(tx(A.OPERADORES, m.get("operador") or "ou"))
         self.var_regra.set(tx(A.REGRAS_EXCLUSAO, m.get("regra_exclusao") or "prioritaria"))
+        self.ms_prod.definir([int(x) for x in str(m.get("produtos") or "").split(",") if x.strip().isdigit()])
+        self.var_pesq.set(tx(RI.MODOS, m.get("modo_pesquisa") or "objeto"))
         locais = [("REG:" + r, f"Região {r}") for r in (m.get("regioes") or "").split(",") if r]
         locais += [(u, u) for u in (m.get("ufs") or "").split(",") if u]
         self.ch_uf.definir(locais)
@@ -1150,6 +1169,8 @@ class CadastroAutomacao(tk.Frame):
             "palavras": "\n".join(self.ch_inc.valores()), "excluir": "\n".join(self.ch_exc.valores()),
             "operador": rev(A.OPERADORES, self.var_oper.get(), "ou"),
             "regra_exclusao": rev(A.REGRAS_EXCLUSAO, self.var_regra.get(), "prioritaria"),
+            "produtos": ",".join(str(x) for x in self.ms_prod.valores()),
+            "modo_pesquisa": rev(RI.MODOS, self.var_pesq.get(), "objeto"),
             "ufs": ",".join(v for v in vals if not v.startswith("REG:")),
             "regioes": ",".join(v[4:] for v in vals if v.startswith("REG:")),
             "municipios": self.ch_mun.valores(),

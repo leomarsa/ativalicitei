@@ -40,6 +40,7 @@ import automacao_dados as A
 import compatibilidade as C
 import radar_api as R
 import radar_dados as RD
+import radar_itens as RI
 
 TRAVA_API = "radar_api"
 TRAVA_MONITOR = "monitor:{}"
@@ -152,16 +153,18 @@ def _situacao_ok(reg: dict, m: dict, agora: datetime) -> bool:
     return any(testes.get(x, False) for x in escolhidas)
 
 
-def motivo_descarte(reg: dict, m: dict, agora: datetime = None) -> str:
-    """'' quando a licitação passa pelos filtros; senão, o motivo (para auditoria e testes)."""
+def motivo_descarte(reg: dict, m: dict, agora: datetime = None, ignorar_palavras: bool = False) -> str:
+    """'' quando a licitação passa pelos filtros; senão, o motivo (para auditoria e testes).
+    ignorar_palavras=True: aplica só os filtros geográficos/modalidade/valor/prazo/situação (candidatas da pesquisa
+    por itens: a licitação não é descartada só porque o objeto geral não contém a palavra-chave)."""
     agora = agora or datetime.now()
     alvo = _texto(reg)
     incluir = [_norm(p) for p in A.lista_texto(m.get("palavras"))]
     operador = m.get("operador") or "ou"
-    if not _inclui(alvo, incluir, operador):
+    if not ignorar_palavras and not _inclui(alvo, incluir, operador):
         return "palavras de inclusão"
     excluir = [_norm(p) for p in A.lista_texto(m.get("excluir"))]
-    presentes = [t for t in excluir if _tem_frase(alvo, t)]
+    presentes = [t for t in excluir if _tem_frase(alvo, t)] if not ignorar_palavras else []
     if presentes:
         if (m.get("regra_exclusao") or "prioritaria") == "prioritaria":
             return "palavra de exclusão"
@@ -415,8 +418,14 @@ def _executar(m: dict, dono: str, agora: datetime, sessao, forcar_api, avaliar_i
     registros, do_cache, req, avisos = {}, True, 0, []
     filtros = filtros_do_monitor(m)
     fonte_nome = {"ambas": "PNCP + Compras.gov.br", "pncp": "PNCP", "compras": "Compras.gov.br"}[m.get("fontes") or "ambas"]
+    produtos = produtos_do_monitor(m)
+    modo = m.get("modo_pesquisa") or "objeto"
+    aviso_itens = ("monitoramento de itens desativado ou produtos inativos (Radar › Configurações)"
+                   if (m.get("produtos") or "").strip() and not produtos else "")
+    pesquisa_itens = bool(produtos) and modo in ("itens", "ambos")
+    teto = 45 if pesquisa_itens else 80          # com itens, a leitura dos itens ocupa 45–80 %
     for i, f in enumerate(filtros):
-        ini, fim = 80 * i / len(filtros), 80 * (i + 1) / len(filtros)
+        ini, fim = teto * i / len(filtros), teto * (i + 1) / len(filtros)
         rotulo = f"{fonte_nome} · {f.uf or 'Brasil'}"
         prog(ini, etapa=f"Consultando {rotulo}", fonte=rotulo)
         r = obter_registros(f, dono, agora, sessao, forcar_api, progresso=prog.faixa(ini, fim, rotulo))
@@ -431,16 +440,38 @@ def _executar(m: dict, dono: str, agora: datetime, sessao, forcar_api, avaliar_i
         prog(fim, etapa=f"{rotulo}: {'cache local' if r['do_cache'] else 'API oficial'}",
              registros=len(registros))
 
-    prog(80, etapa="Aplicando filtros", registros=len(registros))
-    aceitos = [r for r in registros.values() if aceita(r, m, agora)]
+    prog(teto, etapa="Aplicando filtros", registros=len(registros))
+    tem_palavras = bool(A.lista_texto(m.get("palavras")))
+    aceitos = ([r for r in registros.values() if aceita(r, m, agora)]
+               if tem_palavras and modo in ("objeto", "ambos") else [])
     analises_ia = 0
     usar_ia = bool(m["analise_ia"]) if avaliar_ia is None else bool(avaliar_ia)
     if (m.get("operador") == "ia") and aceitos:
-        prog(82, etapa="Correspondência inteligente por IA")
+        prog(teto + 1, etapa="Correspondência inteligente por IA")
         aceitos, n, aviso = _correspondencia_ia(aceitos, m, executar_ia)
         analises_ia += n
         if aviso:
             avisos.append(aviso)
+    itens_info = {"analisadas": 0, "itens": 0, "incompleta": False}
+    if produtos:
+        # produtos monitorados: as candidatas passam por TODOS os filtros, menos as palavras do objeto
+        candidatas = [r for r in registros.values() if motivo_descarte(r, m, agora, ignorar_palavras=True) == ""]
+        r_itens = _pesquisar_itens(m, candidatas, produtos, modo, dono, agora, sessao, prog, teto)
+        if r_itens is None:
+            return {"ocupado": True, "mensagem": "APIs ocupadas por outra consulta"}
+        req += r_itens.requisicoes
+        avisos += r_itens.avisos
+        itens_info = {"analisadas": r_itens.analisadas, "itens": r_itens.itens_analisados,
+                      "incompleta": r_itens.incompleta}
+        if r_itens.requisicoes:
+            do_cache = False
+        ja = {r["numero_controle"] for r in aceitos}
+        for reg in r_itens.registros:
+            if reg["numero_controle"] not in ja:
+                aceitos.append(reg)
+                ja.add(reg["numero_controle"])
+        for reg in aceitos:
+            reg["_itens"] = [a for a in r_itens.achados.get(reg["numero_controle"], []) if a.get("numero_item")]
     prog(85, etapa="Comparando com execuções anteriores", compativeis=len(aceitos))
     vistos = A.vistos(m["id"])
     primeira = not vistos and not A.ja_concluiu(m["id"])
@@ -476,7 +507,8 @@ def _executar(m: dict, dono: str, agora: datetime, sessao, forcar_api, avaliar_i
                                "oportunidade": passa(r),
                                "resumo": resumo_oportunidade(r, pont.get(r["numero_controle"])) if gerar and passa(r)
                                else None,
-                               "alteracao": alter.get(r["numero_controle"], "")} for r in aceitos], agora)
+                               "alteracao": alter.get(r["numero_controle"], ""),
+                               "itens": RI.chave_itens(r["_itens"]) if produtos else None} for r in aceitos], agora)
     prog(95, etapa="Executando ações e notificações")
 
     # ocorrências
@@ -487,6 +519,14 @@ def _executar(m: dict, dono: str, agora: datetime, sessao, forcar_api, avaliar_i
         for r, d in alterados:
             ocorrencias.append(("republicacao" if republicada(r) else "alteracao", r, d))
         ocorrencias += [("prazo", r, d) for r, d in prazos]
+        if produtos:
+            novos_nc = {r["numero_controle"] for r, _ in novos}
+            for r in aceitos:
+                if r["numero_controle"] in novos_nc or not r.get("_itens"):
+                    continue
+                det = itens_alterados(r["_itens"], (vistos.get(r["numero_controle"]) or {}).get("itens") or "")
+                if det and passa(r):
+                    ocorrencias.append(("item", r, det))
         if A.tem(m, "tipos_notificacao", "encerramento"):
             dias = int(m.get("dias_encerramento") or 3)
             for r in aceitos:
@@ -511,6 +551,11 @@ def _executar(m: dict, dono: str, agora: datetime, sessao, forcar_api, avaliar_i
                                                      if len(novos) != len(novos_ok) else ""))
         partes.append(f"{len(alterados)} alterada(s)")
         partes.append(f"{len(prazos)} com prazo alterado")
+    if aviso_itens:
+        partes.append(aviso_itens)
+    if produtos and modo != "objeto":
+        partes.append(f"itens: {itens_info['analisadas']} licitação(ões) e {itens_info['itens']} item(ns) analisados"
+                      + (" (pesquisa INCOMPLETA)" if itens_info["incompleta"] else ""))
     partes.append("cache local" if do_cache else f"API oficial ({req} requisições)")
     if avisos:
         partes.append("; ".join(sorted(set(avisos)))[:150])
@@ -519,6 +564,43 @@ def _executar(m: dict, dono: str, agora: datetime, sessao, forcar_api, avaliar_i
             "mensagem": " · ".join(partes), "primeira": primeira, "pontuacoes": pont,
             "fonte": fonte_nome + (" (cache)" if do_cache else ""), "descartados": len(registros) - len(aceitos),
             "analises_ia": analises_ia, "falhas": "; ".join(sorted(set(avisos)))[:500], "relatorio": relatorio}
+
+
+def produtos_do_monitor(m: dict) -> list:
+    """Produtos monitorados selecionados na automação (cadastro único no Radar; somente os ativos)."""
+    ids = [int(x) for x in re.split(r"[,; ]+", str(m.get("produtos") or "")) if x.strip().isdigit()]
+    if not ids or not RI.ligado("itens_monitorar"):
+        return []
+    return RI.produtos(somente_ativos=True, ids=ids)
+
+
+def _pesquisar_itens(m, candidatas, produtos, modo, dono, agora, sessao, prog, teto):
+    """Pesquisa por itens nas candidatas (cache de itens + API, sob a trava global). None = APIs ocupadas."""
+    def faixa(d):
+        p = d.get("percentual")
+        prog(None if p is None else teto + (80 - teto) * max(0, min(100, p)) / 100,
+             etapa=d.get("etapa") or "Analisando itens", registros=d.get("registros"),
+             compativeis=d.get("compativeis"))
+    if modo == "objeto":
+        return RI.pesquisar(None, produtos, "objeto", candidatos=candidatas, progresso=faixa)
+    if not A.adquirir_trava(TRAVA_API, dono, TTL_API_S, agora):
+        return None
+    try:
+        return RI.pesquisar(None, produtos, modo, candidatos=candidatas, sessao=sessao, progresso=faixa)
+    finally:
+        A.liberar_trava(TRAVA_API, dono)
+
+
+def itens_alterados(itens: list, assinatura_anterior: str) -> str:
+    """Detalhe da ocorrência 'item' quando surgem itens compatíveis novos ou com quantidade/valor alterados."""
+    antes = set(filter(None, (assinatura_anterior or "").split(";")))
+    agora_ = set(filter(None, RI.chave_itens(itens).split(";")))
+    novos = agora_ - antes
+    if not novos:
+        return ""
+    nums = sorted({int(x.split(":")[0]) for x in novos})
+    rot = ", ".join(str(n) for n in nums[:8]) + ("…" if len(nums) > 8 else "")
+    return f"{len(nums)} item(ns) compatível(is) novo(s) ou alterado(s): nº {rot}"
 
 
 def _correspondencia_ia(aceitos: list, m: dict, executar_ia=None) -> tuple:
@@ -550,7 +632,7 @@ PRIORIDADE_CURTA = {"alta": "Alta", "interessante": "Média (oportunidade intere
 EMOJI_CLASSE = {"alta": "🟢", "interessante": "🟡", "avaliar": "🟠", "baixa": "⚪", "nao_avaliada": "⚪"}
 TITULO_TIPO = {"nova": "Nova oportunidade", "alta": "Oportunidade de alta prioridade", "alteracao": "Alteração de edital",
                "republicacao": "Republicação", "prazo": "Mudança de prazo", "encerramento": "Encerramento próximo",
-               "base": "Oportunidade aberta"}
+               "base": "Oportunidade aberta", "item": "Novo item compatível"}
 
 
 def _identificacao(reg: dict) -> str:
@@ -590,6 +672,7 @@ def formatar_oportunidade(reg: dict, pont: Optional[dict], m: dict, tipo: str = 
               f"📅 Encerramento: {_data_br(reg.get('data_encerramento'))}", ""]
     if detalhe:
         linhas += [f"✏️ {detalhe[0].upper() + detalhe[1:]}", ""]
+    linhas += linhas_itens(reg.get("_itens") or [])
     linhas += [f"🎯 Compatibilidade: {p}/100" if p is not None else "🎯 Compatibilidade: não avaliada", "",
                f"{EMOJI_CLASSE[cod]} Prioridade: {PRIORIDADE_CURTA[cod]}", "",
                f"🤖 Parecer preliminar: {parecer_preliminar(reg, pont)}", ""]
@@ -601,6 +684,31 @@ def formatar_oportunidade(reg: dict, pont: Optional[dict], m: dict, tipo: str = 
                    f"*global*, conforme o edital). A importação só ocorre após a confirmação.", ""]
     linhas.append(f"_Automação: {m['nome']}_")
     return "\n".join(linhas)
+
+
+def linhas_itens(itens: list, limite: int = 6) -> list:
+    """Itens compatíveis com os dados OFICIAIS do edital (descrição, quantidade e valores como publicados;
+    valor não informado aparece como "não informado", nunca como zero)."""
+    if not itens:
+        return []
+    out = [f"📦 Itens compatíveis ({len(itens)}):"]
+    for a in itens[:limite]:
+        q = a.get("quantidade")
+        qtd = f"{_num(q)} {a.get('unidade') or ''}".strip() if q not in (None, "") else "qtd. não informada"
+        out.append(f"  • Item {a.get('numero_item')}: {(a.get('descricao') or '').strip()[:140]} — {qtd} × "
+                   f"{_moeda(a.get('valor_unitario'))} = {_moeda(a.get('valor_total'))} · produto: {a.get('produto') or ''}")
+    if len(itens) > limite:
+        out.append(f"  … e mais {len(itens) - limite} item(ns) (veja no Radar Licitei).")
+    return out + [""]
+
+
+def _num(v) -> str:
+    try:
+        d = Decimal(str(v))
+    except (InvalidOperation, ValueError):
+        return str(v)
+    t = f"{d:,.4f}".rstrip("0").rstrip(".") if d != d.to_integral() else f"{d:,.0f}"
+    return t.replace(",", "X").replace(".", ",").replace("X", ".")
 
 
 def resumo_oportunidade(reg: dict, pont: Optional[dict]) -> str:
@@ -621,6 +729,8 @@ def linha_registro(reg: dict, pont: Optional[dict] = None, detalhe: str = "") ->
            f"propostas até {enc}{comp}")
     if detalhe:
         txt += f"\n   {detalhe}"
+    if reg.get("_itens"):
+        txt += "\n" + "\n".join("   " + x.strip() for x in linhas_itens(reg["_itens"], 3) if x.strip())
     txt += f"\n   Nº controle: {reg['numero_controle']}"
     return txt
 
@@ -677,14 +787,16 @@ def gerar_relatorio(m: dict, registros: list, pont: dict, agora: datetime, desti
 # ==========================================================================
 
 ROTULO = {"nova": "🆕 Nova", "alteracao": "✏️ Alterada", "republicacao": "🔁 Republicada", "prazo": "⏰ Prazo alterado",
-          "encerramento": "⌛ Encerramento próximo", "base": "•"}
+          "encerramento": "⌛ Encerramento próximo", "base": "•", "item": "📦 Item compatível"}
 TIPO_ALERTA = {"nova": "radar_auto", "alteracao": "edital", "republicacao": "edital", "prazo": "radar_prazo",
-               "encerramento": "radar_prazo"}
+               "encerramento": "radar_prazo", "item": "radar_auto"}
 
 
 def _tipo_permitido(m: dict, tipo: str, pontuacao) -> bool:
     if tipo == "base":
         return True
+    if tipo == "item":
+        return A.tem(m, "tipos_notificacao", "item") and RI.ligado("itens_notificar")
     if tipo == "nova":
         alta = pontuacao is not None and pontuacao >= 80
         return A.tem(m, "tipos_notificacao", "nova") or (alta and A.tem(m, "tipos_notificacao", "alta_prioridade"))
@@ -696,6 +808,8 @@ def _chave(m: dict, tipo: str, reg: dict) -> str:
         return f"{m['id']}|{reg['numero_controle']}|base"
     if tipo == "encerramento":
         return f"{m['id']}|{reg['numero_controle']}|encerramento|{(reg.get('data_encerramento') or '')[:16]}"
+    if tipo == "item":
+        return f"{m['id']}|{reg['numero_controle']}|item|{hashlib.sha256(RI.chave_itens(reg.get('_itens') or []).encode()).hexdigest()[:20]}"
     return f"{m['id']}|{reg['numero_controle']}|{tipo}|{assinatura(reg)}"
 
 
@@ -773,8 +887,17 @@ def enviar_whatsapp(m: dict, novas: list, pont: dict, agora: datetime, primeira:
     n = 0
     for d in dest:
         numero = d["numero"]
-        proprias = [x for x in novas if primeira or
-                    not _ja_entregue(numero, x[1]["numero_controle"], x[0], _assin_entrega(x[0], x[1]))]
+        proprias = []
+        for x in novas:
+            tipo, reg = x[0], x[1]
+            if tipo == "item" and not primeira:
+                # por contratação, item e destinatário: só os itens que ELE ainda não recebeu
+                pend = [a for a in reg.get("_itens") or []
+                        if not _ja_entregue(numero, reg["numero_controle"], "item", _assin_item(a))]
+                if pend:
+                    proprias.append((tipo, dict(reg, _itens=pend)) + tuple(x[2:]))
+            elif primeira or not _ja_entregue(numero, reg["numero_controle"], tipo, _assin_entrega(tipo, reg)):
+                proprias.append(x)
         if not proprias:
             continue
         texto = _montar_texto(m, proprias, pont, agora, primeira, limite, aprovar, titulo)
@@ -783,8 +906,15 @@ def enviar_whatsapp(m: dict, novas: list, pont: dict, agora: datetime, primeira:
         if mid:
             n += 1
             for tipo, reg, _det, _c in proprias:
-                A.entrega_nova(numero, reg["numero_controle"], tipo, _assin_entrega(tipo, reg), m["id"], agora)
+                if tipo != "item":
+                    A.entrega_nova(numero, reg["numero_controle"], tipo, _assin_entrega(tipo, reg), m["id"], agora)
+                for a in reg.get("_itens") or []:      # itens já informados (inclusive numa licitação nova)
+                    A.entrega_nova(numero, reg["numero_controle"], "item", _assin_item(a), m["id"], agora)
     return n
+
+
+def _assin_item(a: dict) -> str:
+    return f"{a.get('numero_item')}:{a.get('produto_id')}:{a.get('quantidade') or ''}:{a.get('valor_total') or ''}"
 
 
 def _assin_entrega(tipo: str, reg: dict) -> str:
@@ -870,6 +1000,7 @@ def enviar_resumos(agora: datetime = None) -> int:
         for a in pend:
             reg = RD.obter_licitacao(a["numero_controle"])
             if reg:
+                reg = _com_itens(reg, m)
                 novas.append((a["tipo"], reg, a.get("detalhe") or "", a["chave"]))
                 sal = _pont_salva(reg)
                 if sal:
@@ -882,6 +1013,16 @@ def enviar_resumos(agora: datetime = None) -> int:
         A.somar_alertas(m["id"], enviados)
         total += enviados
     return total
+
+
+def _com_itens(reg: dict, m: dict) -> dict:
+    """Recompõe os itens compatíveis gravados (produtos da automação) para alertas enviados depois."""
+    ids = {p["id"] for p in produtos_do_monitor(m)}
+    if not ids:
+        return reg
+    itens = [dict(c, produto_id=c["produto_id"]) for c in RI.correspondencias(reg["numero_controle"])
+             if c["produto_id"] in ids and c.get("numero_item")]
+    return dict(reg, _itens=itens)
 
 
 def enviar_resumos_diarios(agora: datetime = None) -> int:

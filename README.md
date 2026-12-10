@@ -123,6 +123,20 @@ estatísticas do banco à direita.
 
 ![Histórico](telas/v28_16_historico.png)
 
+### 12 — Monitoramento de licitações por itens (versão 2.9)
+
+![Configurações do Radar — Monitoramento de itens](telas/v29_01_config_monitoramento_itens.png)
+
+![Pesquisa por objeto e itens com os resultados compatíveis](telas/v29_03_busca_itens_resultado.png)
+
+![Itens encontrados](telas/v29_04_itens_encontrados.png)
+
+![Detalhes com o item compatível destacado](telas/v29_05_detalhes_itens_destacados.png)
+
+![Importação com os itens compatíveis pré-selecionados](telas/v29_06_importacao_preselecao.png)
+
+![Produtos monitorados no cadastro de automação](telas/v29_07_cadastro_automacao_produtos.png)
+
 ## Instalação (Windows)
 
 Pré-requisitos: Git e Python 3.10 ou superior com Tcl/Tk. No instalador do Python, habilite a opção de adicionar o executável ao PATH.
@@ -175,6 +189,7 @@ C:\AtivaLICITEI\
 ├── radar_dados.py     Radar Licitei: cache local, favoritos, consultas, logs, seleção de itens e cópia para cotação
 ├── radar_ia.py        Radar Licitei: "Analisar Edital com IA" (texto dos documentos + provedores existentes)
 ├── radar.py           Radar Licitei: telas de busca, detalhes, importação e configurações
+├── radar_itens.py     Radar Licitei: monitoramento por itens (produtos, correspondência, cache e pesquisa)
 ├── whatsapp_api.py    cliente da Evolution API v2 (validação de URL, erros, envio de texto/PDF, webhook)
 ├── whatsapp_dados.py  configuração, números autorizados, fila de envio com deduplicação e histórico
 ├── whatsapp_webhook.py  receptor do webhook (token) e consulta periódica de mensagens
@@ -307,6 +322,36 @@ Cores: verde (margem desejada), amarelo (aceitável), laranja (abaixo da mínima
 - Todos os provedores recebem as mesmas instruções e os mesmos dados. As chaves ficam protegidas pelo Windows (DPAPI) em `%APPDATA%\AtivaLICITEI`; as variáveis `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY` e `OPENAI_API_KEY` têm prioridade. Nomes de fornecedores, CNPJ, órgão, endereços completos, placas e observações não são enviados. Números são sempre do Python; valor em R$ citado pela IA que não exista nos cálculos é sinalizado. A chamada roda em segundo plano.
 
 Nenhum lance é enviado automaticamente. A participação e cada lance exigem validação humana.
+
+## Monitoramento de licitações por itens (versão 2.9)
+
+Localiza oportunidades pela **descrição individual dos itens**, mesmo quando o produto não aparece no objeto do
+edital. Guia: [docs/MONITORAMENTO_ITENS.md](docs/MONITORAMENTO_ITENS.md).
+
+- *Radar › ⚙ Configurações do radar › Monitoramento de itens* (as abas Consultas e Cache das buscas continuam
+  iguais): produtos e serviços monitorados com termos de inclusão, termos de exclusão, correspondência
+  (qualquer termo, todos os termos ou expressão exata), código CATMAT/CATSER opcional, ativar/desativar,
+  **Testar busca** e a estratégia (objeto e itens, segundo plano, cache dos itens, notificação, frequência).
+  Nada é gravado antes de clicar em **Salvar**.
+- Na tela de busca, **Pesquisar em**: somente objeto, somente itens ou objeto e itens. Na pesquisa por itens a
+  licitação **não é descartada** porque o objeto não cita o produto: os filtros de estado, cidade, modalidade,
+  situação, período e valor continuam valendo; a palavra-chave digitada (ou, sem ela, os produtos monitorados) é
+  procurada nos itens. Coluna **Itens compat.**, opção *Somente com itens compatíveis* e o botão
+  **Itens encontrados** (produto, edital, item, descrição, quantidade, valor unitário e total, correspondência,
+  município/UF e encerramento).
+- Normalização de acentos, maiúsculas, hífens, plural e termos colados (*videowall* = *vídeo wall*); termos
+  compostos exigem as palavras próximas. **Exclusões valem item a item** (um item de lâmpada não descarta o
+  edital do painel LED).
+- **Cache dos itens** no SQLite: lista completa reaproveitada até vencer a frequência configurada ou até o edital
+  ser retificado (data de atualização da fonte diferente). Leitura parcial ou com falha nunca vira cache completo.
+- Progresso real de 0 a 100 %, contagem de licitações e itens analisados, cancelamento seguro, até 4 consultas
+  simultâneas e limite de licitações por pesquisa; pesquisa incompleta é sinalizada.
+- **Detalhes**: itens compatíveis destacados e importação individual (pré-seleção na tela de criação; nada é
+  criado sem confirmação).
+- **Automações**: cada automação escolhe os produtos monitorados (sem repetir palavras-chave) e onde pesquisar.
+  O alerta *Novo item compatível* sai só para itens novos ou com quantidade/valor alterados, **uma vez por
+  contratação, item e destinatário**. A IA de compatibilidade recebe os itens compatíveis para avaliar a
+  descrição técnica e apontar exigências, sem inventar códigos, especificações, valores ou quantidades.
 
 ## Cadastro de Automações e Radar Automático (versão 2.8)
 
@@ -453,7 +498,7 @@ Para rodar os testes: `.venv\Scripts\python.exe -m unittest discover -s tests`
 
 ## Banco de dados
 
-O banco fica em `database\ativalicitei.db` e tem as tabelas `licitacoes`, `itens`, `fornecedores`, `cotacoes`, `custos`, `precificacao` `configuracoes`, `tipos_despesa`, `despesas` (lançamentos da composição), `premissas_licitacao`, `analises` (histórico de pareceres), `uso_ia` (tokens consumidos), `empresa`, `locais_saida`, `veiculos`, `destinos`, `trajetos`, `alternativas_execucao`, `provedores_ia` e, desde a versão 7, `radar_licitacoes`, `radar_itens`, `radar_documentos`, `radar_favoritos`, `radar_consultas`, `radar_configuracoes`, `radar_logs`, `ibge_estados` e `ibge_municipios` e, desde a versão 8, `prazos`, `alertas`, `dashboard_config`, `dashboard_cache` e `dashboard_insights`. Na versão 9 a tabela `provedores_ia` aceita o tipo `anthropic` e ganhou `limite_custo_mes`; na 10, `radar_consultas` ganhou `chave` (filtros normalizados) e `duracao_ms`, `radar_licitacoes` ganhou `detalhes_em`, e foram criados índices para o cache. Na versão 11 vieram as tabelas do WhatsApp (`whatsapp_config`, `whatsapp_instancias`, `whatsapp_autorizados`, `whatsapp_mensagens`, `whatsapp_eventos`); na 12, as das automações (`automacao_config`, `automacao_monitores`, `automacao_execucoes`, `automacao_vistos`, `automacao_notificacoes`, `travas`, `worker_estado`, `worker_eventos`); na 13, `agente_confirmacoes`, `agente_interacoes` e `radar_pontuacoes`. O banco passa a usar o modo WAL (acesso simultâneo do programa e do Worker). Na versão 14 (cadastro de automações) as tabelas existentes foram ampliadas em vez de duplicadas: `automacao_monitores` ganhou descrição, categoria, prioridade, operador, regra de exclusão, regiões, situações, sigilosas, mínimo de itens, prazo mínimo, horários e modo de envio, fuso, tipos de notificação e ações; `automacao_vistos` ganhou classificação, oportunidade e contagem de alterações; `automacao_execucoes` ganhou fonte, descartados, análises IA e falhas; e foram criadas `automacao_fila_alertas` (envios agrupados) e `automacao_entregas` (o que cada destinatário já recebeu, sem repetição). Versão atual do esquema: 14. Ele usa chaves estrangeiras e consultas parametrizadas.
+O banco fica em `database\ativalicitei.db` e tem as tabelas `licitacoes`, `itens`, `fornecedores`, `cotacoes`, `custos`, `precificacao` `configuracoes`, `tipos_despesa`, `despesas` (lançamentos da composição), `premissas_licitacao`, `analises` (histórico de pareceres), `uso_ia` (tokens consumidos), `empresa`, `locais_saida`, `veiculos`, `destinos`, `trajetos`, `alternativas_execucao`, `provedores_ia` e, desde a versão 7, `radar_licitacoes`, `radar_itens`, `radar_documentos`, `radar_favoritos`, `radar_consultas`, `radar_configuracoes`, `radar_logs`, `ibge_estados` e `ibge_municipios` e, desde a versão 8, `prazos`, `alertas`, `dashboard_config`, `dashboard_cache` e `dashboard_insights`. Na versão 9 a tabela `provedores_ia` aceita o tipo `anthropic` e ganhou `limite_custo_mes`; na 10, `radar_consultas` ganhou `chave` (filtros normalizados) e `duracao_ms`, `radar_licitacoes` ganhou `detalhes_em`, e foram criados índices para o cache. Na versão 11 vieram as tabelas do WhatsApp (`whatsapp_config`, `whatsapp_instancias`, `whatsapp_autorizados`, `whatsapp_mensagens`, `whatsapp_eventos`); na 12, as das automações (`automacao_config`, `automacao_monitores`, `automacao_execucoes`, `automacao_vistos`, `automacao_notificacoes`, `travas`, `worker_estado`, `worker_eventos`); na 13, `agente_confirmacoes`, `agente_interacoes` e `radar_pontuacoes`. O banco passa a usar o modo WAL (acesso simultâneo do programa e do Worker). Na versão 14 (cadastro de automações) as tabelas existentes foram ampliadas em vez de duplicadas: `automacao_monitores` ganhou descrição, categoria, prioridade, operador, regra de exclusão, regiões, situações, sigilosas, mínimo de itens, prazo mínimo, horários e modo de envio, fuso, tipos de notificação e ações; `automacao_vistos` ganhou classificação, oportunidade e contagem de alterações; `automacao_execucoes` ganhou fonte, descartados, análises IA e falhas; e foram criadas `automacao_fila_alertas` (envios agrupados) e `automacao_entregas` (o que cada destinatário já recebeu, sem repetição). Na versão 15 (monitoramento por itens) foram criadas `radar_produtos` (produtos e serviços monitorados) e `radar_itens_match` (itens compatíveis por contratação e produto); `radar_licitacoes` ganhou `itens_em`, `itens_completos` e `itens_ref` (validade do cache dos itens); `automacao_monitores` ganhou `produtos` e `modo_pesquisa`; e `automacao_vistos` ganhou `itens` (assinatura dos itens já avisados). Versão atual do esquema: 15. Ele usa chaves estrangeiras e consultas parametrizadas.
 
 Os valores são gravados como texto decimal exato. `NULL` significa "não informado".
 

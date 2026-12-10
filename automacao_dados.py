@@ -72,8 +72,11 @@ SITUACOES = (("abertas", "Abertas"), ("recebendo", "Com propostas em recebimento
 TIPOS_NOTIFICACAO = (("nova", "Nova licitação encontrada"), ("alta_prioridade", "Oportunidade de alta prioridade"),
                      ("alteracao", "Alteração de edital"), ("republicacao", "Republicação"),
                      ("prazo", "Mudança de prazo"), ("encerramento", "Encerramento próximo"),
+                     ("item", "Novo item compatível (monitoramento por itens)"),
                      ("resumo_diario", "Resumo diário"), ("falha", "Falha de monitoramento"))
-TIPOS_PADRAO = "nova,alta_prioridade,alteracao,republicacao,prazo,encerramento"
+TIPOS_PADRAO = "nova,alta_prioridade,alteracao,republicacao,prazo,encerramento,item"
+MODOS_PESQUISA = (("objeto", "Somente objeto da licitação"), ("itens", "Somente descrição dos itens"),
+                  ("ambos", "Objeto e itens da licitação"))
 ACOES = (("registrar_radar", "Registrar no Radar"), ("favoritar", "Adicionar aos favoritos"),
          ("analisar_ia", "Analisar com IA"), ("gerar_resumo", "Gerar resumo"),
          ("whatsapp", "Enviar alerta WhatsApp"), ("relatorio", "Gerar relatório (PDF)"),
@@ -199,8 +202,18 @@ def validar(m: dict) -> dict:
         raise ErroMonitor("Informe o nome do monitor.")
     d["palavras"] = "\n".join(lista_texto(d.get("palavras")))
     d["excluir"] = "\n".join(lista_texto(d.get("excluir")))
-    if not d["palavras"]:
-        raise ErroMonitor("Informe ao menos uma palavra-chave de inclusão.")
+    # v2.9: produtos monitorados (Radar › Monitoramento de itens) reaproveitados sem duplicar palavras-chave
+    prods = d.get("produtos") or ""
+    if isinstance(prods, (list, tuple, set)):
+        prods = ",".join(str(x) for x in prods)
+    d["produtos"] = ",".join(sorted({str(int(x)) for x in re.split(r"[,; ]+", str(prods)) if x.strip()}, key=int))
+    d["modo_pesquisa"] = d.get("modo_pesquisa") or "objeto"
+    if d["modo_pesquisa"] not in dict(MODOS_PESQUISA):
+        raise ErroMonitor("Modo de pesquisa inválido.")
+    if d["modo_pesquisa"] != "objeto" and not d["produtos"]:
+        raise ErroMonitor("Selecione ao menos um produto monitorado para pesquisar nos itens das licitações.")
+    if not d["palavras"] and not d["produtos"]:
+        raise ErroMonitor("Informe ao menos uma palavra-chave de inclusão (ou selecione produtos monitorados).")
     ufs = sorted({u.strip().upper() for u in re.split(r"[,; ]+", d.get("ufs") or "") if u.strip()})
     if any(not re.fullmatch(r"[A-Z]{2}", u) for u in ufs):
         raise ErroMonitor("Estados inválidos: use siglas separadas por vírgula (ex.: MT, MS).")
@@ -319,7 +332,7 @@ def validar(m: dict) -> dict:
     d["acoes"] = ",".join(a for a, _ in ACOES if a in acoes)
     d["avisar_alteracoes"] = int(bool(d["avisar_alteracoes"]) and ("alteracao" in tipos or "republicacao" in tipos))
     d["avisar_prazos"] = int(bool(d["avisar_prazos"]) and "prazo" in tipos)
-    if d["operador"] == "ia" and not d["palavras"]:
+    if d["operador"] == "ia" and not d["palavras"] and d["modo_pesquisa"] == "objeto":
         raise ErroMonitor("Informe as palavras-chave para a correspondência inteligente.")
     return d
 
@@ -333,7 +346,7 @@ CAMPOS = ("nome", "palavras", "excluir", "ufs", "municipios", "modalidades", "va
           "notificar_painel", "analise_ia", "pontuacao_minima", "avisar_alteracoes", "avisar_prazos", "status",
           "descricao", "categoria", "prioridade", "operador", "regra_exclusao", "regioes", "situacoes",
           "incluir_sigiloso", "min_itens", "prazo_min_dias", "dias_encerramento", "horarios_envio", "modo_envio",
-          "fuso", "tipos_notificacao", "acoes")
+          "fuso", "tipos_notificacao", "acoes", "produtos", "modo_pesquisa")
 
 
 def salvar_monitor(m: dict, mid: int = None, agora: datetime = None) -> int:
@@ -648,6 +661,9 @@ def gravar_vistos(mid: int, linhas: list, agora: datetime) -> None:
                          p, q, q, classificar(p)[0] if p is not None else None, int(bool(x.get("oportunidade"))),
                          x.get("resumo"), x.get("alteracao") or "", x.get("alteracao") or "",
                          f"{q} · {x.get('alteracao') or ''}"[:200]))
+            if x.get("itens") is not None:      # assinatura dos itens compatíveis (monitoramento por itens)
+                con.execute("UPDATE automacao_vistos SET itens = ? WHERE monitor_id = ? AND numero_controle = ?",
+                            (x["itens"], mid, x["numero_controle"]))
 
 
 def oportunidades(mid: int = None, limite: int = 500) -> list:

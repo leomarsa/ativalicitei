@@ -26,6 +26,7 @@ import database
 import estilo as E
 import radar_api as R
 import radar_dados as D
+import radar_itens as RI
 from calculos import ErroValor, de_db, fmt_moeda, fmt_pct, fmt_qtd, parse_decimal
 
 POR_PAGINA = 50
@@ -201,10 +202,10 @@ class PainelRadar(ttk.Frame):
         self.detalhes = TelaDetalhes(self, nc, aba=aba, analisar=analisar)
         self._trocar(self.detalhes)
 
-    def mostrar_importacao(self, nc):
+    def mostrar_importacao(self, nc, preselecao=None):
         if self.importacao is not None:
             self.importacao.destroy()
-        self.importacao = TelaImportacao(self, nc)
+        self.importacao = TelaImportacao(self, nc, preselecao)
         self._trocar(self.importacao)
 
     def modo_copia(self, ativo=True):
@@ -221,7 +222,8 @@ class PainelRadar(ttk.Frame):
 
 class TelaBusca(ttk.Frame):
     COLUNAS = (("fav", "★", 34, "center"), ("edital", "Edital", 124, "w"), ("orgao", "Órgão", 220, "w"),
-               ("objeto", "Objeto", 330, "w"), ("municipio", "Município", 130, "w"), ("uf", "UF", 40, "center"),
+               ("objeto", "Objeto", 330, "w"), ("itens", "Itens compat.", 96, "center"),
+               ("municipio", "Município", 130, "w"), ("uf", "UF", 40, "center"),
                ("modalidade", "Modalidade", 150, "w"), ("valor", "Valor estimado", 128, "e"),
                ("publicacao", "Publicação", 92, "center"), ("abertura", "Abertura propostas", 128, "center"),
                ("encerramento", "Encerramento", 128, "center"), ("situacao", "Situação", 120, "w"),
@@ -239,6 +241,8 @@ class TelaBusca(ttk.Frame):
         self.ultima = None
         self.estados = []
         self.municipios = []
+        self.achados = None        # pesquisa por itens: nc -> correspondências (None = pesquisa só pelo objeto)
+        self.res_itens = None
         self.columnconfigure(0, weight=1)
         self.rowconfigure(5, weight=1)
         self._montar()
@@ -277,7 +281,12 @@ class TelaBusca(ttk.Frame):
         self.cb_cidade.grid(row=1, column=1, sticky="ew", **p)
         self.cb_cidade.bind("<KeyRelease>", self._filtrar_cidades)
         self.bt_buscar = ttk.Button(f, text="🔍  Buscar licitações", style="Accent.TButton", command=self.buscar)
-        self.bt_buscar.grid(row=0, column=2, rowspan=2, columnspan=2, sticky="sew", padx=(8, 16), ipady=8)
+        self.bt_buscar.grid(row=0, column=2, rowspan=2, sticky="sew", padx=(8, 8), ipady=8)
+        # v2.9: pesquisa pela descrição dos itens (sem palavra-chave: produtos do Monitoramento de itens)
+        rotulo_campo(f, "Pesquisar em").grid(row=0, column=3, sticky="w", pady=(12, 2), padx=(8, 16))
+        self.v_pesq = tk.StringVar(value=dict(RI.MODOS)["objeto"])
+        ttk.Combobox(f, textvariable=self.v_pesq, state="readonly", font=(E.FONTE, 11),
+                     values=[t for _, t in RI.MODOS]).grid(row=1, column=3, sticky="ew", padx=(8, 16))
 
         rotulo_campo(f, "Palavra-chave", opcional=True).grid(row=2, column=0, sticky="w", pady=(10, 2), **p)
         rotulo_campo(f, "Modalidade").grid(row=2, column=1, sticky="w", pady=(10, 2), **p)
@@ -358,19 +367,25 @@ class TelaBusca(ttk.Frame):
         busca.grid(row=0, column=0, sticky="ew", pady=(0, 6))
         ttk.Label(busca, text="Filtrar resultados:").pack(side="left")
         self.v_texto = tk.StringVar()
-        en = ttk.Entry(busca, textvariable=self.v_texto, width=40)
+        en = ttk.Entry(busca, textvariable=self.v_texto, width=30)
         en.pack(side="left", padx=8)
         self.v_texto.trace_add("write", lambda *a: self._aplicar_texto())
         self.lb_contagem = ttk.Label(busca, text="", style="Suave.TLabel")
         self.lb_contagem.pack(side="left", padx=8)
-        ttk.Label(busca, text="Clique no cabeçalho para ordenar · ★ marca favorita · duplo clique abre os detalhes",
-                  style="Suave.TLabel").pack(side="right")
+        self.bt_itens = ttk.Button(busca, text="📦 Itens encontrados", command=self.itens_encontrados,
+                                   state="disabled")
+        self.bt_itens.pack(side="right")
+        self.v_so_itens = tk.BooleanVar(value=True)
+        ttk.Checkbutton(busca, text="Somente com itens compatíveis", variable=self.v_so_itens,
+                        command=self._aplicar_texto).pack(side="right", padx=(0, 10))
+
         quadro, self.tv = E.tabela_com_rolagem(caixa, self.COLUNAS, alturas=10)
         quadro.grid(row=1, column=0, sticky="nsew")
         for chave, titulo, _, _ in self.COLUNAS:
             self.tv.heading(chave, text=titulo, command=lambda k=chave: self._ordenar(k))
         self.tv.column("objeto", stretch=True)
         self.tv.tag_configure("urgente", background=E.FUNDO_PENDENTE)
+        self.tv.tag_configure("compativel", background=E.FUNDO_POSITIVO)
         self.tv.tag_configure("encerrada", foreground=E.TEXTO_SUAVE)
         self.tv.tag_configure("cancelada", foreground=E.NEGATIVO)
         self.tv.bind("<Button-1>", self._clique)
@@ -633,6 +648,8 @@ class TelaBusca(ttk.Frame):
         if info.get("pagina"):
             pag = f" · página {info['pagina']}" + (f" de {info['total_paginas']}" if info.get("total_paginas") else "")
         reg = f" · {info['registros']} registros" if info.get("registros") is not None else ""
+        if info.get("analisadas") is not None:
+            reg = f" · {info['analisadas']} licitações e {info.get('registros') or 0} itens analisados"
         self._status(f"{info.get('etapa', '')}{pag}{reg} · {self._decorrido()} decorrido"
                      if pct < 100 else info.get("etapa", ""))
 
@@ -646,6 +663,12 @@ class TelaBusca(ttk.Frame):
             if erros:
                 E.erro(self, "\n".join(erros))
                 return
+        modo = next((k for k, t in RI.MODOS if t == self.v_pesq.get()), "objeto")
+        if modo != "objeto":
+            self.buscar_itens(filtros, modo, forcar)
+            return
+        self.achados = self.res_itens = None
+        self.bt_itens.configure(state="disabled", text="📦 Itens encontrados")
         cc = D.config_cache()
         self.barra.configure(value=0)
         if cc.ativo and not forcar:
@@ -733,6 +756,67 @@ class TelaBusca(ttk.Frame):
 
         self.tarefa = Tarefa(self, trabalho, self._mostrar_progresso, ok, falha)
 
+    def buscar_itens(self, filtros, modo, forcar=False):
+        """Pesquisa pela descrição dos ITENS (e/ou objeto): não descarta a licitação porque o objeto não cita o
+        produto. Usa o termo digitado ou os produtos monitorados; listas de itens do cache quando válidas."""
+        if D.EM_ANDAMENTO.get("painel"):
+            E.info(self, "O Dashboard está sincronizando o Radar com as fontes oficiais neste momento.\n"
+                         "Aguarde alguns instantes e tente novamente.", "Radar Licitei")
+            return
+        palavra = filtros.palavra.strip()
+        produtos = [RI.produto_avulso(palavra)] if palavra else RI.produtos(somente_ativos=True)
+        if not produtos:
+            E.info(self, "Digite uma palavra-chave ou cadastre produtos em ⚙ Configurações do radar › Monitoramento "
+                         "de itens.", "Pesquisa por itens")
+            return
+        maximo = RI.inteiro("itens_max_candidatas", 10, 5000)
+        if not filtros.uf and not E.confirmar(
+                self, "Pesquisa nacional por itens", "Nenhum estado foi escolhido: serão listadas as licitações de todo "
+                f"o Brasil e lidos os itens de até {maximo} delas. Pode levar vários minutos.\n\nDeseja continuar?"):
+            return
+        self.bt_buscar.configure(state="disabled")
+        self.bt_cancelar.configure(state="normal")
+        self.bt_cancelar.grid(row=0, column=3, padx=(10, 0), pady=(4, 0))
+        self.barra.configure(value=0)
+        self._progresso_visivel(True)
+        self._inicio = time.monotonic()
+        rot = f"“{palavra}”" if palavra else f"{len(produtos)} produto(s) monitorado(s)"
+        self._mostrar_progresso({"etapa": f"Pesquisa por itens: {rot}", "percentual": 1})
+        self._id_relogio = self.after(1000, self._relogio)
+
+        def trabalho(cancelar, prog):
+            return RI.pesquisar(filtros, produtos, modo, cancelar=cancelar, progresso=prog, forcar=forcar)
+
+        def ok(res):
+            decorrido = self._decorrido()
+            self._fim_consulta()
+            self.res_itens, self.achados = res, res.achados
+            self.registros = res.todas
+            status = "cancelada" if res.cancelada else ("incompleta" if res.incompleta else "concluida")
+            self._mostrar_resultado(datetime.now().strftime("%Y-%m-%d %H:%M:%S"), status)
+            n_itens = sum(1 for lst in res.achados.values() for a in lst if a.get("numero_item"))
+            self.bt_itens.configure(state="normal" if res.achados else "disabled",
+                                    text=f"📦 Itens encontrados ({n_itens})")
+            self._progresso_visivel(True)
+            if not res.cancelada:
+                self._percentual(100)
+            self._status(f"{res.resumo()} · {decorrido}")
+            if res.avisos and (res.incompleta or res.cancelada):
+                E.info(self, "A pesquisa por itens terminou com avisos:\n\n• " + "\n• ".join(res.avisos[:10]) +
+                       "\n\nO resultado pode estar incompleto.", "Radar Licitei — pesquisa por itens")
+
+        def falha(exc):
+            self._fim_consulta()
+            self._status(f"Falha na pesquisa por itens: {exc}")
+            E.erro(self, f"Não foi possível concluir a pesquisa por itens:\n{exc}", "Radar Licitei")
+
+        self.tarefa = Tarefa(self, trabalho, self._mostrar_progresso, ok, falha)
+
+    def itens_encontrados(self):
+        if self.res_itens is not None:
+            DialogoPesquisaItens(self, titulo="Itens encontrados — pesquisa por itens", resultado=self.res_itens,
+                                 ao_abrir=lambda nc: self.painel.mostrar_detalhes(nc, aba="itens"))
+
     def _usar_cache(self, c, vencido=False, aviso=None, sucesso=True):
         """Resultado recuperado integralmente do banco local: 100 % depois de carregar. sucesso=False: a consulta
         às APIs falhou e o cache anterior é só um recurso (a barra não chega a 100 %)."""
@@ -804,10 +888,19 @@ class TelaBusca(ttk.Frame):
         def limpo(t):
             return " ".join((t or "").split())
         return (("★" if r["numero_controle"] in self.favs else "☆"), D.numero_edital(r), limpo(r["orgao"]),
-                limpo(r["objeto"]),
+                limpo(r["objeto"]), self._rotulo_itens(r["numero_controle"]),
                 r["municipio"], r["uf"], r["modalidade"], fmt_moeda(de_db(r["valor_estimado"]), "Sigiloso/—"),
                 data_br(r["data_publicacao"], False), data_br(r["data_abertura"]), data_br(r["data_encerramento"]),
                 rot_sit, r["fonte"]), sit, dias
+
+    def _rotulo_itens(self, nc) -> str:
+        if self.achados is None:
+            return ""
+        lst = self.achados.get(nc) or []
+        n = len({a["numero_item"] for a in lst if a.get("numero_item")})
+        if n:
+            return f"{n} item" + ("s" if n > 1 else "")
+        return "objeto" if lst else "—"
 
     def _chave_ordem(self, k):
         def valor(r):
@@ -820,6 +913,8 @@ class TelaBusca(ttk.Frame):
                 return r["numero_controle"] not in self.favs
             if k == "situacao":
                 return R.classificar_situacao(r)
+            if k == "itens":
+                return -len((self.achados or {}).get(r["numero_controle"]) or [])
             v = r.get(campo)
             return (v is None or v == "", R.sem_acentos(str(v or "")))
         return valor
@@ -839,6 +934,8 @@ class TelaBusca(ttk.Frame):
         self.favs = D.favoritos()
         t = R.sem_acentos(self.v_texto.get().strip())
         lista = self.registros
+        if self.achados is not None and self.v_so_itens.get():
+            lista = [r for r in lista if r["numero_controle"] in self.achados]
         if t:
             lista = [r for r in lista if all(p in R.sem_acentos(" ".join(str(r.get(c) or "") for c in (
                 "objeto", "orgao", "municipio", "modalidade", "numero_compra", "numero_controle", "unidade")))
@@ -857,6 +954,8 @@ class TelaBusca(ttk.Frame):
                 tags.append("encerrada")
             elif sit in ("Revogada", "Anulada", "Suspensa"):
                 tags.append("cancelada")
+            if self.achados and r["numero_controle"] in self.achados and tags != ["urgente"]:
+                tags = ["compativel"]
             self.tv.insert("", "end", iid=r["numero_controle"], values=valores, tags=tags)
         self.lb_contagem.configure(text=f"{len(lista)} de {len(self.registros)} licitações")
         self._montar_pager(paginas)
@@ -925,6 +1024,7 @@ class TelaBusca(ttk.Frame):
         m.tk_popup(e.x_root, e.y_root)
 
     def mostrar_favoritas(self):
+        self.achados = None
         self.registros = D.lista_favoritos()
         self._origem(True, None, len(self.registros))
         self.lb_fonte.configure(text="Exibindo as licitações favoritas (dados do cache local; use “Atualizar "
@@ -1029,6 +1129,7 @@ class TelaDetalhes(ttk.Frame):
         self.reg = D.obter_licitacao(nc) or {}
         self.itens = D.itens(nc)
         self.docs = D.documentos(nc)
+        self.match = self._correspondencias()
         self.tarefa = None
         self.columnconfigure(0, weight=1)
         self.rowconfigure(3, weight=1)
@@ -1123,8 +1224,9 @@ class TelaDetalhes(ttk.Frame):
                                                                              420, "w"),
             ("un", "Unidade", 80, "center"), ("qtd", "Quantidade", 90, "e"), ("vu", "Valor unitário", 120, "e"),
             ("vt", "Valor total", 130, "e"), ("cat", "Catálogo", 90, "center"), ("crit", "Critério", 130, "w"),
-            ("tipo", "Tipo", 80, "center")), alturas=7)
+            ("tipo", "Tipo", 80, "center"), ("prod", "Produto monitorado", 160, "w")), alturas=7)
         self.tv_itens.column("desc", stretch=True)
+        self.tv_itens.tag_configure("compativel", background=E.FUNDO_POSITIVO, font=E.F_NEGRITO)
         q.grid(row=0, column=0, sticky="nsew")
         tot = tk.Frame(self.ab_itens, bg=VERDE_CLARO)
         tot.grid(row=1, column=0, sticky="ew", pady=(4, 0))
@@ -1132,6 +1234,16 @@ class TelaDetalhes(ttk.Frame):
         self.lb_total_itens.pack(side="right", padx=16, pady=6)
         tk.Label(tot, text="Valores estimados pelo órgão (teto de referência) — não são custos de aquisição.",
                  font=E.F_PEQUENA, bg=VERDE_CLARO, fg=E.TEXTO_SUAVE).pack(side="left", padx=12)
+        bi = ttk.Frame(self.ab_itens, style="Branco.TFrame")
+        bi.grid(row=2, column=0, sticky="ew", pady=(6, 0))
+        self.lb_match = tk.Label(bi, text="", font=E.F_PEQUENA, bg=E.BRANCO, fg=E.POSITIVO)
+        self.lb_match.pack(side="left")
+        ttk.Button(bi, text="Importar itens selecionados", command=lambda: self.importar_itens(False)).pack(
+            side="right")
+        self.bt_imp_comp = ttk.Button(bi, text="⭳ Importar itens compatíveis", style="Accent.TButton",
+                                      command=lambda: self.importar_itens(True))
+        self.bt_imp_comp.pack(side="right", padx=8)
+        self.tv_itens.configure(selectmode="extended")
 
         # documentos
         self.ab_docs.columnconfigure(0, weight=1)
@@ -1233,18 +1345,47 @@ class TelaDetalhes(ttk.Frame):
         a = D.analise(self.nc)
         self._mostrar_analise(a)
 
+    def _correspondencias(self) -> dict:
+        """numero_item -> produtos monitorados compatíveis (gravados pela pesquisa/monitoramento por itens)."""
+        m = {}
+        for c in RI.correspondencias(self.nc):
+            if c.get("numero_item"):
+                m.setdefault(c["numero_item"], []).append(c["produto"])
+        return m
+
     def _preencher_itens(self):
+        self.match = self._correspondencias()
         self.tv_itens.delete(*self.tv_itens.get_children())
         for n, i in enumerate(self.itens):
-            self.tv_itens.insert("", "end", values=(
+            prods = self.match.get(i["numero_item"]) or []
+            self.tv_itens.insert("", "end", iid=str(i["numero_item"]), values=(
                 f"{i['numero_item']:02d}", i.get("lote") or "", i["descricao"], i["unidade"],
                 fmt_qtd(de_db(i["quantidade"])), fmt_moeda(de_db(i["valor_unitario"]), "Sigiloso"),
                 fmt_moeda(de_db(i["valor_total"]), "Sigiloso"), i.get("catalogo_codigo") or "",
-                i.get("criterio_julgamento") or "", i.get("material_servico") or ""),
-                tags=("par" if n % 2 == 0 else "impar",))
-        self.nb.tab(1, text=f"☰  Itens ({len(self.itens)})")
+                i.get("criterio_julgamento") or "", i.get("material_servico") or "",
+                ("✔ " + ", ".join(sorted(set(prods)))) if prods else ""),
+                tags=("compativel",) if prods else ("par" if n % 2 == 0 else "impar",))
+        comp = sum(1 for i in self.itens if i["numero_item"] in self.match)
+        primeiro = next((str(i["numero_item"]) for i in self.itens if i["numero_item"] in self.match), None)
+        if primeiro:
+            self.tv_itens.see(primeiro)                  # leva a tabela até o 1º item compatível
+        self.lb_match.configure(text=f"✔ {comp} item(ns) compatível(is) com os produtos monitorados (destacados)"
+                                if comp else "Nenhum item compatível registrado pelo monitoramento de itens.")
+        self.bt_imp_comp.configure(state="normal" if comp else "disabled")
+        self.nb.tab(1, text=f"☰  Itens ({len(self.itens)})" + (f" · ✔ {comp}" if comp else ""))
         tot = R.total_itens(self.itens)
         self.lb_total_itens.configure(text=f"Total   {fmt_moeda(tot)}" if tot is not None else "Total   —")
+
+    def importar_itens(self, compativeis: bool):
+        """Leva para a tela de criação com os itens pré-selecionados (nada é criado sem a sua confirmação)."""
+        if compativeis:
+            sel = {n for n in self.match if any(i["numero_item"] == n for i in self.itens)}
+        else:
+            sel = {int(x) for x in self.tv_itens.selection()}
+        if not sel:
+            E.info(self, "Selecione um ou mais itens na tabela (Ctrl+clique para vários).")
+            return
+        self.painel.mostrar_importacao(self.nc, sel)
 
     def _preencher_docs(self):
         self.tv_docs.delete(*self.tv_docs.get_children())
@@ -1464,10 +1605,11 @@ class TelaDetalhes(ttk.Frame):
 # ==========================================================================
 
 class TelaImportacao(ttk.Frame):
-    def __init__(self, painel: PainelRadar, nc):
+    def __init__(self, painel: PainelRadar, nc, preselecao=None):
         super().__init__(painel)
         self.painel = painel
         self.nc = nc
+        self.preselecao = set(preselecao or ())      # itens compatíveis escolhidos nos detalhes (v2.9)
         self.reg = D.obter_licitacao(nc) or {}
         self.itens = D.itens(nc)
         self.sel = set()
@@ -1616,6 +1758,15 @@ class TelaImportacao(ttk.Frame):
                 i["_lote_oficial"] = bool(i.get("lote"))
         self.regra.set(D.NOME_REGRA[D.sugerir_regra(self.itens)])
         self._regra_alterada(inicial=True)
+        if self.preselecao and self._codigo_regra() != "global":
+            msgs = []
+            for n in sorted(self.preselecao):
+                if n not in self.sel:
+                    self.sel, msg = D.alternar_item(self.itens, self.sel, n, self._codigo_regra())
+                    if msg:
+                        msgs.append(msg)
+            self._redesenhar(" ".join(msgs[:2]) or f"{len(self.preselecao)} item(ns) compatível(is) pré-selecionado(s) "
+                             "pelo monitoramento de itens. Confira antes de criar a licitação.")
 
     def _codigo_regra(self):
         return next(k for k, n in D.REGRAS if n == self.regra.get())
@@ -1741,7 +1892,7 @@ class DialogoConfigRadar(E.Dialogo):
               ("limite_download_mb", "Tamanho máximo de documento (MB)"))
 
     def __init__(self, master):
-        super().__init__(master, "Configurações do Radar Licitei", 760, 680)
+        super().__init__(master, "Configurações do Radar Licitei", 1000, 700)
         self.master_busca = master
         # botões no rodapé primeiro: nunca ficam escondidos se a janela for menor
         bt = ttk.Frame(self, padding=(18, 8, 18, 14))
@@ -1754,9 +1905,14 @@ class DialogoConfigRadar(E.Dialogo):
         nb.pack(fill="both", expand=True, padx=12, pady=(12, 0))
         corpo = ttk.Frame(nb, padding=16)
         aba_cache = ttk.Frame(nb, padding=16)
+        aba_itens = ttk.Frame(nb, padding=(16, 10, 16, 10))
         nb.add(corpo, text="Consultas")
         nb.add(aba_cache, text="Cache das buscas")
+        nb.add(aba_itens, text="Monitoramento de itens")
+        self.nb = nb
         self._montar_cache(aba_cache)
+        self.aba_itens = AbaMonitoramentoItens(aba_itens, self)
+        self.aba_itens.pack(fill="both", expand=True)
         corpo.columnconfigure(1, weight=1)
         self.v = {}
         for n, (k, rot) in enumerate(self.CAMPOS):
@@ -1872,8 +2028,17 @@ class DialogoConfigRadar(E.Dialogo):
                     raise ValueError
             except ValueError:
                 erros.append(f"{rot}: informe um número inteiro válido.")
-        if erros:
-            E.erro(self, "\n".join(erros))
+        erros_itens = self.aba_itens.validar()
+        if erros or erros_itens:
+            if erros_itens and not erros:
+                self.nb.select(2)
+            E.erro(self, "\n".join(erros + erros_itens))
+            return
+        try:
+            self.aba_itens.salvar()
+        except RI.ErroProduto as exc:
+            self.nb.select(2)
+            E.erro(self, str(exc))
             return
         for k, _ in self.CAMPOS:
             D.salvar(k, self.v[k].get().strip())
@@ -1885,6 +2050,399 @@ class DialogoConfigRadar(E.Dialogo):
         D.salvar("cache_auto_atualizar", "1" if self.c_auto.get() else "0")
         D.salvar("cache_usar_anterior", "1" if self.c_anterior.get() else "0")
         self.destroy()
+
+
+class AbaMonitoramentoItens(ttk.Frame):
+    """Aba "Monitoramento de itens": produtos/serviços monitorados (cadastro único, reaproveitado pelas automações)
+    e estratégia da pesquisa por itens. As alterações só são gravadas no botão Salvar do diálogo."""
+
+    COLS = (("nome", "Produto monitorado", 200, "w"), ("termos", "Termos equivalentes", 400, "w"),
+            ("cod", "CATMAT/CATSER", 130, "w"), ("sit", "Situação", 90, "w"))
+
+    def __init__(self, pai, dialogo):
+        super().__init__(pai)
+        self.dialogo = dialogo
+        self.lista = [dict(p, _k=f"p{p['id']}") for p in RI.produtos()]
+        self.removidos = []
+        self.atual = None
+        self._seq = 0
+        self._montar()
+        self._recarregar_tabela()
+        if self.lista:
+            self.tv.selection_set(self.lista[0]["_k"])
+
+    # ---------------------------------------------------------------- layout
+    def _montar(self):
+        tk.Label(self, text="Produtos e serviços monitorados", font=(E.FONTE, 15, "bold"), fg=E.VERDE_PETROLEO,
+                 bg=E.FUNDO).pack(anchor="w")
+        ttk.Label(self, text="Localize oportunidades pela descrição dos itens, mesmo quando não aparecem no objeto do "
+                             "edital.", style="Suave.TLabel").pack(anchor="w")
+        self.v_monitorar = tk.BooleanVar(value=RI.ligado("itens_monitorar"))
+        ttk.Checkbutton(self, text="Monitorar itens das licitações", variable=self.v_monitorar).pack(
+            anchor="w", pady=(6, 6))
+        q, self.tv = E.tabela_com_rolagem(self, self.COLS, alturas=5)
+        self.tv.column("termos", stretch=True)
+        self.tv.tag_configure("inativo", foreground=E.TEXTO_SUAVE)
+        q.pack(fill="x")
+        self.tv.bind("<<TreeviewSelect>>", self._selecionou)
+        self.tv.bind("<Double-1>", lambda e: self.editar())
+        bt = ttk.Frame(self)
+        bt.pack(fill="x", pady=(8, 8))
+        ttk.Button(bt, text="Novo item", style="Accent.TButton", command=self.novo).pack(side="left")
+        ttk.Button(bt, text="Editar", command=self.editar).pack(side="left", padx=(8, 0))
+        ttk.Button(bt, text="Remover", command=self.remover).pack(side="left", padx=(8, 0))
+        self.bt_ativo = ttk.Button(bt, text="Desativar", command=self.alternar_ativo)
+        self.bt_ativo.pack(side="left", padx=(8, 0))
+        ttk.Button(bt, text="Testar busca", command=self.testar).pack(side="left", padx=(8, 0))
+
+        baixo = ttk.Frame(self)
+        baixo.pack(fill="both", expand=True)
+        baixo.columnconfigure(0, weight=1, uniform="b")
+        baixo.columnconfigure(1, weight=1, uniform="b")
+        fo = tk.Frame(baixo, bg=E.BRANCO, highlightbackground=E.BORDA, highlightthickness=1, padx=12, pady=8)
+        fo.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
+        fo.columnconfigure(1, weight=1)
+        self.v_nome, self.v_corr, self.v_cod = tk.StringVar(), tk.StringVar(), tk.StringVar()
+
+        def rot(texto, linha):
+            tk.Label(fo, text=texto, bg=E.BRANCO, fg=E.TEXTO, font=E.F_NORMAL, justify="left", anchor="nw").grid(
+                row=linha, column=0, sticky="nw", pady=3, padx=(0, 10))
+        rot("Nome do produto", 0)
+        self.en_nome = ttk.Entry(fo, textvariable=self.v_nome)
+        self.en_nome.grid(row=0, column=1, sticky="ew", pady=3)
+        rot("Termos de inclusão", 1)
+        self.tx_inc = tk.Text(fo, height=2, wrap="word", font=E.F_NORMAL, relief="solid", bd=1)
+        self.tx_inc.grid(row=1, column=1, sticky="ew", pady=3)
+        rot("Termos de exclusão", 2)
+        self.tx_exc = tk.Text(fo, height=2, wrap="word", font=E.F_NORMAL, relief="solid", bd=1)
+        self.tx_exc.grid(row=2, column=1, sticky="ew", pady=3)
+        rot("Correspondência", 3)
+        ttk.Combobox(fo, textvariable=self.v_corr, state="readonly", values=[t for _, t in RI.CORRESPONDENCIAS]).grid(
+            row=3, column=1, sticky="ew", pady=3)
+        rot("Código CATMAT/CATSER\n(opcional)", 4)
+        ttk.Entry(fo, textvariable=self.v_cod).grid(row=4, column=1, sticky="ew", pady=3)
+        tk.Label(fo, text="Separe os termos com “;”. Exclusões valem item a item (não descartam o edital inteiro).",
+                 bg=E.BRANCO, fg=E.TEXTO_SUAVE, font=E.F_PEQUENA, anchor="w").grid(row=5, column=0, columnspan=2,
+                                                                                    sticky="w", pady=(2, 0))
+        self._campos_estado("disabled")
+
+        es = tk.Frame(baixo, bg=E.BRANCO, highlightbackground=E.BORDA, highlightthickness=1, padx=12, pady=8)
+        es.grid(row=0, column=1, sticky="nsew")
+        tk.Label(es, text="Estratégia de monitoramento", font=(E.FONTE, 12, "bold"), fg=E.VERDE_PETROLEO,
+                 bg=E.BRANCO).pack(anchor="w", pady=(0, 4))
+        self.v_ambos = tk.BooleanVar(value=RI.obter("itens_modo") == "ambos")
+        self.v_fundo = tk.BooleanVar(value=RI.ligado("itens_segundo_plano"))
+        self.v_cache = tk.BooleanVar(value=RI.ligado("itens_reusar_cache"))
+        self.v_notif = tk.BooleanVar(value=RI.ligado("itens_notificar"))
+        for txt, var in (("Pesquisar objeto e itens da licitação", self.v_ambos),
+                         ("Consultar itens em segundo plano (sem bloquear as consultas)", self.v_fundo),
+                         ("Reutilizar cache dos itens (quando disponível)", self.v_cache),
+                         ("Notificar novas correspondências via automações WhatsApp", self.v_notif)):
+            tk.Checkbutton(es, text=txt, variable=var, bg=E.BRANCO, fg=E.TEXTO, font=E.F_NORMAL, anchor="w",
+                           justify="left", wraplength=390, activebackground=E.BRANCO, selectcolor=E.BRANCO,
+                           highlightthickness=0).pack(fill="x", pady=1)
+        fr = tk.Frame(es, bg=E.BRANCO)
+        fr.pack(anchor="w", pady=(8, 0))
+        tk.Label(fr, text="Frequência de consulta", bg=E.BRANCO, fg=E.TEXTO, font=E.F_NORMAL).pack(side="left")
+        self.v_freq = tk.StringVar(value=str(RI.inteiro("itens_frequencia_min", 15, 1440)))
+        ttk.Spinbox(fr, from_=15, to=1440, increment=15, textvariable=self.v_freq, width=6).pack(side="left", padx=8)
+        tk.Label(fr, text="minutos", bg=E.BRANCO, fg=E.TEXTO, font=E.F_NORMAL).pack(side="left")
+        tk.Label(es, text="Intervalo mínimo para reler os itens de cada licitação.", bg=E.BRANCO, fg=E.TEXTO_SUAVE, font=E.F_PEQUENA, justify="left",
+                 wraplength=360, anchor="w").pack(fill="x", pady=(4, 0))
+
+    def _campos_estado(self, estado):
+        self.en_nome.configure(state=estado)
+        for t in (self.tx_inc, self.tx_exc):
+            t.configure(state=estado, bg=E.BRANCO if estado == "normal" else "#F1F5F9")
+
+    # ---------------------------------------------------------------- dados
+    def _item(self, k):
+        return next((p for p in self.lista if p["_k"] == k), None)
+
+    def _recarregar_tabela(self):
+        self.tv.delete(*self.tv.get_children())
+        for n, p in enumerate(self.lista):
+            self.tv.insert("", "end", iid=p["_k"], values=(
+                p.get("nome") or "(novo produto)", (p.get("incluir") or "").replace("\n", "; "),
+                p.get("codigos") or "-", "Ativo" if p.get("ativo", 1) else "Inativo"),
+                tags=("inativo",) if not p.get("ativo", 1) else ("par" if n % 2 == 0 else "impar",))
+
+    def _gravar_form(self):
+        """Leva o formulário para o produto em edição (memória; o banco só no Salvar)."""
+        p = self._item(self.atual) if self.atual else None
+        if p is None:
+            return
+        p["nome"] = self.v_nome.get().strip()
+        p["incluir"] = self.tx_inc.get("1.0", "end").strip()
+        p["excluir"] = self.tx_exc.get("1.0", "end").strip()
+        p["correspondencia"] = next((k for k, t in RI.CORRESPONDENCIAS if t == self.v_corr.get()), "qualquer")
+        p["codigos"] = self.v_cod.get().strip()
+        if self.tv.exists(p["_k"]):
+            self.tv.item(p["_k"], values=(p["nome"] or "(novo produto)", p["incluir"].replace("\n", "; "),
+                                          p["codigos"] or "-", "Ativo" if p.get("ativo", 1) else "Inativo"))
+
+    def _mostrar_form(self, p):
+        self._campos_estado("normal")
+        self.v_nome.set(p.get("nome") or "")
+        for t, v in ((self.tx_inc, p.get("incluir")), (self.tx_exc, p.get("excluir"))):
+            t.delete("1.0", "end")
+            t.insert("1.0", v or "")
+        self.v_corr.set(dict(RI.CORRESPONDENCIAS).get(p.get("correspondencia") or "qualquer"))
+        self.v_cod.set(p.get("codigos") or "")
+        self.bt_ativo.configure(text="Desativar" if p.get("ativo", 1) else "Ativar")
+
+    def _selecionou(self, _=None):
+        sel = self.tv.selection()
+        if not sel or sel[0] == self.atual:
+            return
+        self._gravar_form()
+        self.atual = sel[0]
+        self._mostrar_form(self._item(self.atual))
+
+    def novo(self):
+        self._gravar_form()
+        self._seq += 1
+        p = {"_k": f"n{self._seq}", "id": None, "nome": "", "incluir": "", "excluir": "", "codigos": "",
+             "correspondencia": "qualquer", "ativo": 1}
+        self.lista.append(p)
+        self._recarregar_tabela()
+        self.atual = None
+        self.tv.selection_set(p["_k"])
+        self.tv.see(p["_k"])
+        self._selecionou()
+        self.en_nome.focus_set()
+
+    def editar(self):
+        if not self.atual:
+            E.info(self, "Selecione um produto na tabela.")
+            return
+        self.en_nome.focus_set()
+        self.en_nome.icursor("end")
+
+    def remover(self):
+        p = self._item(self.atual) if self.atual else None
+        if p is None:
+            E.info(self, "Selecione um produto na tabela.")
+            return
+        if not E.confirmar(self, "Remover produto", f"Remover “{p.get('nome') or 'novo produto'}” do monitoramento?\n\n"
+                                                    "As automações que usam o produto deixam de pesquisá-lo (o "
+                                                    "cadastro das automações é mantido). A remoção vale ao clicar em "
+                                                    "Salvar."):
+            return
+        if p.get("id"):
+            self.removidos.append(p["id"])
+        self.lista.remove(p)
+        self.atual = None
+        self._recarregar_tabela()
+        for v in (self.v_nome, self.v_cod, self.v_corr):
+            v.set("")
+        for t in (self.tx_inc, self.tx_exc):
+            t.delete("1.0", "end")
+        self._campos_estado("disabled")
+
+    def alternar_ativo(self):
+        p = self._item(self.atual) if self.atual else None
+        if p is None:
+            E.info(self, "Selecione um produto na tabela.")
+            return
+        self._gravar_form()
+        p["ativo"] = 0 if p.get("ativo", 1) else 1
+        self._recarregar_tabela()
+        self.tv.selection_set(p["_k"])
+        self.bt_ativo.configure(text="Desativar" if p["ativo"] else "Ativar")
+
+    def validar(self) -> list:
+        self._gravar_form()
+        erros, nomes = [], set()
+        for p in self.lista:
+            try:
+                d = RI.validar_produto(p)
+            except RI.ErroProduto as exc:
+                erros.append(f"Monitoramento de itens: {exc}")
+                continue
+            chave = R.sem_acentos(d["nome"]).lower()
+            if chave in nomes:
+                erros.append(f"Monitoramento de itens: produto “{d['nome']}” repetido.")
+            nomes.add(chave)
+        try:
+            f = int(self.v_freq.get())
+            if not 15 <= f <= 1440:
+                raise ValueError
+        except ValueError:
+            erros.append("Frequência de consulta dos itens: informe de 15 a 1440 minutos.")
+        return erros
+
+    def salvar(self):
+        for pid in self.removidos:
+            RI.excluir_produto(pid)
+        self.removidos = []
+        for p in self.lista:
+            p["id"] = RI.salvar_produto(p, p.get("id"))
+        D.salvar("itens_monitorar", "1" if self.v_monitorar.get() else "0")
+        D.salvar("itens_modo", "ambos" if self.v_ambos.get() else "itens")
+        D.salvar("itens_segundo_plano", "1" if self.v_fundo.get() else "0")
+        D.salvar("itens_reusar_cache", "1" if self.v_cache.get() else "0")
+        D.salvar("itens_notificar", "1" if self.v_notif.get() else "0")
+        D.salvar("itens_frequencia_min", str(int(self.v_freq.get())))
+
+    # ---------------------------------------------------------------- teste
+    def testar(self):
+        p = self._item(self.atual) if self.atual else None
+        if p is None:
+            E.info(self, "Selecione (ou cadastre) um produto para testar a busca.")
+            return
+        self._gravar_form()
+        try:
+            prod = dict(RI.validar_produto(p), id=None)        # teste: nada é gravado como correspondência
+        except RI.ErroProduto as exc:
+            E.erro(self, str(exc))
+            return
+        busca = self.dialogo.master_busca
+        filtros = None
+        if hasattr(busca, "_filtros"):
+            filtros, erros = busca._filtros()
+            if erros:
+                filtros = None
+        filtros = R.Filtros(**{**(filtros or R.Filtros()).__dict__, "palavra": ""})
+        if not filtros.uf and not E.confirmar(self, "Testar busca", (
+                "Nenhum estado escolhido na tela de busca do Radar: o teste listará as licitações abertas de todo o "
+                "Brasil e lerá os itens de até "
+                f"{RI.inteiro('itens_max_candidatas', 10, 5000)} delas (pode levar vários minutos).\n\nContinuar?")):
+            return
+        DialogoPesquisaItens(self, filtros, [prod], "ambos" if self.v_ambos.get() else "itens",
+                             titulo=f"Testar busca — {prod['nome']}")
+
+
+def _valor_item(v) -> str:
+    """Valor oficial do item; 0 ou ausente = sigiloso/não informado (nunca tratado como preço zero)."""
+    d = de_db(v)
+    return fmt_moeda(d) if d else ("—" if d is None else "sigiloso/não inf.")
+
+
+class DialogoPesquisaItens(E.Dialogo):
+    """Pesquisa por itens com progresso real (0–100 %), cancelamento seguro e a lista dos itens encontrados.
+    Com `resultado` pronto, apenas mostra os itens (botão “Itens encontrados” da busca)."""
+
+    COLS = (("produto", "Produto monitorado", 140, "w"), ("edital", "Edital", 130, "w"), ("item", "Item", 56, "center"),
+            ("desc", "Descrição do item", 300, "w"), ("qtd", "Quantidade", 90, "e"), ("vu", "Valor unitário", 110, "e"),
+            ("vt", "Valor total", 120, "e"), ("modo", "Correspondência", 150, "w"), ("mun", "Município/UF", 140, "w"),
+            ("enc", "Encerramento", 120, "center"))
+
+    def __init__(self, master, filtros=None, produtos=None, modo="itens", titulo="Pesquisa por itens",
+                 resultado=None, ao_abrir=None):
+        super().__init__(master, titulo, 1060, 600)
+        self.ao_abrir, self.tarefa, self.res = ao_abrir, None, None
+        corpo = ttk.Frame(self, padding=14)
+        corpo.pack(fill="both", expand=True)
+        corpo.columnconfigure(0, weight=1)
+        corpo.rowconfigure(3, weight=1)
+        pr = ttk.Frame(corpo)
+        pr.grid(row=0, column=0, sticky="ew")
+        pr.columnconfigure(1, weight=1)
+        self.barra = ttk.Progressbar(pr, mode="determinate", maximum=100, length=320)
+        self.barra.grid(row=0, column=0, sticky="w")
+        self.lb_pct = tk.Label(pr, text="0%", bg=E.FUNDO, fg=E.VERDE_PETROLEO, font=(E.FONTE, 11, "bold"), width=5,
+                               anchor="w")
+        self.lb_pct.grid(row=0, column=1, sticky="w", padx=6)
+        self.bt_cancelar = ttk.Button(pr, text="✖ Cancelar", style="Perigo.TButton", command=self.cancelar)
+        self.bt_cancelar.grid(row=0, column=2, sticky="e")
+        self.lb_etapa = tk.Label(corpo, text="", bg=E.FUNDO, fg=E.TEXTO, font=E.F_NORMAL, anchor="w")
+        self.lb_etapa.grid(row=1, column=0, sticky="ew", pady=(6, 0))
+        self.lb_cont = tk.Label(corpo, text="", bg=E.FUNDO, fg=E.TEXTO_SUAVE, font=E.F_PEQUENA, anchor="w",
+                                justify="left", wraplength=1000)
+        self.lb_cont.grid(row=2, column=0, sticky="ew", pady=(2, 8))
+        q, self.tv = E.tabela_com_rolagem(corpo, self.COLS, alturas=12)
+        self.tv.column("desc", stretch=True)
+        q.grid(row=3, column=0, sticky="nsew")
+        self.tv.bind("<Double-1>", lambda e: self.abrir())
+        rod = ttk.Frame(corpo)
+        rod.grid(row=4, column=0, sticky="ew", pady=(10, 0))
+        ttk.Label(rod, text="Dados oficiais dos itens (PNCP). Valores estimados pelo órgão — não são custos de "
+                            "aquisição.", style="Suave.TLabel").pack(side="left")
+        ttk.Button(rod, text="Fechar", command=self.fechar).pack(side="right")
+        if ao_abrir:
+            ttk.Button(rod, text="Abrir detalhes da licitação", style="Accent.TButton", command=self.abrir).pack(
+                side="right", padx=8)
+        self.protocol("WM_DELETE_WINDOW", self.fechar)
+        self.mostrar()
+        if resultado is not None:
+            self._concluir(resultado)
+        else:
+            self._iniciar(filtros, produtos, modo)
+
+    def _iniciar(self, filtros, produtos, modo):
+        self.lb_etapa.configure(text="Iniciando…")
+
+        def trabalho(cancelar, prog):
+            return RI.pesquisar(filtros, produtos, modo, cancelar=cancelar, progresso=prog)
+        self.tarefa = Tarefa(self, trabalho, self._progresso, self._concluir,
+                             lambda exc: (self._parar(), self.lb_etapa.configure(text=f"Falha na pesquisa: {exc}",
+                                                                                 fg=E.NEGATIVO)))
+
+    def _progresso(self, info):
+        pct = max(int(self.barra["value"]), int(info.get("percentual") or 0))
+        self.barra.configure(value=pct)
+        self.lb_pct.configure(text=f"{pct}%")
+        self.lb_etapa.configure(text=info.get("etapa") or "")
+        partes = []
+        if info.get("analisadas") is not None:
+            partes.append(f"{info['analisadas']} licitações analisadas")
+        if info.get("registros") is not None:
+            partes.append(f"{info['registros']} registros/itens lidos")
+        if info.get("compativeis") is not None:
+            partes.append(f"{info['compativeis']} com correspondência")
+        partes.append(f"{int(info.get('decorrido') or 0)} s")
+        self.lb_cont.configure(text=" · ".join(partes))
+
+    def _parar(self):
+        self.bt_cancelar.configure(state="disabled")
+
+    def _concluir(self, res):
+        self._parar()
+        self.res = res
+        if not res.cancelada:
+            self.barra.configure(value=100)
+            self.lb_pct.configure(text="100%")
+        aviso = res.cancelada or res.incompleta
+        self.lb_etapa.configure(text=res.resumo(), fg=E.LARANJA if aviso else E.POSITIVO)
+        self.lb_cont.configure(text=" · ".join(res.avisos[:4]) if res.avisos else
+                               f"{res.itens_analisados} itens verificados em {res.analisadas} licitações; "
+                               f"{res.do_cache_itens} listas reaproveitadas do cache.")
+        self.tv.delete(*self.tv.get_children())
+        for n, l in enumerate(RI.linhas_resultado(res)):
+            q = de_db(l.get("quantidade"))
+            self.tv.insert("", "end", iid=f"{l['numero_controle']}|{l['numero_item']}|{n}", values=(
+                l["produto"], l["edital"], l["numero_item"] or "—", " ".join((l.get("descricao") or "").split()),
+                f"{fmt_qtd(q)} {l.get('unidade') or ''}".strip() if q is not None else "—",
+                _valor_item(l.get("valor_unitario")), _valor_item(l.get("valor_total")),
+                l["modo"], f"{l['municipio']}/{l['uf']}", data_br(l.get("data_encerramento"))),
+                tags=("par" if n % 2 == 0 else "impar",))
+
+    def cancelar(self):
+        if self.tarefa is not None and self.tarefa.ativa:
+            self.tarefa.cancelar.set()
+            self.lb_etapa.configure(text="Cancelando com segurança… (o que já foi lido é mantido)")
+
+    def _devolver_foco(self):
+        dono = self.master.winfo_toplevel()
+        self.destroy()
+        if isinstance(dono, E.Dialogo):        # o diálogo de configurações volta a ser modal
+            try:
+                dono.grab_set()
+            except tk.TclError:
+                pass
+
+    def fechar(self):
+        self.cancelar()
+        self._devolver_foco()
+
+    def abrir(self):
+        sel = self.tv.selection()
+        if not sel or not self.ao_abrir:
+            return
+        nc = sel[0].split("|")[0]
+        self._devolver_foco()
+        self.ao_abrir(nc)
 
 
 class DialogoLogs(E.Dialogo):

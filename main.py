@@ -30,7 +30,7 @@ import licitacoes  # noqa: E402
 import relatorios  # noqa: E402
 from calculos import ZERO, de_db, fmt_moeda, fmt_pct, fmt_qtd, para_campo, resumir_licitacao  # noqa: E402
 
-VERSAO = "2.8"
+VERSAO = "2.9"
 LOG = os.path.join(BASE_DIR, "database", "erros.log")
 
 # Ícones (fonte Segoe MDL2 Assets do Windows; símbolos simples como alternativa)

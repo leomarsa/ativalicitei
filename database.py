@@ -961,6 +961,41 @@ MIGRACOES[14] = """
     CREATE INDEX IF NOT EXISTS ix_automacao_entregas_nc ON automacao_entregas(numero_controle);
 """
 
+# v2.9 - monitoramento de licitações pelos itens (produtos monitorados, cache completo de itens, correspondências)
+MIGRACOES[15] = """
+    CREATE TABLE IF NOT EXISTS radar_produtos (
+        id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+        nome               TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        incluir            TEXT NOT NULL DEFAULT '',      -- termos equivalentes (um por linha ou ';')
+        excluir            TEXT NOT NULL DEFAULT '',
+        codigos            TEXT NOT NULL DEFAULT '',      -- CATMAT/CATSER opcionais
+        correspondencia    TEXT NOT NULL DEFAULT 'qualquer' CHECK (correspondencia IN ('qualquer','todos','exata')),
+        ativo              INTEGER NOT NULL DEFAULT 1,
+        criado_em          TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        atualizado_em      TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+    );
+    -- itens compatíveis encontrados (contratação × item × produto)
+    CREATE TABLE IF NOT EXISTS radar_itens_match (
+        numero_controle    TEXT NOT NULL,
+        numero_item        INTEGER NOT NULL,
+        produto_id         INTEGER NOT NULL REFERENCES radar_produtos(id) ON DELETE CASCADE,
+        modo               TEXT NOT NULL DEFAULT '',      -- 'item (termo)', 'item (código)', 'objeto'
+        termo              TEXT NOT NULL DEFAULT '',
+        primeira_vez       TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        atualizado_em      TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        PRIMARY KEY (numero_controle, numero_item, produto_id)
+    );
+    CREATE INDEX IF NOT EXISTS ix_radar_itens_match_prod ON radar_itens_match(produto_id);
+    -- estado do cache de itens de cada contratação (só lista completa vale como cache)
+    ALTER TABLE radar_licitacoes ADD COLUMN itens_em TEXT;
+    ALTER TABLE radar_licitacoes ADD COLUMN itens_completos INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE radar_licitacoes ADD COLUMN itens_ref TEXT;  -- data de atualização da fonte quando os itens foram lidos
+    -- automações: produtos monitorados reaproveitados (sem duplicar palavras-chave) e onde pesquisar
+    ALTER TABLE automacao_monitores ADD COLUMN produtos TEXT NOT NULL DEFAULT '';
+    ALTER TABLE automacao_monitores ADD COLUMN modo_pesquisa TEXT NOT NULL DEFAULT 'objeto';
+    ALTER TABLE automacao_vistos ADD COLUMN itens TEXT NOT NULL DEFAULT '';
+"""
+
 VERSAO_ATUAL = max(MIGRACOES)
 
 CONFIG_PADRAO = {

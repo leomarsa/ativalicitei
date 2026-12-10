@@ -338,6 +338,8 @@ def limpar_cache() -> dict:
         con.execute(f"DELETE FROM radar_itens WHERE numero_controle IN ({livres})")
         con.execute(f"DELETE FROM radar_documentos WHERE numero_controle IN ({livres})")
         con.execute(f"DELETE FROM radar_licitacoes WHERE NOT {_PROTEGIDA}")
+        con.execute("DELETE FROM radar_itens_match WHERE numero_controle NOT IN "
+                    "(SELECT numero_controle FROM radar_licitacoes)")
         con.execute("DELETE FROM radar_consultas")
         con.execute("DELETE FROM radar_configuracoes WHERE chave IN ('ultima_consulta_id', 'ultima_consulta_marca')")
     depois = estatisticas_cache()
@@ -406,15 +408,38 @@ CAMPOS_ITEM = ("numero_controle", "numero_item", "lote", "descricao", "material_
                "beneficio", "orcamento_sigiloso", "dados_originais")
 
 
-def salvar_itens(nc: str, lista) -> None:
+def referencia_atualizacao(reg: dict) -> str:
+    """Data de atualização informada pela fonte (muda quando o edital é retificado)."""
+    try:
+        d = json.loads((reg or {}).get("dados_originais") or "{}")
+    except ValueError:
+        return ""
+    for fonte in (d, d.get("pncp") or {}, d.get("compras") or {}):
+        if isinstance(fonte, dict):
+            for k in ("dataAtualizacaoGlobal", "dataAtualizacao", "dataAtualizacaoPncp"):
+                if fonte.get(k):
+                    return str(fonte[k])
+    return ""
+
+
+def salvar_itens(nc: str, lista, completo: bool = True) -> None:
+    """Grava a lista de itens. completo=True (lista inteira lida da API) marca o cache de itens como válido,
+    com a referência de atualização do edital (uma retificação posterior invalida o cache)."""
     con = _con()
     with con:
+        if completo:
+            reg = con.execute("SELECT dados_originais FROM radar_licitacoes WHERE numero_controle = ?",
+                              (nc,)).fetchone()
+            con.execute("UPDATE radar_licitacoes SET itens_em = datetime('now','localtime'), itens_completos = 1, "
+                        "itens_ref = ? WHERE numero_controle = ?",
+                        (referencia_atualizacao(dict(reg)) if reg else "", nc))
         numeros = []
         for i in lista:
             numeros.append(i["numero_item"])
             d = {k: i.get(k, "") for k in CAMPOS_ITEM}
             d["numero_controle"] = nc
-            sets = ", ".join(f"{k}=excluded.{k}" for k in CAMPOS_ITEM[2:])
+            # lista sem o campo "lote" (leitura só dos itens): preserva o lote já identificado nos detalhes
+            sets = ", ".join(f"{k}=excluded.{k}" for k in CAMPOS_ITEM[2:] if k != "lote" or "lote" in i)
             con.execute(f"INSERT INTO radar_itens ({', '.join(CAMPOS_ITEM)}) VALUES ({', '.join('?' * len(CAMPOS_ITEM))}) "
                         f"ON CONFLICT(numero_controle, numero_item) DO UPDATE SET {sets}, "
                         "atualizado_em=datetime('now','localtime')", [d[k] for k in CAMPOS_ITEM])
