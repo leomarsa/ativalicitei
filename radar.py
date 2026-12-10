@@ -14,12 +14,14 @@ from __future__ import annotations
 import os
 import queue
 import threading
+import time
 import tkinter as tk
 import webbrowser
 from datetime import datetime
 from decimal import Decimal
 from tkinter import filedialog, simpledialog, ttk
 
+import creditos
 import database
 import estilo as E
 import radar_api as R
@@ -301,23 +303,38 @@ class TelaBusca(ttk.Frame):
         mais.grid(row=4, column=0, columnspan=4, sticky="ew", padx=16, pady=(10, 12))
         self.v_pub_ini, self.v_pub_fim, self.v_vmin, self.v_vmax = (tk.StringVar() for _ in range(4))
         for texto, var, larg in (("Publicação de", self.v_pub_ini, 10), ("até", self.v_pub_fim, 10),
-                                 ("Valor mín. (R$)", self.v_vmin, 12), ("Valor máx. (R$)", self.v_vmax, 12)):
+                                 ("Valor mín. (R$)", self.v_vmin, 10), ("Valor máx. (R$)", self.v_vmax, 10)):
             tk.Label(mais, text=texto, bg=E.BRANCO, fg=E.TEXTO_SUAVE, font=E.F_NORMAL).pack(side="left", padx=(0, 4))
-            ttk.Entry(mais, textvariable=var, width=larg).pack(side="left", padx=(0, 12))
+            ttk.Entry(mais, textvariable=var, width=larg).pack(side="left", padx=(0, 10))
         ttk.Button(mais, text="Exportar Excel", command=self.exportar).pack(side="right")
-        ttk.Button(mais, text="Atualizar resultados", command=self.atualizar).pack(side="right", padx=(0, 8))
         ttk.Button(mais, text="Limpar filtros", command=self.limpar).pack(side="right", padx=(0, 8))
 
         # ---- progresso
         prog = ttk.Frame(self)
         prog.grid(row=3, column=0, sticky="ew")
-        prog.columnconfigure(1, weight=1)
-        self.barra = ttk.Progressbar(prog, mode="indeterminate", length=220)
+        prog.columnconfigure(2, weight=1)
+        self.barra = ttk.Progressbar(prog, mode="determinate", length=300, maximum=100)
+        self.lb_pct = tk.Label(prog, text="", bg=E.FUNDO, fg=E.VERDE_PETROLEO, font=(E.FONTE, 11, "bold"), width=5,
+                               anchor="w")
         self.bt_cancelar = ttk.Button(prog, text="✖ Cancelar consulta", style="Perigo.TButton", command=self.cancelar,
                                       state="disabled")
-        self.lb_prog = tk.Label(prog, text="", bg=E.FUNDO, fg=E.TEXTO_SUAVE, font=E.F_PEQUENA, anchor="w")
-        self.lb_prog.grid(row=0, column=1, sticky="ew")
+        self.lb_prog = tk.Label(prog, text="", bg=E.FUNDO, fg=E.TEXTO_SUAVE, font=E.F_PEQUENA, anchor="w",
+                                justify="left")
+        self.lb_prog.grid(row=0, column=2, sticky="ew")
+        # indicadores: origem dos dados, última atualização e quantidade de registros
+        info = tk.Frame(prog, bg=E.FUNDO)
+        info.grid(row=1, column=0, columnspan=4, sticky="w", pady=(2, 0))
+        self.lb_origem = tk.Label(info, text="", bg=E.FUNDO, font=(E.FONTE, 9, "bold"), padx=8, pady=1)
+        self.lb_origem.pack(side="left")
+        self.lb_quando = tk.Label(info, text="", bg=E.FUNDO, fg=E.TEXTO_SUAVE, font=E.F_PEQUENA)
+        self.lb_quando.pack(side="left", padx=(10, 0))
+        self.lb_qtd = tk.Label(info, text="", bg=E.FUNDO, fg=E.TEXTO, font=(E.FONTE, 9, "bold"))
+        self.lb_qtd.pack(side="left", padx=(10, 0))
+        ttk.Button(prog, text="↻ Atualizar resultados", command=self.atualizar).grid(row=1, column=3, sticky="e",
+                                                                                   pady=(2, 0))
         self.prog_frame = prog
+        self._inicio = None
+        self._ultimo_info = {}
 
         # ---- cartões
         cards = ttk.Frame(self)
@@ -542,8 +559,10 @@ class TelaBusca(ttk.Frame):
         if self.ultima:
             if self.estados:
                 self._aplicar_filtros_na_tela(self.ultima["filtros"])
-            self.registros = D.licitacoes_por_controle(self.ultima["controles"])
-            self._mostrar_resultado(self.ultima["iniciada_em"], self.ultima["status"], cache=True)
+            # prazos reavaliados: o que encerrou desde a consulta não aparece mais como aberto
+            self.registros = D.reavaliar(D.licitacoes_por_controle(self.ultima["controles"]), self.ultima["filtros"])
+            self._mostrar_resultado(self.ultima["concluida_em"] or self.ultima["iniciada_em"], self.ultima["status"],
+                                    cache=True)
         else:
             emp = database.conexao().execute("SELECT uf, municipio FROM empresa WHERE id = 1").fetchone()
             if emp and emp["uf"] and self.estados:
@@ -570,7 +589,56 @@ class TelaBusca(ttk.Frame):
     def _status(self, texto):
         self.lb_prog.configure(text=texto)
 
-    def buscar(self, filtros=None):
+    def _progresso_visivel(self, sim):
+        if sim:
+            self.barra.grid(row=0, column=0, padx=(0, 8))
+            self.lb_pct.grid(row=0, column=1, padx=(0, 6))
+        else:
+            self.barra.grid_remove()
+            self.lb_pct.grid_remove()
+
+    def _percentual(self, pct):
+        pct = max(int(self.barra["value"]), int(pct))     # nunca regride
+        self.barra.configure(value=pct)
+        self.lb_pct.configure(text=f"{pct}%")
+        return pct
+
+    def _origem(self, cache: bool, quando, qtd, vencido=False):
+        if cache:
+            self.lb_origem.configure(text="● CACHE LOCAL" + (" (vencido)" if vencido else ""),
+                                     bg=AMARELO_CLARO if vencido else AZUL_CLARO, fg=E.TEXTO)
+        else:
+            self.lb_origem.configure(text="● API OFICIAL", bg=VERDE_CLARO, fg=E.POSITIVO)
+        self.lb_quando.configure(text=f"Última atualização: {data_br(quando)}" if quando else "")
+        self.lb_qtd.configure(text=f"{qtd} registro{'s' if qtd != 1 else ''}")
+
+    def _decorrido(self) -> str:
+        if self._inicio is None:
+            return ""
+        s = int(time.monotonic() - self._inicio)
+        return f"{s // 60}:{s % 60:02d}"
+
+    def _relogio(self):
+        """Atualiza só o tempo decorrido (o percentual vem exclusivamente do processamento real)."""
+        self._id_relogio = None
+        if self._inicio is None or not self.winfo_exists():
+            return
+        self._mostrar_progresso(self._ultimo_info)
+        self._id_relogio = self.after(1000, self._relogio)
+
+    def _mostrar_progresso(self, info):
+        self._ultimo_info = info
+        pct = self._percentual(info.get("percentual", 0))
+        pag = ""
+        if info.get("pagina"):
+            pag = f" · página {info['pagina']}" + (f" de {info['total_paginas']}" if info.get("total_paginas") else "")
+        reg = f" · {info['registros']} registros" if info.get("registros") is not None else ""
+        self._status(f"{info.get('etapa', '')}{pag}{reg} · {self._decorrido()} decorrido"
+                     if pct < 100 else info.get("etapa", ""))
+
+    def buscar(self, filtros=None, forcar=False):
+        """Busca com cache inteligente. forcar=False: se a mesma busca (filtros normalizados) foi concluída dentro
+        da validade, mostra o resultado guardado sem consultar as APIs. “Atualizar resultados” usa forcar=True."""
         if self.tarefa is not None and self.tarefa.ativa:
             return
         if filtros is None:
@@ -578,50 +646,130 @@ class TelaBusca(ttk.Frame):
             if erros:
                 E.erro(self, "\n".join(erros))
                 return
+        cc = D.config_cache()
+        self.barra.configure(value=0)
+        if cc.ativo and not forcar:
+            self._progresso_visivel(True)
+            self._mostrar_progresso({"etapa": "Verificando o cache local", "percentual": 0})
+            c = D.consulta_cache(filtros, cc.minutos, permitir_vencido=not cc.auto_atualizar)
+            if c is not None:
+                self._usar_cache(c, vencido=c["vencido"])
+                return
+            self._progresso_visivel(False)
+        if D.EM_ANDAMENTO.get("painel"):
+            E.info(self, "O Dashboard está sincronizando o Radar com as fontes oficiais neste momento.\n"
+                         "Aguarde alguns instantes e tente novamente (evita consultas duplicadas).", "Radar Licitei")
+            return
         if not filtros.uf and not E.confirmar(
                 self, "Consulta nacional", "Nenhum estado foi escolhido: a consulta será feita em todo o Brasil e pode "
                                            "levar vários minutos (milhares de registros).\n\nDeseja continuar?"):
             return
         cfg = D.configuracao()
+        iniciada = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         self.bt_buscar.configure(state="disabled")
         self.bt_cancelar.configure(state="normal")
-        self.barra.grid(row=0, column=0, padx=(0, 10))
-        self.bt_cancelar.grid(row=0, column=2, padx=(10, 0), pady=(4, 0))
-        self.barra.start(12)
-        self._status("Consultando as fontes oficiais…")
+        self.bt_cancelar.grid(row=0, column=3, padx=(10, 0), pady=(4, 0))
+        self.barra.configure(value=0)
+        self._progresso_visivel(True)
+        self._inicio = t0 = time.monotonic()
+        self._mostrar_progresso({"etapa": "Iniciando a consulta às APIs oficiais", "percentual": 5})
+        self._id_relogio = self.after(1000, self._relogio)
 
         def trabalho(cancelar, prog):
             cliente = R.ClienteHTTP(cancelar, cfg.timeout)
-            return R.buscar(filtros, cliente, cfg, progresso=prog)
-
-        def progresso(info):
-            pag = f"página {info.get('pagina')}" + (f" de {info['total_paginas']}" if info.get("total_paginas") else "")
-            self._status(f"{info.get('etapa', '')} · {pag} · {info.get('registros', 0)} registros lidos")
-
-        def ok(res: R.ResultadoBusca):
-            self._fim_consulta()
+            res = R.buscar(filtros, cliente, cfg, progresso=prog)
+            # gravação no SQLite em segundo plano (conexão própria desta thread): 95 % → 99 %
+            if not res.cancelada:
+                prog({"etapa": "Gravando no banco local", "percentual": 96, "registros": len(res.registros)})
             D.salvar_resultados(res.registros)
             D.registrar_logs(res.logs)
-            D.registrar_consulta(filtros, res)
+            cid = D.registrar_consulta(filtros, res, iniciada, int((time.monotonic() - t0) * 1000))
+            if not res.cancelada:
+                prog({"etapa": "Preparando a apresentação", "percentual": 99, "registros": len(res.registros)})
+            return res, cid
+
+        def ok(resultado):
+            res, _ = resultado
             self.ultima = D.ultima_consulta()
-            self.registros = D.licitacoes_por_controle([r["numero_controle"] for r in res.registros])
             status = "cancelada" if res.cancelada else ("incompleta" if res.incompleta else "concluida")
+            controles = [r["numero_controle"] for r in res.registros]
+            anterior = None
+            if status == "incompleta" and cc.usar_anterior:
+                anterior = D.consulta_cache(filtros, cc.minutos, permitir_vencido=True)
+            if anterior is not None:
+                # fonte indisponível: preserva o último resultado completo e acrescenta o que foi lido agora
+                controles = list(dict.fromkeys(anterior["controles"] + controles))
+            self.registros = D.reavaliar(D.licitacoes_por_controle(controles), filtros)
+            decorrido = self._decorrido()
+            self._fim_consulta()
             self._mostrar_resultado(datetime.now().strftime("%Y-%m-%d %H:%M:%S"), status)
+            if status == "concluida":
+                self._progresso_visivel(True)
+                self._percentual(100)
+                self._status(f"Consulta concluída em {decorrido} · {len(self.registros)} registros · resultado "
+                             f"guardado no cache por {cc.minutos} min" if cc.ativo else
+                             f"Consulta concluída em {decorrido} · {len(self.registros)} registros")
+            elif anterior is not None:
+                self._origem(True, anterior["concluida_em"], len(self.registros), anterior["vencido"])
+                self._status(f"Consulta parcial: uma fonte ficou indisponível. Exibindo o último resultado completo "
+                             f"({data_br(anterior['concluida_em'])}) somado aos registros lidos agora.")
             if res.avisos and (res.incompleta or res.cancelada):
                 E.info(self, "A consulta terminou com avisos:\n\n• " + "\n• ".join(res.avisos[:12]) +
-                       ("\n\nOs resultados exibidos podem estar incompletos." if res.incompleta else ""),
-                       "Radar Licitei — consulta incompleta")
+                       ("\n\nOs resultados exibidos podem estar incompletos." if res.incompleta and anterior is None
+                        else "") +
+                       ("\n\nComo a API estava indisponível, o último resultado completo guardado foi mantido."
+                        if anterior is not None else ""), "Radar Licitei — consulta parcial")
 
         def falha(exc):
             self._fim_consulta()
-            self._status("")
+            anterior = D.consulta_cache(filtros, cc.minutos, permitir_vencido=True) if cc.usar_anterior else None
+            if anterior is not None:
+                self._usar_cache(anterior, vencido=anterior["vencido"], sucesso=False, aviso=(
+                    f"Falha na consulta ({exc}). Exibindo o último resultado completo guardado, de "
+                    f"{data_br(anterior['concluida_em'])}."))
+                return
+            self._status(f"Falha na consulta: {exc}")
             E.erro(self, f"Não foi possível concluir a consulta:\n{exc}", "Radar Licitei")
 
-        self.tarefa = Tarefa(self, trabalho, progresso, ok, falha)
+        self.tarefa = Tarefa(self, trabalho, self._mostrar_progresso, ok, falha)
+
+    def _usar_cache(self, c, vencido=False, aviso=None, sucesso=True):
+        """Resultado recuperado integralmente do banco local: 100 % depois de carregar. sucesso=False: a consulta
+        às APIs falhou e o cache anterior é só um recurso (a barra não chega a 100 %)."""
+        D.marcar_consulta_usada(c["id"])
+        self.ultima = D.ultima_consulta()
+        self.registros = c["registros"]
+        if self.estados:
+            self._aplicar_filtros_na_tela(c["filtros"])
+        self._mostrar_resultado(c["concluida_em"], "concluida", cache=True, vencido=vencido)
+        if sucesso:
+            self._progresso_visivel(True)
+            self._percentual(100)
+        if aviso:
+            self._status(aviso)
+        elif vencido:
+            self._status("Resultado guardado já vencido (a atualização automática está desligada). Clique em "
+                         "“Atualizar resultados” para consultar as APIs agora.")
+        else:
+            self._status(f"Recuperado do cache local, sem consultar as APIs · válido até {c['valido_ate']:%d/%m %H:%M}")
+
+    def _parar_relogio(self):
+        if getattr(self, "_id_relogio", None):
+            try:
+                self.after_cancel(self._id_relogio)
+            except tk.TclError:
+                pass
+        self._id_relogio = None
+
+    def destroy(self):
+        self._parar_relogio()
+        super().destroy()
 
     def _fim_consulta(self):
-        self.barra.stop()
-        self.barra.grid_remove()
+        self._parar_relogio()
+        self._inicio = None
+        self.barra.configure(value=0)
+        self._progresso_visivel(False)
         self.bt_cancelar.grid_remove()
         self.bt_buscar.configure(state="normal")
         self.bt_cancelar.configure(state="disabled")
@@ -629,20 +777,21 @@ class TelaBusca(ttk.Frame):
     def cancelar(self):
         if self.tarefa is not None and self.tarefa.ativa:
             self.tarefa.cancelar.set()
-            self._status("Cancelando… (os registros já lidos serão exibidos)")
+            self._status("Cancelando com segurança… (os registros já lidos serão exibidos como resultado parcial)")
 
     def atualizar(self):
-        """Refaz a última consulta com os mesmos filtros (dados atualizados das APIs)."""
+        """Refaz a última consulta com os mesmos filtros, ignorando o cache (dados atualizados das APIs)."""
         if self.ultima:
-            self.buscar(self.ultima["filtros"])
+            self.buscar(self.ultima["filtros"], forcar=True)
         else:
-            self.buscar()
+            self.buscar(forcar=True)
 
-    def _mostrar_resultado(self, quando, status, cache=False):
+    def _mostrar_resultado(self, quando, status, cache=False, vencido=False):
         avisos = {"concluida": "", "incompleta": " · CONSULTA INCOMPLETA (veja os avisos)",
                   "cancelada": " · consulta cancelada (resultado parcial)"}.get(status, "")
         self.lb_fonte.configure(text=f"Dados oficiais PNCP / Compras.gov.br · consulta de {data_br(quando)}"
                                      f"{' (cache local)' if cache else ''}{avisos}")
+        self._origem(cache, quando, len(self.registros), vencido)
         self._status("" if not avisos else avisos.strip(" ·"))
         self.pagina = 1
         self.atualizar_tabela()
@@ -777,6 +926,7 @@ class TelaBusca(ttk.Frame):
 
     def mostrar_favoritas(self):
         self.registros = D.lista_favoritos()
+        self._origem(True, None, len(self.registros))
         self.lb_fonte.configure(text="Exibindo as licitações favoritas (dados do cache local; use “Atualizar "
                                      "resultados” para consultar novamente).")
         self.pagina = 1
@@ -863,6 +1013,7 @@ def exportar_excel(registros, caminho, favs=frozenset(), legenda=""):
             row[c].number_format = "dd/mm/yyyy hh:mm"
     ws.freeze_panes = "A3"
     ws.auto_filter.ref = f"A2:{get_column_letter(len(cab))}{ws.max_row}"
+    creditos.propriedades_excel(wb, "Radar Licitei")
     wb.save(caminho)
 
 
@@ -884,7 +1035,9 @@ class TelaDetalhes(ttk.Frame):
         self._montar()
         self._preencher()
         self.nb.select({"visao": 0, "itens": 1, "docs": 2, "ia": 3}.get(aba, 0))
-        if not self.itens or not self.docs:
+        # itens e documentos guardados no sistema: só consulta o PNCP se nunca consultou ou se a validade do
+        # cache venceu (e ainda falta algo); “Recarregar itens e documentos” sempre consulta
+        if (not self.itens or not self.docs) and not D.detalhes_recentes(self.reg):
             self.after(50, self.carregar_oficiais)
         if analisar:
             self.after(120, self.analisar)
@@ -1161,6 +1314,9 @@ class TelaDetalhes(ttk.Frame):
             if lst_docs is not None:
                 D.salvar_documentos(self.nc, lst_docs)
                 self.docs = D.documentos(self.nc)
+            if lst_itens is not None and lst_docs is not None:
+                D.detalhes_atualizados(self.nc)
+                self.reg = D.obter_licitacao(self.nc) or self.reg
             self._preencher_itens()
             self._preencher_docs()
             self._ocupado("")
@@ -1585,9 +1741,22 @@ class DialogoConfigRadar(E.Dialogo):
               ("limite_download_mb", "Tamanho máximo de documento (MB)"))
 
     def __init__(self, master):
-        super().__init__(master, "Configurações do Radar Licitei", 720, 640)
-        corpo = ttk.Frame(self, padding=18)
-        corpo.pack(fill="both", expand=True)
+        super().__init__(master, "Configurações do Radar Licitei", 760, 680)
+        self.master_busca = master
+        # botões no rodapé primeiro: nunca ficam escondidos se a janela for menor
+        bt = ttk.Frame(self, padding=(18, 8, 18, 14))
+        bt.pack(side="bottom", fill="x")
+        ttk.Button(bt, text="Registro de consultas (log)", command=lambda: DialogoLogs(self)).pack(side="left")
+        ttk.Button(bt, text="Atualizar lista do IBGE", command=self._limpar_ibge).pack(side="left", padx=8)
+        ttk.Button(bt, text="Salvar", style="Accent.TButton", command=self.salvar).pack(side="right")
+        ttk.Button(bt, text="Cancelar", command=self.destroy).pack(side="right", padx=8)
+        nb = ttk.Notebook(self)
+        nb.pack(fill="both", expand=True, padx=12, pady=(12, 0))
+        corpo = ttk.Frame(nb, padding=16)
+        aba_cache = ttk.Frame(nb, padding=16)
+        nb.add(corpo, text="Consultas")
+        nb.add(aba_cache, text="Cache das buscas")
+        self._montar_cache(aba_cache)
         corpo.columnconfigure(1, weight=1)
         self.v = {}
         for n, (k, rot) in enumerate(self.CAMPOS):
@@ -1610,13 +1779,74 @@ class DialogoConfigRadar(E.Dialogo):
         ttk.Label(corpo, text="Ex.: painéis LED, painéis interativos, totens de autoatendimento, sonorização, "
                               "instalação e manutenção.", style="Suave.TLabel").grid(row=n + 3, column=0, columnspan=2,
                                                                                      sticky="w")
-        bt = ttk.Frame(corpo)
-        bt.grid(row=n + 4, column=0, columnspan=2, sticky="ew", pady=(14, 0))
-        ttk.Button(bt, text="Registro de consultas (log)", command=lambda: DialogoLogs(self)).pack(side="left")
-        ttk.Button(bt, text="Atualizar lista do IBGE", command=self._limpar_ibge).pack(side="left", padx=8)
-        ttk.Button(bt, text="Salvar", style="Accent.TButton", command=self.salvar).pack(side="right")
-        ttk.Button(bt, text="Cancelar", command=self.destroy).pack(side="right", padx=8)
         self.mostrar()
+
+    def _montar_cache(self, f):
+        cc = D.config_cache()
+        f.columnconfigure(1, weight=1)
+        ttk.Label(f, text="Cache inteligente das buscas", style="Titulo.TLabel").grid(row=0, column=0, columnspan=2,
+                                                                                     sticky="w")
+        ttk.Label(f, style="Suave.TLabel", wraplength=680, justify="left", text=(
+            "Cada busca concluída fica guardada no banco local (também depois de fechar o sistema). Repetindo os "
+            "mesmos filtros dentro da validade, o resultado aparece na hora, sem consultar as APIs. Os prazos são "
+            "sempre reavaliados: licitações já encerradas não aparecem como abertas.")).grid(
+            row=1, column=0, columnspan=2, sticky="w", pady=(2, 10))
+        self.c_ativo = tk.BooleanVar(value=cc.ativo)
+        self.c_auto = tk.BooleanVar(value=cc.auto_atualizar)
+        self.c_anterior = tk.BooleanVar(value=cc.usar_anterior)
+        self.c_min = tk.StringVar(value=f"{cc.minutos} minutos")
+        ttk.Checkbutton(f, text="Usar o cache das buscas", variable=self.c_ativo).grid(row=2, column=0, columnspan=2,
+                                                                                       sticky="w", pady=3)
+        ttk.Label(f, text="Validade do cache").grid(row=3, column=0, sticky="w", pady=3)
+        ttk.Combobox(f, textvariable=self.c_min, state="readonly", width=14,
+                     values=[f"{m} minutos" for m in D.VALIDADES_CACHE]).grid(row=3, column=1, sticky="w", padx=8)
+        ttk.Checkbutton(f, variable=self.c_auto, text=(
+            "Atualizar automaticamente pelas APIs quando o cache da busca estiver vencido")).grid(
+            row=4, column=0, columnspan=2, sticky="w", pady=3)
+        ttk.Checkbutton(f, variable=self.c_anterior, text=(
+            "Se uma API estiver indisponível, mostrar o último resultado completo guardado")).grid(
+            row=5, column=0, columnspan=2, sticky="w", pady=3)
+        caixa = tk.Frame(f, bg=E.BRANCO, highlightbackground=E.BORDA, highlightthickness=1)
+        caixa.grid(row=6, column=0, columnspan=2, sticky="ew", pady=(14, 6))
+        self.lb_est = tk.Label(caixa, bg=E.BRANCO, fg=E.TEXTO, font=E.F_NORMAL, justify="left", anchor="w",
+                               padx=12, pady=10)
+        self.lb_est.pack(fill="x")
+        ttk.Button(f, text="Limpar somente o cache…", style="Perigo.TButton", command=self._limpar_cache).grid(
+            row=7, column=0, sticky="w", pady=(4, 0))
+        ttk.Label(f, style="Suave.TLabel", wraplength=680, justify="left", text=(
+            "A limpeza apaga o histórico de buscas e as licitações do Radar que não têm vínculo. Nunca apaga "
+            "favoritas, licitações importadas para cotação, análises de IA, documentos baixados, licitações "
+            "cadastradas, cotações, fornecedores, configurações ou chaves.")).grid(
+            row=8, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        self._estatisticas()
+
+    def _estatisticas(self):
+        e = D.estatisticas_cache()
+        self.lb_est.configure(text=(
+            f"Consultas armazenadas: {e['consultas']} ({e['completas']} completas)\n"
+            f"Licitações armazenadas: {e['licitacoes']} ({e['protegidas']} protegidas: favoritas, importadas, "
+            f"analisadas ou com documentos baixados)\n"
+            f"Itens: {e['itens']} · Documentos: {e['documentos']}"))
+
+    def _limpar_cache(self):
+        e = D.estatisticas_cache()
+        if not E.confirmar(self, "Limpar cache do Radar", (
+                f"Apagar {e['consultas']} consultas guardadas e {e['licitacoes'] - e['protegidas']} licitações do "
+                f"Radar sem vínculo?\n\nSerão mantidas {e['protegidas']} licitações protegidas (favoritas, importadas, "
+                "analisadas ou com documentos baixados). Nada fora do Radar é apagado.\n\nConfirmar?")):
+            return
+        r = D.limpar_cache()
+        self._estatisticas()
+        busca = getattr(self.master_busca, "registros", None)
+        if busca is not None:
+            self.master_busca.ultima = None
+            self.master_busca.registros = []
+            self.master_busca.lb_fonte.configure(text="Cache limpo. Faça uma nova busca.")
+            self.master_busca._origem(False, None, 0)
+            self.master_busca.lb_origem.configure(text="", bg=E.FUNDO)
+            self.master_busca.atualizar_tabela()
+        E.info(self, f"Cache limpo: {r['consultas']} consultas e {r['licitacoes']} licitações removidas. "
+                     f"{r['mantidas']} licitações protegidas foram mantidas.")
 
     def _pasta(self):
         p = filedialog.askdirectory(parent=self, initialdir=self.v["pasta_documentos"].get())
@@ -1650,6 +1880,10 @@ class DialogoConfigRadar(E.Dialogo):
         pasta = self.v["pasta_documentos"].get().strip()
         D.salvar("pasta_documentos", "" if pasta == os.path.join(database.BASE_DIR, "documentos_radar") else pasta)
         D.salvar("portfolio", self.txt.get("1.0", "end").strip())
+        D.salvar("cache_ativo", "1" if self.c_ativo.get() else "0")
+        D.salvar("cache_minutos", self.c_min.get().split()[0])
+        D.salvar("cache_auto_atualizar", "1" if self.c_auto.get() else "0")
+        D.salvar("cache_usar_anterior", "1" if self.c_anterior.get() else "0")
         self.destroy()
 
 
@@ -1698,4 +1932,3 @@ class DialogoNovaLicitacao(E.Dialogo):
             tk.Label(f, text=txt, bg=E.BRANCO, fg=E.TEXTO_SUAVE, wraplength=250, justify="left").pack(
                 anchor="w", padx=14, pady=(0, 14))
         self.mostrar()
-

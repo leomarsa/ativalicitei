@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
+import threading
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Optional
 
@@ -21,16 +23,34 @@ CONFIG_PADRAO = {
     "horizonte_dias": "90", "periodo_pncp_dias": "30", "periodo_compras_dias": "180", "tamanho_pncp": "50",
     "tamanho_compras": "100", "timeout": "30", "limite_paginas": "1000", "limite_download_mb": "200",
     "intervalo_ms": "300", "pasta_documentos": "", "portfolio": "", "ultimos_filtros": "",
+    # cache inteligente das buscas (persistente no SQLite)
+    "cache_ativo": "1", "cache_minutos": "30", "cache_auto_atualizar": "1", "cache_usar_anterior": "1",
 }
+VALIDADES_CACHE = (5, 15, 30, 60, 120)   # minutos oferecidos na configuração
 LIMITE_LOGS = 5000
+#: o Dashboard sincroniza o Radar em segundo plano: a tela de busca não inicia outra consulta enquanto isso
+EM_ANDAMENTO = {"painel": False}
 
 REGRAS = (("item", "Por item"), ("lote", "Por lote / grupo"), ("global", "Por valor global"),
           ("", "Não identificada"))
 NOME_REGRA = dict(REGRAS)
 
 
+_local = threading.local()
+
+
 def _con():
-    return database.conexao()
+    """Conexão válida na thread atual: a busca grava o resultado em segundo plano (a interface não trava) e o
+    sqlite3 não permite usar a conexão da interface em outra thread."""
+    if threading.current_thread() is threading.main_thread():
+        return database.conexao()
+    con = getattr(_local, "con", None)
+    if con is None or getattr(_local, "caminho", None) != database.caminho_banco():
+        con = sqlite3.connect(database.caminho_banco(), timeout=30)
+        con.row_factory = sqlite3.Row
+        con.execute("PRAGMA foreign_keys = ON")
+        _local.con, _local.caminho = con, database.caminho_banco()
+    return con
 
 
 # ==========================================================================
@@ -152,21 +172,34 @@ def licitacoes_por_controle(lista) -> list:
     return saida
 
 
-def registrar_consulta(filtros: R.Filtros, res: R.ResultadoBusca) -> int:
+def registrar_consulta(filtros: R.Filtros, res: R.ResultadoBusca, iniciada_em: str = None,
+                       duracao_ms: int = None, lembrar: bool = True) -> int:
+    """lembrar=False (Radar Automático): grava a consulta no cache sem trocar os filtros exibidos na tela."""
     status = "cancelada" if res.cancelada else ("incompleta" if res.incompleta else "concluida")
     con = _con()
     with con:
         cid = con.execute(
-            "INSERT INTO radar_consultas (parametros, concluida_em, status, total, requisicoes, avisos, resultado) "
-            "VALUES (?, datetime('now','localtime'), ?, ?, ?, ?, ?)",
-            (json.dumps(filtros.como_dict(), ensure_ascii=False), status, len(res.registros), res.requisicoes,
-             "\n".join(res.avisos), json.dumps([r["numero_controle"] for r in res.registros]))).lastrowid
-    salvar("ultimos_filtros", json.dumps(filtros.como_dict(), ensure_ascii=False))
+            "INSERT INTO radar_consultas (parametros, chave, iniciada_em, concluida_em, status, total, requisicoes, "
+            "avisos, resultado, duracao_ms) VALUES (?, ?, COALESCE(?, datetime('now','localtime')), "
+            "datetime('now','localtime'), ?, ?, ?, ?, ?, ?)",
+            (json.dumps(filtros.como_dict(), ensure_ascii=False), chave_filtros(filtros), iniciada_em, status,
+             len(res.registros), res.requisicoes, "\n".join(res.avisos),
+             json.dumps([r["numero_controle"] for r in res.registros]), duracao_ms)).lastrowid
+    if lembrar:
+        salvar("ultimos_filtros", json.dumps(filtros.como_dict(), ensure_ascii=False))
     return cid
 
 
 def ultima_consulta() -> Optional[dict]:
-    r = _con().execute("SELECT * FROM radar_consultas WHERE status != 'erro' ORDER BY id DESC LIMIT 1").fetchone()
+    """Consulta exibida por último: a mais recente, ou a reaberta do cache se nenhuma nova foi feita depois."""
+    con = _con()
+    maior = con.execute("SELECT MAX(id) FROM radar_consultas").fetchone()[0]
+    r = None
+    usada, marca = obter("ultima_consulta_id"), obter("ultima_consulta_marca")
+    if usada.isdigit() and marca == str(maior):
+        r = con.execute("SELECT * FROM radar_consultas WHERE id = ? AND status != 'erro'", (int(usada),)).fetchone()
+    if r is None:
+        r = _con().execute("SELECT * FROM radar_consultas WHERE status != 'erro' ORDER BY id DESC LIMIT 1").fetchone()
     if not r:
         return None
     d = dict(r)
@@ -176,6 +209,160 @@ def ultima_consulta() -> Optional[dict]:
     except (ValueError, TypeError):
         return None
     return d
+
+
+# ==========================================================================
+# Cache inteligente das buscas
+# ==========================================================================
+
+@dataclass
+class ConfigCache:
+    ativo: bool = True
+    minutos: int = 30
+    auto_atualizar: bool = True      # cache vencido: consulta as APIs automaticamente
+    usar_anterior: bool = True       # API indisponível: mostra o último resultado completo guardado
+
+
+def config_cache() -> ConfigCache:
+    try:
+        minutos = int(obter("cache_minutos"))
+    except (TypeError, ValueError):
+        minutos = 30
+    if minutos not in VALIDADES_CACHE:
+        minutos = min(VALIDADES_CACHE, key=lambda v: abs(v - minutos))
+    return ConfigCache(obter("cache_ativo") != "0", minutos, obter("cache_auto_atualizar") != "0",
+                       obter("cache_usar_anterior") != "0")
+
+
+def chave_filtros(filtros: R.Filtros) -> str:
+    """Identificação normalizada da busca: estado, código IBGE, palavras-chave (sem acento, sem ordem, sem
+    repetição), modalidade, situação, fonte, período de publicação e faixa de valores. O nome do município é só
+    exibição (o código IBGE identifica a cidade)."""
+    d = filtros.como_dict()
+    d.pop("municipio", None)
+    d["uf"] = (d.get("uf") or "").upper()
+    d["codigo_ibge"] = str(d.get("codigo_ibge") or "")
+    d["palavra"] = " ".join(sorted(set(R.sem_acentos(d.get("palavra") or "").split())))
+    d["modalidade"] = int(d["modalidade"]) if d.get("modalidade") not in (None, "") else None
+    for k in ("valor_min", "valor_max"):
+        if d.get(k) not in (None, ""):
+            d[k] = format(Decimal(d[k]).normalize(), "f")
+    return json.dumps(d, sort_keys=True, ensure_ascii=False)
+
+
+def _preencher_chaves() -> None:
+    """Consultas gravadas antes da versão 10 recebem a chave normalizada (uma vez)."""
+    con = _con()
+    linhas = con.execute("SELECT id, parametros FROM radar_consultas WHERE chave IS NULL").fetchall()
+    if not linhas:
+        return
+    with con:
+        for r in linhas:
+            try:
+                ch = chave_filtros(R.Filtros.de_dict(json.loads(r["parametros"] or "{}")))
+            except (ValueError, TypeError, ArithmeticError):
+                ch = ""
+            con.execute("UPDATE radar_consultas SET chave = ? WHERE id = ?", (ch, r["id"]))
+
+
+def reavaliar(registros, filtros: R.Filtros, agora: datetime = None) -> list:
+    """Reaplica os filtros sobre os registros guardados: prazos vencidos deixam de aparecer como abertos."""
+    agora = agora or datetime.now()
+    return [r for r in registros if R._filtro_local(r, filtros, agora)]
+
+
+def consulta_cache(filtros: R.Filtros, minutos: int = None, permitir_vencido=False, agora: datetime = None):
+    """Consulta COMPLETA mais recente com os mesmos filtros (inclusive sem resultados). Incompletas e canceladas
+    nunca servem de cache. Devolve None ou dict com registros reavaliados, `vencido` e `valido_ate`."""
+    agora = agora or datetime.now()
+    minutos = config_cache().minutos if minutos is None else minutos
+    _preencher_chaves()
+    for row in _con().execute("SELECT * FROM radar_consultas WHERE chave = ? AND status = 'concluida' "
+                              "ORDER BY id DESC LIMIT 20", (chave_filtros(filtros),)):
+        d = dict(row)
+        try:
+            fim = datetime.strptime(d["concluida_em"], "%Y-%m-%d %H:%M:%S")
+            controles = json.loads(d["resultado"] or "[]")
+        except (ValueError, TypeError):
+            continue
+        idade = (agora - fim).total_seconds()
+        vencido = idade > minutos * 60 or idade < -300
+        if vencido and not permitir_vencido:
+            return None   # a mais recente venceu: as anteriores também
+        guardados = licitacoes_por_controle(controles)
+        if len(guardados) != len(controles):
+            continue      # parte dos registros foi limpa: não é um cache completo
+        d.update(controles=controles, filtros=filtros, vencido=vencido,
+                 valido_ate=fim + timedelta(minutes=minutos), registros=reavaliar(guardados, filtros, agora))
+        return d
+    return None
+
+
+def marcar_consulta_usada(cid: int) -> None:
+    """A consulta reaberta do cache passa a ser a "última" (a que o Radar reabre e o Dashboard sincroniza),
+    até que uma consulta nova seja feita."""
+    salvar("ultima_consulta_id", cid)
+    salvar("ultima_consulta_marca", _con().execute("SELECT MAX(id) FROM radar_consultas").fetchone()[0])
+
+
+def estatisticas_cache() -> dict:
+    con = _con()
+
+    def n(sql):
+        return con.execute(sql).fetchone()[0]
+    return {"consultas": n("SELECT COUNT(*) FROM radar_consultas"),
+            "completas": n("SELECT COUNT(*) FROM radar_consultas WHERE status = 'concluida'"),
+            "licitacoes": n("SELECT COUNT(*) FROM radar_licitacoes"),
+            "itens": n("SELECT COUNT(*) FROM radar_itens"),
+            "documentos": n("SELECT COUNT(*) FROM radar_documentos"),
+            "protegidas": n(f"SELECT COUNT(*) FROM radar_licitacoes WHERE {_PROTEGIDA}")}
+
+
+#: registros do Radar que a limpeza do cache nunca apaga: favoritos, importados para cotação (cadastro de
+#: licitação), vinculados a uma licitação, com análise de IA ou com documento baixado no computador
+_PROTEGIDA = ("(numero_controle IN (SELECT numero_controle FROM radar_favoritos) "
+              "OR numero_controle IN (SELECT numero_controle_pncp FROM licitacoes "
+              "WHERE numero_controle_pncp IS NOT NULL AND numero_controle_pncp != '') "
+              "OR licitacao_id IS NOT NULL OR analise_ia != '' "
+              "OR numero_controle IN (SELECT numero_controle FROM radar_documentos WHERE arquivo_local != ''))")
+
+
+def limpar_cache() -> dict:
+    """Apaga somente o cache: histórico de buscas e registros do Radar não protegidos (com seus itens e
+    documentos). Favoritos, importados, vinculados, analisados e baixados permanecem. Nada fora do Radar é
+    tocado (licitações, cotações, fornecedores, configurações e credenciais)."""
+    antes = estatisticas_cache()
+    con = _con()
+    with con:
+        livres = f"SELECT numero_controle FROM radar_licitacoes WHERE NOT {_PROTEGIDA}"
+        con.execute(f"DELETE FROM radar_itens WHERE numero_controle IN ({livres})")
+        con.execute(f"DELETE FROM radar_documentos WHERE numero_controle IN ({livres})")
+        con.execute(f"DELETE FROM radar_licitacoes WHERE NOT {_PROTEGIDA}")
+        con.execute("DELETE FROM radar_consultas")
+        con.execute("DELETE FROM radar_configuracoes WHERE chave IN ('ultima_consulta_id', 'ultima_consulta_marca')")
+    depois = estatisticas_cache()
+    return {"consultas": antes["consultas"] - depois["consultas"],
+            "licitacoes": antes["licitacoes"] - depois["licitacoes"], "mantidas": depois["licitacoes"]}
+
+
+def detalhes_atualizados(nc: str) -> None:
+    con = _con()
+    with con:
+        con.execute("UPDATE radar_licitacoes SET detalhes_em = datetime('now','localtime') WHERE numero_controle = ?",
+                    (nc,))
+
+
+def detalhes_recentes(reg: dict, agora: datetime = None) -> bool:
+    """Itens e documentos já consultados no PNCP dentro da validade do cache?"""
+    cfg = config_cache()
+    quando = (reg or {}).get("detalhes_em")
+    if not cfg.ativo or not quando:
+        return False
+    try:
+        t = datetime.strptime(quando, "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return False
+    return (agora or datetime.now()) - t < timedelta(minutes=cfg.minutos)
 
 
 def registrar_logs(logs) -> None:
@@ -476,4 +663,3 @@ def criar_licitacao(reg: dict, lista_itens: list, selecionados: set, regra: str)
         con.execute("ROLLBACK")
         raise
     return lid
-

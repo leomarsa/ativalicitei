@@ -17,6 +17,8 @@ if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
 import analise_ia
+import creditos  # noqa: E402
+import dashboard  # noqa: E402
 import despesas  # noqa: E402
 import logistica  # noqa: E402
 import radar  # noqa: E402
@@ -28,7 +30,7 @@ import licitacoes  # noqa: E402
 import relatorios  # noqa: E402
 from calculos import ZERO, de_db, fmt_moeda, fmt_pct, fmt_qtd, para_campo, resumir_licitacao  # noqa: E402
 
-VERSAO = "2.3"
+VERSAO = "2.7"
 LOG = os.path.join(BASE_DIR, "database", "erros.log")
 
 # Ícones (fonte Segoe MDL2 Assets do Windows; símbolos simples como alternativa)
@@ -40,6 +42,15 @@ ICONES_TEXTO = {"visao": "⌂", "licitacoes": "≡", "fornecedores": "◉", "cot
 ICONES_MDL2["ia"] = ICONES_TEXTO["ia"] = "✦"  # inteligência artificial
 ICONES_MDL2["logistica"], ICONES_TEXTO["logistica"] = "\uE804", "➜"  # veículo / deslocamento
 ICONES_MDL2["radar"] = ICONES_TEXTO["radar"] = "◎"  # Radar Licitei
+ICONES_MDL2["dashboard"], ICONES_TEXTO["dashboard"] = "\uE80F", "⌂"  # página inicial
+ICONES_MDL2["despesas"], ICONES_TEXTO["despesas"] = ICONES_MDL2["custo"], ICONES_TEXTO["custo"]
+# v2.7 - automações, WhatsApp Connect, agente de IA e histórico
+ICONES_MDL2["automacoes"], ICONES_TEXTO["automacoes"] = "\uE945", "ϟ"
+ICONES_MDL2["whatsapp"], ICONES_TEXTO["whatsapp"] = "\uE8BD", "✆"
+ICONES_MDL2["agente"], ICONES_TEXTO["agente"] = "\uE99A", "☺"
+ICONES_MDL2["historico"], ICONES_TEXTO["historico"] = "\uE81C", "↺"
+# Barra lateral (paleta do Dashboard v2.4): azul-marinho com item ativo em verde
+LATERAL, LATERAL_ATIVO, LATERAL_HOVER = "#102B49", "#16A34A", "#1B3B60"
 
 STATUS_TABELA = {
     "Cotação pendente": "◷ Pendente",
@@ -94,6 +105,8 @@ class App(tk.Tk):
         self.carregar_licitacoes(int(database.obter_config("licitacao_ativa") or 0) or None)
         self.protocol("WM_DELETE_WINDOW", self.sair)
         self.after(400, self._ajustar_divisao)
+        self.abrir_dashboard()  # v2.4: o Dashboard é a tela inicial
+        self.after(1500, self._iniciar_worker_se_configurado)
 
         self.deiconify()
         try:
@@ -143,6 +156,8 @@ class App(tk.Tk):
         lic.add_command(label="Excluir licitação ativa…", command=self.excluir_licitacao)
         lic.add_command(label="Consultar licitações…", command=self.abrir_licitacoes)
         lic.add_command(label="Radar Licitei (PNCP / Compras.gov.br)…", command=self.abrir_radar)
+        lic.add_command(label="Prazos monitorados…", command=lambda: dashboard.DialogoPrazos(
+            self, ao_alterar=self._dashboard_alterado))
         lic.add_separator()
         lic.add_command(label="Novo item…", command=self.novo_item, accelerator="Ctrl+N")
         lic.add_command(label="Editar item…", command=self.editar_item, accelerator="F2")
@@ -167,6 +182,10 @@ class App(tk.Tk):
 
         cfg = tk.Menu(m, tearoff=0)
         cfg.add_command(label="Geral e Inteligência Artificial (provedores)…", command=self.configuracoes)
+        cfg.add_command(label="Dashboard (tela inicial)…", command=self.configurar_dashboard)
+        cfg.add_command(label="WhatsApp Connect (Evolution API)…", command=self.abrir_whatsapp)
+        cfg.add_command(label="Automações e Worker…", command=self.abrir_automacoes)
+        cfg.add_command(label="Agente de IA…", command=self.abrir_agente)
         cfg.add_command(label="Tipos de Despesas…", command=self.tipos_despesa)
         cfg.add_command(label="Dados da empresa e rotas…", command=self.dados_empresa)
         cfg.add_command(label="Veículos…", command=self.veiculos)
@@ -174,7 +193,12 @@ class App(tk.Tk):
         cfg.add_command(label="Sobre o AtivaLICITEI", command=self.sobre)
         m.add_cascade(label="Configurações", menu=cfg)
         self.config(menu=m)
-        self.menus = {"licitacoes": lic, "relatorios": rel}
+        desp = tk.Menu(m, tearoff=0)
+        desp.add_command(label="Composição de custos (despesas)…", command=self.abrir_composicao)
+        desp.add_command(label="Logística e deslocamento…", command=self.abrir_logistica)
+        desp.add_separator()
+        desp.add_command(label="Tipos de despesas…", command=self.tipos_despesa)
+        self.menus = {"licitacoes": lic, "relatorios": rel, "despesas": desp}
 
     def _montar_layout(self):
         self.columnconfigure(1, weight=1)
@@ -185,6 +209,8 @@ class App(tk.Tk):
         area.grid(row=0, column=1, sticky="nsew")
         self.area = area
         self.radar = None  # Radar Licitei: criado ao abrir (ocupa a mesma área do mapa de cotação)
+        self.dashboard = None  # Dashboard (tela inicial): ocupa a mesma área
+        self.paineis = {}      # v2.7: WhatsApp Connect, Automações, Agente de IA, Histórico (mesma área)
         area.columnconfigure(0, weight=1)
         area.rowconfigure(2, weight=1)
 
@@ -248,11 +274,11 @@ class App(tk.Tk):
         self.lb_status.pack(side="right", padx=16)
 
     def _montar_lateral(self):
-        lat = tk.Frame(self, bg=E.AZUL_PETROLEO, width=236)
+        lat = tk.Frame(self, bg=LATERAL, width=236)
         lat.grid(row=0, column=0, rowspan=2, sticky="ns")
         lat.grid_propagate(False)
         lat.pack_propagate(False)
-        marca = tk.Frame(lat, bg=E.AZUL_PETROLEO)
+        marca = tk.Frame(lat, bg=LATERAL)
         marca.pack(fill="x", padx=20, pady=(22, 4))
         logo = os.path.join(database.ASSETS_DIR, "logo.png")
         self._logo_img = None
@@ -264,42 +290,50 @@ class App(tk.Tk):
             except tk.TclError:
                 self._logo_img = None
         if self._logo_img:  # logotipo (versão clara) já contém o nome AtivaLICITEI
-            tk.Label(marca, image=self._logo_img, bg=E.AZUL_PETROLEO).pack(side="left")
+            tk.Label(marca, image=self._logo_img, bg=LATERAL).pack(side="left")
         else:
-            tk.Label(marca, text="▲", fg="#2EC4B6", bg=E.AZUL_PETROLEO, font=(E.FONTE, 24, "bold")).pack(
+            tk.Label(marca, text="▲", fg="#2EC4B6", bg=LATERAL, font=(E.FONTE, 24, "bold")).pack(
                 side="left", padx=(0, 8))
-            nome = tk.Frame(marca, bg=E.AZUL_PETROLEO)
+            nome = tk.Frame(marca, bg=LATERAL)
             nome.pack(side="left")
-            tk.Label(nome, text="Ativa", fg=E.BRANCO, bg=E.AZUL_PETROLEO, font=(E.FONTE, 16, "bold")).pack(side="left")
-            tk.Label(nome, text="LICITEI", fg="#2EC4B6", bg=E.AZUL_PETROLEO, font=(E.FONTE, 16)).pack(side="left")
-        tk.Label(lat, text="Gestão de Cotações e Custos", fg="#B8C7D1", bg=E.AZUL_PETROLEO,
-                 font=(E.FONTE, 9)).pack(anchor="w", padx=22, pady=(4, 22))
+            tk.Label(nome, text="Ativa", fg=E.BRANCO, bg=LATERAL, font=(E.FONTE, 16, "bold")).pack(side="left")
+            tk.Label(nome, text="LICITEI", fg="#2EC4B6", bg=LATERAL, font=(E.FONTE, 16)).pack(side="left")
+        tk.Label(lat, text="Gestão de Cotações e Custos", fg="#B8C7D1", bg=LATERAL,
+                 font=(E.FONTE, 9)).pack(anchor="w", padx=22, pady=(4, 14))
+
+        dev = tk.Label(lat, text=f"{creditos.CURTO}\n{creditos.SITE_CURTO}", fg="#7F97A6", bg=LATERAL,
+                       font=(E.FONTE, 7), justify="left", cursor="hand2")
+        dev.pack(side="bottom", anchor="w", padx=22, pady=(0, 10))
+        dev.bind("<Button-1>", lambda e: creditos.abrir_site())
+        tk.Label(lat, text=f"Ativa Soluções Tech\nversão {VERSAO}", fg="#7F97A6", bg=LATERAL,
+                 font=(E.FONTE, 8), justify="left").pack(side="bottom", anchor="w", padx=22, pady=(6, 2))
 
         self.nav = {}
-        for chave, rotulo, acao in (("visao", "Visão geral", self.abrir_licitacoes),
+        for chave, rotulo, acao in (("dashboard", "Dashboard", self.abrir_dashboard),
                                     ("radar", "Radar Licitei", self.abrir_radar),
                                     ("licitacoes", "Licitações", lambda: self._popup("licitacoes")),
                                     ("fornecedores", "Fornecedores", self.abrir_fornecedores),
                                     ("cotacoes", "Cotações", lambda: self.tv.focus_set()),
-                                    ("custo", "Composição de custos", self.abrir_composicao),
-                                    ("logistica", "Logística", self.abrir_logistica),
-                                    ("ia", "Análise com IA", lambda: self.abrir_analise("diagnostico")),
+                                    ("despesas", "Despesas", lambda: self._popup("despesas")),
+                                    ("ia", "Análise IA", lambda: self.abrir_analise("diagnostico")),
+                                    ("automacoes", "Automações", self.abrir_automacoes),
+                                    ("whatsapp", "WhatsApp Connect", self.abrir_whatsapp),
+                                    ("agente", "Agente de IA", self.abrir_agente),
+                                    ("historico", "Histórico", self.abrir_historico),
                                     ("relatorios", "Relatórios", lambda: self._popup("relatorios")),
                                     ("config", "Configurações", self.configuracoes)):
-            if chave != "radar":
+            if chave in ("cotacoes", "despesas", "ia"):  # telas que trabalham sobre o mapa de cotação
                 acao = (lambda a: lambda: (self._mostrar_mapa(), a()))(acao)
             self.nav[chave] = self._botao_nav(lat, chave, rotulo, acao)
         self._marcar_nav("cotacoes")
-        tk.Label(lat, text=f"Ativa Soluções Tech\nversão {VERSAO}", fg="#7F97A6", bg=E.AZUL_PETROLEO,
-                 font=(E.FONTE, 8), justify="left").pack(side="bottom", anchor="w", padx=22, pady=16)
 
     def _botao_nav(self, pai, chave, rotulo, acao):
-        f = tk.Frame(pai, bg=E.AZUL_PETROLEO, cursor="hand2")
-        f.pack(fill="x", padx=10, pady=2)
-        ic = tk.Label(f, text=self.icones[chave], font=(self.fonte_icone, 14), fg=E.BRANCO, bg=E.AZUL_PETROLEO,
+        f = tk.Frame(pai, bg=LATERAL, cursor="hand2")
+        f.pack(fill="x", padx=10, pady=1)
+        ic = tk.Label(f, text=self.icones[chave], font=(self.fonte_icone, 14), fg=E.BRANCO, bg=LATERAL,
                       width=2)
-        ic.pack(side="left", padx=(10, 8), pady=9)
-        lb = tk.Label(f, text=rotulo, font=(E.FONTE, 11), fg=E.BRANCO, bg=E.AZUL_PETROLEO, anchor="w")
+        ic.pack(side="left", padx=(10, 8), pady=4)  # v2.7: 13 itens cabem em 1366×768
+        lb = tk.Label(f, text=rotulo, font=(E.FONTE, 11), fg=E.BRANCO, bg=LATERAL, anchor="w")
         lb.pack(side="left", fill="x", expand=True)
         widgets = (f, ic, lb)
 
@@ -309,17 +343,23 @@ class App(tk.Tk):
 
         for w in widgets:
             w.bind("<Button-1>", lambda e: (self._ultimo_nav_xy.__setitem__(0, (e.x_root, e.y_root)), acao()))
-            w.bind("<Enter>", lambda e: pintar("#1F4256") if f.cget("bg") != E.VERDE_PETROLEO else None)
-            w.bind("<Leave>", lambda e: pintar(E.AZUL_PETROLEO) if f.cget("bg") != E.VERDE_PETROLEO else None)
+            w.bind("<Enter>", lambda e: pintar(LATERAL_HOVER) if f.cget("bg") != LATERAL_ATIVO else None)
+            w.bind("<Leave>", lambda e: pintar(LATERAL) if f.cget("bg") != LATERAL_ATIVO else None)
         return {"frame": f, "pintar": pintar}
 
     _ultimo_nav_xy = [(0, 0)]
 
     def _marcar_nav(self, chave):
-        if chave == "cotacoes" and getattr(self, "radar", None) is not None and self.radar.winfo_ismapped():
-            chave = "radar"
+        if chave == "cotacoes":
+            visivel = next((k for k, p in getattr(self, "paineis", {}).items() if p.winfo_ismapped()), None)
+            if visivel:
+                chave = visivel
+            elif getattr(self, "radar", None) is not None and self.radar.winfo_ismapped():
+                chave = "radar"
+            elif getattr(self, "dashboard", None) is not None and self.dashboard.winfo_ismapped():
+                chave = "dashboard"
         for k, b in self.nav.items():
-            b["pintar"](E.VERDE_PETROLEO if k == chave else E.AZUL_PETROLEO)
+            b["pintar"](LATERAL_ATIVO if k == chave else LATERAL)
 
     def _popup(self, menu):
         x, y = self._ultimo_nav_xy[0]
@@ -647,19 +687,129 @@ class App(tk.Tk):
             return
         if self.radar is None:
             self.radar = radar.PainelRadar(self, self)
+        self._esconder_paineis()
         self.area.grid_remove()
+        if self.dashboard is not None:
+            self.dashboard.grid_remove()
         self.radar.grid(row=0, column=1, sticky="nsew")
         self.radar.modo_copia(copia)
         self.title("AtivaLICITEI — Radar Licitei")
         self._marcar_nav("radar")
 
     def _mostrar_mapa(self):
+        trocou = self._esconder_paineis()
         if getattr(self, "radar", None) is not None and self.radar.winfo_ismapped():
             self.radar.grid_remove()
             self.radar.modo_copia(False)
+            trocou = True
+        if getattr(self, "dashboard", None) is not None and self.dashboard.winfo_ismapped():
+            self.dashboard.grid_remove()
+            trocou = True
+        if trocou:
             self.area.grid()
             self.title("AtivaLICITEI — Gestão de Cotações e Custos")
             self._marcar_nav("cotacoes")
+            self.after(50, self._ajustar_divisao)
+
+    # ---------------------------------------------------------------- Dashboard (tela inicial)
+    def abrir_dashboard(self):
+        if not self._confirmar_descarte():
+            return
+        self._esconder_paineis()
+        self.area.grid_remove()
+        if self.radar is not None:
+            self.radar.grid_remove()
+            self.radar.modo_copia(False)
+        if self.dashboard is None:
+            self.dashboard = dashboard.PainelDashboard(self, self)
+            self.dashboard.grid(row=0, column=1, sticky="nsew")
+        else:
+            self.dashboard.grid(row=0, column=1, sticky="nsew")
+            self.dashboard.atualizar_indicadores()  # dados alterados em outras telas
+        self.title("AtivaLICITEI — Dashboard")
+        self._marcar_nav("dashboard")
+
+    # ---------------------------------------------------------------- v2.7: telas de automação
+    def _esconder_paineis(self) -> bool:
+        escondeu = False
+        for p in getattr(self, "paineis", {}).values():
+            if p.winfo_ismapped():
+                p.grid_remove()
+                escondeu = True
+        return escondeu
+
+    def _abrir_painel(self, chave, fabrica, titulo):
+        if not self._confirmar_descarte():
+            return None
+        self._esconder_paineis()
+        self.area.grid_remove()
+        if self.radar is not None:
+            self.radar.grid_remove()
+            self.radar.modo_copia(False)
+        if self.dashboard is not None:
+            self.dashboard.grid_remove()
+        p = self.paineis.get(chave)
+        if p is None:
+            p = self.paineis[chave] = fabrica(self, self)
+        elif hasattr(p, "carregar"):
+            p.carregar()
+        elif hasattr(p, "atualizar"):
+            p.atualizar()
+        p.grid(row=0, column=1, rowspan=1, sticky="nsew")
+        self.title(f"AtivaLICITEI — {titulo}")
+        self._marcar_nav(chave)
+        return p
+
+    def abrir_whatsapp(self):
+        import whatsapp
+        self._abrir_painel("whatsapp", whatsapp.PainelWhatsApp, "WhatsApp Connect")
+
+    def abrir_automacoes(self):
+        import automacoes
+        self._abrir_painel("automacoes", automacoes.PainelAutomacoes, "Automações")
+
+    def abrir_agente(self):
+        import automacoes
+        self._abrir_painel("agente", automacoes.PainelAgente, "Agente de IA")
+
+    def abrir_historico(self):
+        import automacoes
+        self._abrir_painel("historico", automacoes.PainelHistorico, "Histórico")
+
+    def _iniciar_worker_se_configurado(self):
+        try:
+            import automacao_dados
+            import worker_controle
+            if automacao_dados.ligado("worker_iniciar_com_app") and not automacao_dados.worker_ativo():
+                worker_controle.iniciar()
+        except Exception as exc:  # noqa: BLE001 - nunca impede a abertura do programa
+            registrar_erro(f"Worker não iniciado: {exc}")
+
+    def _dashboard_alterado(self):
+        if self.dashboard is not None and self.dashboard.winfo_ismapped():
+            self.dashboard.atualizar_indicadores()
+
+    def configurar_dashboard(self):
+        if self.dashboard is None:
+            self.abrir_dashboard()
+        dashboard.DialogoConfigDashboard(self.dashboard, ao_salvar=self.dashboard.aplicar_configuracao)
+
+    def abrir_licitacao(self, lid) -> bool:
+        """Abre a licitação no mapa de cotação (atalhos do Dashboard). False se o usuário cancelar."""
+        if not self._confirmar_descarte():
+            return False
+        if licitacoes.obter(lid) is None:
+            E.erro(self, "A licitação não existe mais.", "Licitação")
+            return False
+        self._mostrar_mapa()
+        self.carregar_licitacoes(lid)
+        return True
+
+    def abrir_licitacoes_filtradas(self, ids, titulo):
+        licitacoes.JanelaLicitacoes(self, ao_alterar=lambda lid=None: (self.carregar_licitacoes(self.lic_id),
+                                                                       self._dashboard_alterado()),
+                                    ao_abrir=self.abrir_licitacao, resumo_func=self.resumo_de,
+                                    filtro_ids=list(ids), filtro_titulo=titulo)
 
     def licitacao_importada(self, lid):
         """Licitação criada pelo Radar: abre no mapa de cotação, pronta para as 3 cotações."""
@@ -691,7 +841,7 @@ class App(tk.Tk):
         if not self._confirmar_descarte():
             return
         licitacoes.JanelaLicitacoes(self, ao_alterar=lambda lid=None: self.carregar_licitacoes(self.lic_id),
-                                    ao_abrir=lambda lid: self.carregar_licitacoes(lid), resumo_func=self.resumo_de)
+                                    ao_abrir=self.abrir_licitacao, resumo_func=self.resumo_de)
 
     def abrir_fornecedores(self):
         fornecedores.JanelaFornecedores(self, ao_alterar=lambda: self.recarregar_itens())
@@ -835,9 +985,7 @@ class App(tk.Tk):
         E.info(self, f"Backup gerado com sucesso:\n{caminho}", "Backup")
 
     def sobre(self):
-        st = database.estatisticas()
-        E.info(self, f"AtivaLICITEI {VERSAO}\nGestão de Cotações e Custos\nAtiva Soluções Tech — uso interno\n\n"
-                     f"Banco de dados: {st['caminho']} (estrutura v{st['versao']})", "Sobre")
+        DialogoSobre(self)
 
     def sair(self):
         if self._confirmar_descarte():
@@ -984,6 +1132,29 @@ def main():
     app.mainloop()
 
 
+class DialogoSobre(E.Dialogo):
+    """Sobre o sistema: versão, banco de dados e informações do desenvolvedor."""
+
+    def __init__(self, master):
+        super().__init__(master, "Sobre o AtivaLICITEI", 580, 380)
+        st = database.estatisticas()
+        c = ttk.Frame(self, padding=22)
+        c.pack(fill="both", expand=True)
+        ttk.Button(c, text="Fechar", style="Accent.TButton", command=self.destroy).pack(side="bottom", anchor="e")
+        ttk.Label(c, text=f"AtivaLICITEI {VERSAO}", style="Titulo.TLabel").pack(anchor="w")
+        ttk.Label(c, text="Gestão de Cotações, Custos e Licitações · Ativa Soluções Tech").pack(anchor="w", pady=(2, 10))
+        ttk.Label(c, style="Suave.TLabel", wraplength=520, justify="left",
+                  text=f"Banco de dados: {st['caminho']} (estrutura v{st['versao']})").pack(anchor="w")
+        ttk.Separator(c).pack(fill="x", pady=14)
+        ttk.Label(c, text="Desenvolvido por", style="Suave.TLabel").pack(anchor="w")
+        ttk.Label(c, text=creditos.DESENVOLVEDOR, font=E.F_NEGRITO).pack(anchor="w")
+        ttk.Label(c, text=f"CNPJ {creditos.CNPJ}").pack(anchor="w")
+        link = ttk.Label(c, text=creditos.SITE, foreground="#1D63C9", cursor="hand2",
+                         font=(E.FONTE, 10, "underline"))
+        link.pack(anchor="w", pady=(2, 0))
+        link.bind("<Button-1>", lambda e: creditos.abrir_site())
+        ttk.Label(c, text=creditos.COPYRIGHT, style="Suave.TLabel", wraplength=520).pack(anchor="w", pady=(12, 0))
+        self.mostrar()
+
 if __name__ == "__main__":
     main()
-

@@ -1,7 +1,8 @@
 """
 ia_provedores.py - Gerenciador de provedores de IA com alternância automática (AIProviderManager).
 
-Provedores: Google Gemini, GroqCloud, OpenRouter, Ollama (local) e OpenAI (ChatGPT).
+Provedores: Google Gemini, GroqCloud, OpenRouter, Ollama (local), OpenAI (ChatGPT) e Claude — Anthropic
+(API oficial via SDK "anthropic"; não depende do Claude Code CLI).
 
 Fluxo de cada análise:
   1. provedores ativos ordenados: gratuitos/locais primeiro, depois pagos; dentro de cada grupo, pela prioridade;
@@ -20,7 +21,9 @@ Regras de segurança/custo:
   * nada vai para a nuvem sem a autorização "ia_nuvem_autorizada" (Ollama local funciona sem ela);
   * modelo pago só com pago_autorizado = 1 no provedor; no OpenRouter em modo gratuito, só modelos ":free";
   * créditos esgotados (402/insufficient_quota) não são repetidos: o provedor entra em pausa longa;
-  * limite de requisições (429): respeita Retry-After; erros temporários: novas tentativas limitadas + pausa.
+  * limite de requisições (429): respeita Retry-After; erros temporários: novas tentativas limitadas + pausa;
+  * limite de gastos mensal (US$) por provedor: bloqueia quando atingido ou quando a chamada poderia ultrapassá-lo;
+  * requisição inválida (400/413) nunca é repetida automaticamente.
 """
 
 from __future__ import annotations
@@ -40,7 +43,7 @@ import database
 import segredos
 
 TIPOS = (("gemini", "Google Gemini"), ("groq", "GroqCloud"), ("openrouter", "OpenRouter"),
-         ("ollama", "Ollama (local)"), ("openai", "OpenAI (ChatGPT)"))
+         ("ollama", "Ollama (local)"), ("openai", "OpenAI (ChatGPT)"), ("anthropic", "Claude — Anthropic"))
 NOME_TIPO = dict(TIPOS)
 MODALIDADES = (("gratuita", "Gratuita"), ("paga", "Paga"), ("local", "Local"))
 NOME_MODALIDADE = dict(MODALIDADES)
@@ -56,8 +59,20 @@ PADROES = {
                "modelo": "llama3.1", "modalidade": "local", "prioridade": 4, "ativo": 0},
     "openai": {"nome": "OpenAI (ChatGPT)", "endpoint": "https://api.openai.com/v1",
                "modelo": "gpt-5.4-mini", "modalidade": "paga", "prioridade": 5, "ativo": 0},
+    "anthropic": {"nome": "Claude — Anthropic", "endpoint": "https://api.anthropic.com",
+                  "modelo": "claude-opus-5-5", "modalidade": "paga", "prioridade": 6, "ativo": 0,
+                  "timeout": 180, "max_tokens": 16000, "custo_entrada_1m": "4", "custo_saida_1m": "20"},
 }
-SEGREDO = {"gemini": "gemini", "groq": "groq", "openrouter": "openrouter", "openai": "openai", "ollama": None}
+SEGREDO = {"gemini": "gemini", "groq": "groq", "openrouter": "openrouter", "openai": "openai", "ollama": None,
+           "anthropic": "anthropic"}
+
+#: Modelos oficiais da Anthropic (IDs da documentação) -> (rótulo, US$/1M entrada, US$/1M saída).
+#: Os preços preenchem os campos de custo para a estimativa de gasto; o usuário pode ajustá-los.
+MODELOS_CLAUDE = {
+    "claude-haiku-5-5": ("Claude Haiku 5.5 — rápido e econômico", "0.10", "0.50"),
+    "claude-sonnet-5-5": ("Claude Sonnet 5.5 — equilíbrio custo/qualidade", "2", "10"),
+    "claude-opus-5-5": ("Claude Opus 5.5 — análise mais profunda", "4", "20"),
+}
 
 PAUSA_CREDITOS = timedelta(hours=12)     # créditos/cota esgotados: não insiste
 PAUSA_LIMITE = timedelta(seconds=60)     # 429 sem Retry-After
@@ -99,6 +114,7 @@ class Provedor:
     max_tokens: int = 8000
     indisponivel_ate: Optional[str] = None
     ultimo_erro: str = ""
+    limite_custo_mes: Optional[Decimal] = None   # US$ por mês; None = sem limite de gastos
 
     @property
     def nuvem(self) -> bool:
@@ -151,7 +167,8 @@ def _prov(r) -> Provedor:
                     pago_autorizado=bool(r["pago_autorizado"]), limite_tokens_mes=r["limite_tokens_mes"],
                     custo_entrada_1m=_dec(r["custo_entrada_1m"]), custo_saida_1m=_dec(r["custo_saida_1m"]),
                     timeout=r["timeout"], max_tentativas=r["max_tentativas"], max_tokens=r["max_tokens"],
-                    indisponivel_ate=r["indisponivel_ate"], ultimo_erro=r["ultimo_erro"] or "")
+                    indisponivel_ate=r["indisponivel_ate"], ultimo_erro=r["ultimo_erro"] or "",
+                    limite_custo_mes=_dec(r["limite_custo_mes"]) if "limite_custo_mes" in r.keys() else None)
 
 
 def listar() -> list:
@@ -179,6 +196,14 @@ def validar(p: Provedor) -> list:
         erros.append("O Ollama roda localmente: use a modalidade Local.")
     if p.tipo != "ollama" and p.modalidade == "local":
         erros.append("Somente o Ollama é local.")
+    if p.tipo == "anthropic" and p.modalidade != "paga":
+        erros.append("A API do Claude (Anthropic) é paga por uso: use a modalidade Paga.")
+    if p.tipo == "anthropic" and not p.endpoint.strip().lower().startswith("https://"):
+        erros.append("O endpoint da Anthropic deve usar https://.")
+    if p.limite_custo_mes is not None and p.limite_custo_mes < 0:
+        erros.append("Limite de gastos não pode ser negativo.")
+    if p.limite_custo_mes is not None and (p.custo_entrada_1m is None or p.custo_saida_1m is None):
+        erros.append("Para usar o limite de gastos, informe os custos por milhão de tokens (entrada e saída).")
     if p.tipo == "openrouter" and p.modalidade == "gratuita" and not p.modelo.strip().endswith(":free"):
         erros.append("No OpenRouter em modo gratuito o modelo deve terminar em \":free\" (modelos pagos bloqueados).")
     if not (5 <= int(p.timeout) <= 600):
@@ -200,17 +225,18 @@ def salvar(p: Provedor) -> int:
             1 if p.ativo else 0, p.modalidade, 1 if p.pago_autorizado else 0, p.limite_tokens_mes,
             None if p.custo_entrada_1m is None else str(p.custo_entrada_1m),
             None if p.custo_saida_1m is None else str(p.custo_saida_1m), int(p.timeout), int(p.max_tentativas),
-            int(p.max_tokens))
+            int(p.max_tokens), None if p.limite_custo_mes is None else str(p.limite_custo_mes))
     con = _con()
     with con:
         if p.id:
             con.execute("UPDATE provedores_ia SET nome=?, tipo=?, endpoint=?, modelo=?, prioridade=?, ativo=?, "
                         "modalidade=?, pago_autorizado=?, limite_tokens_mes=?, custo_entrada_1m=?, custo_saida_1m=?, "
-                        "timeout=?, max_tentativas=?, max_tokens=?, indisponivel_ate=NULL WHERE id=?", vals + (p.id,))
+                        "timeout=?, max_tentativas=?, max_tokens=?, limite_custo_mes=?, indisponivel_ate=NULL WHERE id=?", vals + (p.id,))
             return p.id
         return con.execute("INSERT INTO provedores_ia (nome, tipo, endpoint, modelo, prioridade, ativo, modalidade, "
                            "pago_autorizado, limite_tokens_mes, custo_entrada_1m, custo_saida_1m, timeout, "
-                           "max_tentativas, max_tokens) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", vals).lastrowid
+                           "max_tentativas, max_tokens, limite_custo_mes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                           vals).lastrowid
 
 
 def excluir(pid):
@@ -259,6 +285,22 @@ def tokens_mes(p: Provedor) -> int:
         "SELECT COALESCE(SUM(tokens_total), 0) FROM uso_ia WHERE provedor = ? AND modelo = ? "
         "AND strftime('%Y-%m', data) = strftime('%Y-%m', 'now', 'localtime')", (p.nome, p.modelo)).fetchone()
     return int(r[0] or 0)
+
+
+def custo_mes(p: Provedor) -> Decimal:
+    """Gasto estimado (US$) do provedor no mês corrente, somado do registro de chamadas."""
+    total = Decimal(0)
+    for (c,) in _con().execute(
+            "SELECT custo_estimado FROM uso_ia WHERE provedor = ? AND custo_estimado IS NOT NULL "
+            "AND strftime('%Y-%m', data) = strftime('%Y-%m', 'now', 'localtime')", (p.nome,)):
+        total += _dec(c) or 0
+    return total
+
+
+def custo_maximo_chamada(p: Provedor, payload, instrucoes) -> Optional[Decimal]:
+    """Pior caso de uma chamada: entrada estimada (~3 caracteres por token) + todo o limite de saída."""
+    texto = (instrucoes or "") + json.dumps(payload, ensure_ascii=False, default=str)
+    return custo_estimado(p, {"entrada": len(texto) // 3 + 500, "saida": int(p.max_tokens)})
 
 
 def registrar(lic_id, p: Provedor, uso: dict, sucesso: bool, motivo: str, tempo_ms: int):
@@ -313,6 +355,10 @@ def elegibilidade(p: Provedor, agora: datetime = None) -> Optional[str]:
             return f"em pausa até {ate.strftime('%d/%m %H:%M')} ({p.ultimo_erro or 'falha anterior'})"
     if p.limite_tokens_mes and tokens_mes(p) >= p.limite_tokens_mes:
         return "limite mensal de tokens atingido"
+    if p.limite_custo_mes is not None and p.modalidade == "paga":
+        gasto = custo_mes(p)
+        if gasto >= p.limite_custo_mes:
+            return f"limite de gastos do mês atingido (US$ {gasto:.4f} de US$ {p.limite_custo_mes})"
     return None
 
 
@@ -458,8 +504,90 @@ def _chamar_ollama(p, chave, payload, instrucoes, esquema):
                                                            "saida": d.get("eval_count", 0)}
 
 
+# --------------------------------------------------------------------------
+# Claude — Anthropic (SDK oficial "anthropic"; sem Claude Code CLI; nenhuma ferramenta é oferecida ao modelo,
+# então ele não executa comandos, não altera arquivos e não dá lances: só devolve o parecer em JSON)
+# --------------------------------------------------------------------------
+
+def _cliente_anthropic(chave, endpoint, timeout):
+    """Cria o cliente do SDK. Substituível nos testes. Sem novas tentativas no SDK: quem decide repetir
+    (só erros temporários, com limite) é o executar()."""
+    try:
+        import anthropic
+    except ImportError:
+        raise ErroProvedor("config", "biblioteca \"anthropic\" não instalada — execute instalar.bat") from None
+    return anthropic.Anthropic(api_key=chave, base_url=endpoint or None, timeout=float(timeout), max_retries=0)
+
+
+#: nomes de exceções do SDK que indicam créditos/limite de gastos da conta (não adianta repetir)
+_ERROS_CREDITO = ("PaymentRequired", "SpendLimit", "Billing", "OrganizationOnHold", "RampLimitExceeded")
+
+
+def _erro_anthropic(exc) -> ErroProvedor:
+    """Converte exceções do SDK em ErroProvedor (mensagem sem chave nem conteúdo enviado)."""
+    nome = type(exc).__name__
+    if nome == "APITimeoutError":
+        return ErroProvedor("temporario", "tempo limite esgotado")
+    if nome == "APIConnectionError":
+        return ErroProvedor("temporario", "sem conexão com a API da Anthropic")
+    status = getattr(exc, "status_code", None)
+    if status is None:
+        return ErroProvedor("resposta", f"falha no SDK da Anthropic ({nome})")
+    tipo, msg = "", ""
+    corpo = getattr(exc, "body", None)
+    if isinstance(corpo, dict):
+        e = corpo.get("error") if isinstance(corpo.get("error"), dict) else corpo
+        tipo, msg = str(e.get("type") or ""), str(e.get("message") or "")
+    tipo = tipo or str(getattr(exc, "type", "") or "")
+    baixo = (tipo + " " + msg).lower()
+    if any(x in nome for x in _ERROS_CREDITO) or status == 402 or "billing" in baixo \
+            or "credit balance" in baixo or "spend limit" in baixo:
+        return ErroProvedor("creditos", f"créditos ou limite de gastos da conta Anthropic esgotados (HTTP {status})")
+    if status == 413:
+        return ErroProvedor("config", "solicitação grande demais para a API (HTTP 413)")
+    if status == 529 or tipo == "overloaded_error":
+        return ErroProvedor("temporario", "API da Anthropic sobrecarregada (HTTP 529)")
+    if status == 429:
+        cab = getattr(getattr(exc, "response", None), "headers", None) or {}
+        try:
+            retry = cab.get("retry-after")
+        except Exception:  # noqa: BLE001
+            retry = None
+        return classificar(429, "rate_limit", retry)
+    if status == 400:
+        if "model" in baixo:
+            return ErroProvedor("modelo", "modelo inválido ou indisponível para esta conta (HTTP 400)")
+        detalhe = (": " + msg[:160]) if msg else ""
+        return ErroProvedor("config", f"requisição recusada pela API (HTTP 400){detalhe}")
+    return classificar(status, baixo)
+
+
+def _chamar_anthropic(p, chave, payload, instrucoes, esquema):
+    cliente = _cliente_anthropic(chave, p.endpoint, p.timeout)
+    try:
+        # streaming + get_final_message: evita estouro de tempo em respostas longas
+        with cliente.messages.stream(
+                model=p.modelo, max_tokens=int(p.max_tokens), system=instrucoes,
+                messages=[{"role": "user", "content": _mensagem(payload)}],
+                output_config={"format": {"type": "json_schema", "schema": esquema}}) as fluxo:
+            msg = fluxo.get_final_message()
+    except ErroProvedor:
+        raise
+    except Exception as exc:  # noqa: BLE001 - exceções do SDK/httpx
+        raise _erro_anthropic(exc) from None
+    if msg.stop_reason == "refusal":
+        raise ErroProvedor("resposta", "o Claude recusou a solicitação (refusal)")
+    if msg.stop_reason == "max_tokens":
+        raise ErroProvedor("resposta", "resposta interrompida pelo limite de tokens")
+    texto = "".join(getattr(b, "text", "") for b in msg.content if getattr(b, "type", "") == "text")
+    u = msg.usage
+    entrada = int(getattr(u, "input_tokens", 0) or 0) + int(getattr(u, "cache_creation_input_tokens", 0) or 0) \
+        + int(getattr(u, "cache_read_input_tokens", 0) or 0)
+    return texto, {"entrada": entrada, "saida": int(getattr(u, "output_tokens", 0) or 0)}
+
+
 ADAPTADORES = {"openai": _chamar_openai, "groq": _chamar_chat, "openrouter": _chamar_chat,
-               "gemini": _chamar_gemini, "ollama": _chamar_ollama}
+               "gemini": _chamar_gemini, "ollama": _chamar_ollama, "anthropic": _chamar_anthropic}
 
 
 def _extrair_json(texto: str) -> dict:
@@ -526,6 +654,12 @@ def executar(payload, instrucoes, esquema, validar_fn=None, lic_id=None, progres
             if p.ativo:
                 tentativas.append({"provedor": p.nome, "modelo": p.modelo, "motivo": f"ignorado: {motivo}"})
             continue
+        if p.limite_custo_mes is not None and p.modalidade == "paga":
+            maximo = custo_maximo_chamada(p, payload, instrucoes)
+            if maximo is not None and custo_mes(p) + maximo > p.limite_custo_mes:
+                tentativas.append({"provedor": p.nome, "modelo": p.modelo, "motivo": (
+                    f"ignorado: esta análise poderia ultrapassar o limite de gastos do mês (até US$ {maximo:.4f})")})
+                continue
         if p.tipo == "openrouter" and p.modalidade == "paga":
             try:
                 saldo = consultar_saldo_openrouter(p)
@@ -572,7 +706,8 @@ def testar(p: Provedor) -> str:
     """Teste rápido de conexão (sem dados de licitação)."""
     esquema = {"type": "object", "additionalProperties": False, "required": ["ok"],
                "properties": {"ok": {"type": "boolean"}}}
-    q = Provedor(**{**p.__dict__, "max_tokens": 200, "timeout": min(p.timeout, 60)})
+    # o Claude raciocina antes de responder (thinking adaptativo): precisa de margem maior de tokens no teste
+    q = Provedor(**{**p.__dict__, "max_tokens": 1024 if p.tipo == "anthropic" else 200, "timeout": min(p.timeout, 60)})
     t0 = time.monotonic()
     dados, uso = chamar(q, {"teste": "conexão"}, "Responda apenas {\"ok\": true}.", esquema)
     ms = int((time.monotonic() - t0) * 1000)
@@ -589,4 +724,3 @@ def resumo_uso() -> dict:
                             "strftime('%Y-%m', data) = strftime('%Y-%m', 'now', 'localtime')"):
         custo += _dec(c) or 0
     return {"chamadas_mes": r[0], "tokens_mes": r[1], "sucessos_mes": r[2], "custo_mes": custo}
-

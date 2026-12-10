@@ -10,6 +10,7 @@ from datetime import datetime
 
 import analise_ia as A
 import calculos_viabilidade as V
+import creditos
 import database
 from calculos import CEM, fmt_moeda, fmt_numero, fmt_pct, fmt_qtd
 
@@ -376,6 +377,7 @@ def exportar_excel(lic, analise, ia=None, destino=None) -> str:
         planilha.sheet_properties.pageSetUpPr.fitToPage = True
         planilha.page_setup.fitToHeight = 0
     destino = destino or _arquivo(lic, "xlsx")
+    creditos.propriedades_excel(wb, "Relatório estratégico AtivaLICITEI")
     wb.save(destino)
     return destino
 
@@ -426,7 +428,7 @@ def exportar_pdf(lic, analise, ia=None, destino=None) -> str:
     destino = destino or _arquivo(lic, "pdf")
     doc = SimpleDocTemplate(destino, pagesize=landscape(A4), leftMargin=12 * mm, rightMargin=12 * mm,
                             topMargin=12 * mm, bottomMargin=14 * mm, title=f"Relatório estratégico {lic['numero']}",
-                            author="AtivaLICITEI")
+                            author="AtivaLICITEI", creator=f"AtivaLICITEI — {creditos.DESENVOLVEDOR}")
     P = lambda t, s=st_n: Paragraph(escape(str(t)), s)  # noqa: E731
     h = []
     logo = os.path.join(database.ASSETS_DIR, "logo_original.png")
@@ -573,7 +575,7 @@ def exportar_pdf(lic, analise, ia=None, destino=None) -> str:
         canvas.setFillColor(cor("6B7C8A"))
         canvas.drawString(12 * mm, 7 * mm, "AtivaLICITEI — uso interno. " + A.AVISO_HUMANO[:150])
         canvas.drawRightString(landscape(A4)[0] - 12 * mm, 7 * mm, f"Página {doc_.page}")
+        canvas.drawString(12 * mm, 3.8 * mm, f"Sistema AtivaLICITEI · {creditos.COPYRIGHT} · {creditos.SITE_CURTO}")
         canvas.restoreState()
     doc.build(h, onFirstPage=rodape, onLaterPages=rodape)
     return destino
-

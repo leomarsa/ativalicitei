@@ -80,7 +80,7 @@ class Base(unittest.TestCase):
 class TestSemeio(Base):
     def test_cinco_provedores_gratuitos_primeiro(self):
         ps = IP.listar()
-        self.assertEqual({p.tipo for p in ps}, {"gemini", "groq", "openrouter", "ollama", "openai"})
+        self.assertEqual({p.tipo for p in ps}, {"gemini", "groq", "openrouter", "ollama", "openai", "anthropic"})
         o = self.prov("openai")
         self.assertFalse(o.ativo)                    # sem chave anterior: não ativa pago
         self.assertFalse(o.pago_autorizado)
@@ -274,4 +274,3 @@ class TestAgente(Base):
 
 if __name__ == "__main__":
     unittest.main()
-

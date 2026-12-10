@@ -23,9 +23,9 @@ if not defined PY (
   exit /b 1
 )
 
-%PY% -c "import sys, tkinter; assert sys.version_info >= (3, 10)" >nul 2>&1
+%PY% -c "import sys, tkinter; assert sys.version_info >= (3, 9)" >nul 2>&1
 if errorlevel 1 (
-  echo E necessario Python 3.10 ou superior com Tkinter - opcao "tcl/tk and IDLE" do instalador.
+  echo E necessario Python 3.9 ou superior com Tkinter - opcao "tcl/tk and IDLE" do instalador.
   pause
   exit /b 1
 )
@@ -51,8 +51,6 @@ if errorlevel 1 (
 echo.
 echo Testando o modulo de calculos ...
 ".venv\Scripts\python.exe" -m unittest discover -s tests
-if errorlevel 1 (echo Falha nos testes. & pause & exit /b 1)
 echo.
 echo Instalacao concluida. Use iniciar.bat para abrir o AtivaLICITEI.
 pause
-

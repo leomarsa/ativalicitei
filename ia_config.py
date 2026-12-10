@@ -44,7 +44,7 @@ class AbaConfigIA(ttk.Frame):
             row=1, column=0, sticky="w", pady=(2, 8))
         self.nuvem = tk.BooleanVar(value=IP.nuvem_autorizada())
         ttk.Checkbutton(self, variable=self.nuvem, command=self._nuvem, text=(
-            "Autorizo enviar os dados da análise para provedores de IA em NUVEM (Gemini, Groq, OpenRouter, OpenAI).\n"
+            "Autorizo enviar os dados da análise para provedores de IA em NUVEM (Gemini, Groq, OpenRouter, OpenAI, Claude).\n"
             "Não são enviados nomes/CNPJ de fornecedores, órgão, endereços completos, placas ou observações livres.")).grid(row=2, column=0, sticky="w")
         ttk.Label(self, style="Suave.TLabel", text="Sem esta autorização, apenas o Ollama (IA local no seu computador) "
                   "pode ser usado.").grid(row=3, column=0, sticky="w", pady=(0, 6))
@@ -177,14 +177,14 @@ class AbaConfigIA(ttk.Frame):
 
 class DialogoProvedor(E.Dialogo):
     def __init__(self, master, p: IP.Provedor, ao_salvar=None):
-        super().__init__(master, f"Provedor de IA — {p.nome}", 760, 600)
+        super().__init__(master, f"Provedor de IA — {p.nome}", 800, 720 if p.tipo == "anthropic" else 650)
         self.p, self.ao_salvar = p, ao_salvar
         c = ttk.Frame(self, padding=16)
         c.pack(fill="both", expand=True)
         c.columnconfigure(1, weight=1)
         self.v = {k: tk.StringVar(value="" if getattr(p, k) is None else str(getattr(p, k))) for k in (
             "nome", "endpoint", "modelo", "limite_tokens_mes", "custo_entrada_1m", "custo_saida_1m", "timeout",
-            "max_tentativas", "max_tokens")}
+            "max_tentativas", "max_tokens", "limite_custo_mes")}
         self.v["modalidade"] = tk.StringVar(value=IP.NOME_MODALIDADE[p.modalidade])
         self.v["chave"] = tk.StringVar()
         self.ativo, self.pago = tk.BooleanVar(value=p.ativo), tk.BooleanVar(value=p.pago_autorizado)
@@ -192,9 +192,20 @@ class DialogoProvedor(E.Dialogo):
                                                                                     sticky="w", pady=(0, 8))
         E.campo(c, 1, 0, "Nome", self.v["nome"], 30, sticky="w")
         E.campo(c, 2, 0, "Endpoint", self.v["endpoint"], 56, sticky="we")
-        E.campo(c, 3, 0, "Modelo", self.v["modelo"], 40, sticky="w")
+        if p.tipo == "anthropic":
+            ttk.Label(c, text="Modelo").grid(row=3, column=0, sticky="w", pady=4)
+            fm = ttk.Frame(c)
+            fm.grid(row=3, column=1, columnspan=2, sticky="w")
+            cbm = ttk.Combobox(fm, textvariable=self.v["modelo"], values=list(IP.MODELOS_CLAUDE), width=24)
+            cbm.pack(side="left")
+            cbm.bind("<<ComboboxSelected>>", lambda e: self._modelo_claude(True))
+            self.lb_modelo = ttk.Label(fm, style="Suave.TLabel")
+            self.lb_modelo.pack(side="left", padx=8)
+            self._modelo_claude(False)
+        else:
+            E.campo(c, 3, 0, "Modelo", self.v["modelo"], 40, sticky="w")
         ttk.Label(c, text="Modalidade").grid(row=4, column=0, sticky="w", pady=4)
-        mods = ["Local"] if p.tipo == "ollama" else ["Gratuita", "Paga"]
+        mods = ["Local"] if p.tipo == "ollama" else (["Paga"] if p.tipo == "anthropic" else ["Gratuita", "Paga"])
         cb = ttk.Combobox(c, textvariable=self.v["modalidade"], values=mods, state="readonly", width=14)
         cb.grid(row=4, column=1, sticky="w")
         cb.bind("<<ComboboxSelected>>", lambda e: self._modalidade())
@@ -209,22 +220,34 @@ class DialogoProvedor(E.Dialogo):
             ttk.Label(c, text="Chave da API").grid(row=linha, column=0, sticky="w", pady=(10, 4))
             ttk.Entry(c, textvariable=self.v["chave"], show="•", width=50).grid(row=linha, column=1, sticky="w",
                                                                                 pady=(10, 4))
+            onde = ("Gerenciador de Credenciais do Windows" if nome_seg in segredos.GERENCIADOR
+                    else "Protegida pelo Windows (DPAPI)")
             ttk.Label(c, style="Suave.TLabel", text=f"Situação: {segredos.origem(nome_seg)}. Em branco = manter. "
-                      "Protegida pelo Windows (DPAPI); nunca vai para o banco ou logs.").grid(
+                      f"{onde}; nunca vai para o banco ou logs.").grid(
                 row=linha + 1, column=1, sticky="w")
             ttk.Button(c, text="Remover chave", command=self._remover).grid(row=linha, column=2, padx=6, pady=(10, 4))
             linha += 2
         E.campo(c, linha, 0, "Limite de tokens por mês (vazio = sem limite)", self.v["limite_tokens_mes"], 12, sticky="w")
         E.campo(c, linha + 1, 0, "Custo US$ por 1 milhão de tokens — entrada", self.v["custo_entrada_1m"], 10, sticky="w")
         E.campo(c, linha + 2, 0, "Custo US$ por 1 milhão de tokens — saída", self.v["custo_saida_1m"], 10, sticky="w")
-        E.campo(c, linha + 3, 0, "Timeout (segundos)", self.v["timeout"], 8, sticky="w")
-        E.campo(c, linha + 4, 0, "Máximo de tentativas", self.v["max_tentativas"], 8, sticky="w")
-        E.campo(c, linha + 5, 0, "Limite de tokens por resposta", self.v["max_tokens"], 8, sticky="w")
+        E.campo(c, linha + 3, 0, "Limite de gastos por mês em US$ (vazio = sem limite)", self.v["limite_custo_mes"], 10,
+                sticky="w")
+        E.campo(c, linha + 4, 0, "Timeout (segundos)", self.v["timeout"], 8, sticky="w")
+        E.campo(c, linha + 5, 0, "Máximo de tentativas (só erros temporários)", self.v["max_tentativas"], 8, sticky="w")
+        E.campo(c, linha + 6, 0, "Limite de tokens por resposta", self.v["max_tokens"], 8, sticky="w")
+        linha += 1
         dica = {"openrouter": "Modo gratuito: só modelos terminados em \":free\" (modelos pagos são bloqueados).",
                 "ollama": "Instale o Ollama e baixe o modelo (ex.: ollama pull llama3.1). Roda no seu computador.",
                 "gemini": "Chave gratuita em Google AI Studio. Modelo editável (ex.: gemini-2.5-flash).",
                 "groq": "Chave gratuita em console.groq.com (limites por minuto/dia).",
-                "openai": "Pago por uso. Informe os custos por milhão de tokens para estimar o gasto."}[p.tipo]
+                "openai": "Pago por uso. Informe os custos por milhão de tokens para estimar o gasto.",
+                "anthropic": "API oficial da Anthropic (não usa o Claude Code). Pago por uso: crie a chave em "
+                             "platform.claude.com › API Keys e adicione créditos na conta. A chave fica no "
+                             "Gerenciador de Credenciais do Windows. Ao escolher o modelo, os custos por milhão "
+                             "de tokens são preenchidos com a tabela oficial (confira e ajuste se mudar). O limite de "
+                             "gastos bloqueia o Claude quando o gasto estimado do mês o atingiria; o sistema então "
+                             "usa o próximo provedor. O Claude só emite parecer: não executa comandos, não altera "
+                             "arquivos nem dá lances."}[p.tipo]
         ttk.Label(c, text=dica, style="Suave.TLabel", wraplength=700).grid(row=linha + 6, column=0, columnspan=3,
                                                                           sticky="w", pady=(10, 0))
         bt = ttk.Frame(c)
@@ -233,6 +256,14 @@ class DialogoProvedor(E.Dialogo):
         ttk.Button(bt, text="Salvar", style="Accent.TButton", command=self.salvar).pack(side="left")
         self._modalidade()
         self.mostrar()
+
+    def _modelo_claude(self, preencher):
+        info = IP.MODELOS_CLAUDE.get(self.v["modelo"].get().strip())
+        self.lb_modelo.configure(text=(f"{info[0]} · US$ {info[1]} / {info[2]} por 1M tokens" if info
+                                       else "modelo informado manualmente"))
+        if info and preencher:
+            self.v["custo_entrada_1m"].set(info[1].replace(".", ","))
+            self.v["custo_saida_1m"].set(info[2].replace(".", ","))
 
     def _modalidade(self):
         paga = self.v["modalidade"].get() == "Paga"
@@ -278,6 +309,7 @@ class DialogoProvedor(E.Dialogo):
         p.limite_tokens_mes = inteiro("limite_tokens_mes", "Limite de tokens por mês")
         p.custo_entrada_1m, p.custo_saida_1m = dec("custo_entrada_1m", "Custo de entrada"), dec("custo_saida_1m",
                                                                                                "Custo de saída")
+        p.limite_custo_mes = dec("limite_custo_mes", "Limite de gastos por mês")
         p.timeout = inteiro("timeout", "Timeout", 90)
         p.max_tentativas = inteiro("max_tentativas", "Máximo de tentativas", 2)
         p.max_tokens = inteiro("max_tokens", "Limite de tokens por resposta", 8000)
@@ -350,4 +382,3 @@ class DialogoBaseConhecimento(E.Dialogo):
         self.K.salvar_base(texto)
         E.info(self, "Base de conhecimento salva. Ela vale para todos os provedores a partir da próxima análise.")
         self.destroy()
-

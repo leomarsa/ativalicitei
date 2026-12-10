@@ -10,11 +10,10 @@ if not exist ".venv\Scripts\pythonw.exe" (
   pause
   exit /b 1
 )
-rem Versao 2.3 (Radar Licitei) usa requests e pypdf: instala se ainda nao estiverem no ambiente
-".venv\Scripts\python.exe" -c "import requests, pypdf" >nul 2>&1
+rem 2.3 (Radar) usa requests e pypdf; 2.4 (Dashboard) usa tzdata; 2.5 (Claude) usa anthropic; 2.7 (Worker) usa apscheduler
+".venv\Scripts\python.exe" -c "import requests, pypdf, tzdata, anthropic, apscheduler" >nul 2>&1
 if errorlevel 1 (
   echo Atualizando as dependencias do AtivaLICITEI ...
   ".venv\Scripts\python.exe" -m pip install --disable-pip-version-check -q -r requirements.txt
 )
 start "" ".venv\Scripts\pythonw.exe" "%~dp0main.py"
-

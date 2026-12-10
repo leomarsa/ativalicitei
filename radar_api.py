@@ -658,24 +658,53 @@ def buscar(f: Filtros, cliente: ClienteHTTP, cfg: Configuracao = None, progresso
     cliente.intervalo = max(0, cfg.intervalo_ms) / 1000
     plano_pncp, plano_compras, avisos = planejar(f, cfg, hoje)
     trava = threading.Lock()
-    estado = {"incompleta": False, "cancelada": False, "lidos": 0}
+    estado = {"incompleta": False, "cancelada": False, "lidos": 0, "pct": 5}
     coletados = {"pncp": [], "compras": []}
+    # progresso real (nunca regride): consulta e paginação das APIs = 5 % a 90 % (cada etapa do plano, fonte ×
+    # modalidade, vale a mesma fração; dentro dela, páginas lidas / total de páginas informado pela API; sem total,
+    # metade da etapa até concluí-la); consolidação e remoção de duplicidades = 90 % a 95 %. A gravação no SQLite
+    # (95–99 %) e a apresentação (100 %) ficam com quem chamou.
+    n_etapas = max(1, len(plano_pncp) + len(plano_compras))
+    fracoes: dict = {}
+
+    def percentual(chave, fracao):
+        with trava:
+            fracoes[chave] = max(fracoes.get(chave, 0.0), min(1.0, fracao))
+            pct = min(90, 5 + int(sum(fracoes.values()) * 85 / n_etapas))
+            estado["pct"] = max(estado["pct"], pct)
+            return estado["pct"]
 
     def executar(plano, cli, grupo):
-        def prog(info):
+        def prog_etapa(chave):
+            def prog(info):
+                if progresso:
+                    tp, pg = info.get("total_paginas"), info.get("pagina") or 1
+                    pct = percentual(chave, (pg / tp) if tp else 0.5)
+                    with trava:
+                        total = estado["lidos"] + info.get("registros_etapa", 0)
+                    progresso(dict(info, registros=total, percentual=pct))
+            return prog
+
+        def concluir_etapa(chave, rotulo):
+            pct = percentual(chave, 1.0)
             if progresso:
                 with trava:
-                    total = estado["lidos"] + info.get("registros_etapa", 0)
-                progresso(dict(info, registros=total))
+                    total = estado["lidos"]
+                progresso({"etapa": rotulo, "registros": total, "percentual": pct})
+
         try:
-            for rotulo, url, params, leitor, tamanho, normalizador, origem in plano:
+            for n, (rotulo, url, params, leitor, tamanho, normalizador, origem) in enumerate(plano):
+                chave = (grupo, n)
                 try:
-                    lista, rel = paginar(cli, url, params, leitor, tamanho, rotulo, prog, cfg.limite_paginas, origem)
+                    lista, rel = paginar(cli, url, params, leitor, tamanho, rotulo, prog_etapa(chave),
+                                         cfg.limite_paginas, origem)
                 except ErroAPI as exc:
                     with trava:
                         estado["incompleta"] = True
                         avisos.append(f"{rotulo}: consulta não concluída — {exc}")
+                    concluir_etapa(chave, rotulo)
                     continue
+                concluir_etapa(chave, rotulo)
                 with trava:
                     coletados[grupo].append((lista, normalizador))
                     estado["lidos"] += len(lista)
@@ -702,6 +731,9 @@ def buscar(f: Filtros, cliente: ClienteHTTP, cfg: Configuracao = None, progresso
     if estado["cancelada"]:
         avisos.append("Consulta cancelada pelo usuário: os resultados exibidos são parciais.")
 
+    if progresso and not estado["cancelada"]:
+        progresso({"etapa": "Consolidando e removendo duplicidades", "registros": estado["lidos"],
+                   "percentual": max(90, estado["pct"])})
     por_controle: dict = {}
     for grupo in ("pncp", "compras"):
         for lista, normalizador in coletados[grupo]:
@@ -723,6 +755,8 @@ def buscar(f: Filtros, cliente: ClienteHTTP, cfg: Configuracao = None, progresso
 
     registros = [r for r in por_controle.values() if _filtro_local(r, f, agora)]
     registros.sort(key=lambda r: (r.get("data_encerramento") or "9999", r["numero_controle"]))
+    if progresso and not estado["cancelada"]:
+        progresso({"etapa": "Resultados consolidados", "registros": len(registros), "percentual": 95})
     logs = cliente.logs + (cli_compras.logs if cli_compras is not cliente else [])
     req = cliente.requisicoes + (cli_compras.requisicoes if cli_compras is not cliente else 0)
     return ResultadoBusca(registros, avisos, estado["incompleta"], estado["cancelada"], req, logs)
@@ -962,4 +996,3 @@ def total_itens(lista: Iterable[dict]) -> Optional[Decimal]:
             total += Decimal(i["valor_total"])
             algum = True
     return total if algum else None
-

@@ -31,6 +31,9 @@ O **AtivaLICITEI** centraliza a busca de oportunidades, a cotação de fornecedo
 | Precificação | Preço de equilíbrio, margem mínima, simulação de lances e desconto máximo. |
 | Inteligência artificial | Análise de edital, riscos, exigências e relatório estratégico com validação do motor financeiro. |
 | Relatórios | Exportação em Excel e PDF, histórico e memória das análises. |
+| Radar Automático | Monitores independentes por palavra-chave, estado, município, modalidade e valor, executados em segundo plano pelo Worker, com avisos sem duplicidade. |
+| WhatsApp Connect | Integração com a Evolution API: alertas do Radar, relatórios em PDF e números autorizados. |
+| Agente de IA | Consultas, compatibilidade 0–100, análise de edital e viabilidade pelo WhatsApp, com confirmação antes de importar ou alterar. |
 | Segurança | SQLite local, backup, chaves protegidas no Windows e autorização de uso de IA em nuvem. |
 
 ### Fluxo de trabalho
@@ -79,6 +82,26 @@ Cenários de rentabilidade de 10%, 20% e 30%, com limites de negociação e lucr
 
 ![Simulação de margens](telas/Simula%C3%A7%C3%A3o%20de%20margens%20em%20licita%C3%A7%C3%A3o-2.png)
 
+### 07 — WhatsApp Connect (Evolution API)
+
+![WhatsApp Connect](telas/v27_1_whatsapp_inicial.png)
+
+### 08 — Automações e Radar Automático
+
+![Automações](telas/v27_5_automacoes.png)
+
+![Editor de monitor](telas/v27_6_editor_monitor.png)
+
+### 09 — AtivaLICITEI Worker
+
+![Worker](telas/v27_7_worker.png)
+
+### 10 — Agente de IA e Histórico
+
+![Agente de IA](telas/v27_8_agente.png)
+
+![Histórico](telas/v27_9_historico.png)
+
 ## Instalação (Windows)
 
 Pré-requisitos: Git e Python 3.10 ou superior com Tcl/Tk. No instalador do Python, habilite a opção de adicionar o executável ao PATH.
@@ -90,7 +113,7 @@ cd ativalicitei
 .\iniciar.bat
 ```
 
-O instalador cria o ambiente virtual, instala as dependências e executa os testes. O SQLite é inicializado na primeira execução, sem licitações, itens, fornecedores, cotações ou credenciais de API cadastradas. Apenas a estrutura e os parâmetros técnicos de referência são criados. A internet é necessária para consultas governamentais, rotas e serviços de IA em nuvem; as funções locais de cálculo permanecem disponíveis offline.
+O instalador cria o ambiente virtual, instala as dependências e executa os testes. O Worker (Radar Automático, fila do WhatsApp e agente) é iniciado em *Automações › Worker* ou pelo `iniciar_worker.bat`; veja [docs/EVOLUTION_E_WORKER.md](docs/EVOLUTION_E_WORKER.md). O SQLite é inicializado na primeira execução, sem licitações, itens, fornecedores, cotações ou credenciais de API cadastradas. Apenas a estrutura e os parâmetros técnicos de referência são criados. A internet é necessária para consultas governamentais, rotas e serviços de IA em nuvem; as funções locais de cálculo permanecem disponíveis offline.
 
 Para atualizar uma instalação clonada, faça backup dos dados antes de executar `git pull --ff-only` e novamente `instalar.bat`.
 
@@ -100,8 +123,12 @@ Para atualizar uma instalação clonada, faça backup dos dados antes de executa
 
 ```text
 C:\AtivaLICITEI\
-├── main.py            tela principal (menu lateral, cards, tabela e painel do item)
-├── database.py        conexão SQLite, criação/migração do banco, estrutura inicial e backup
+├── main.py            janela principal (menu lateral, Dashboard, mapa de cotação, Radar)
+├── dashboard.py       Dashboard (tela inicial): clima, relógio, dólar, cards, etapas, prazos, alertas
+├── dashboard_dados.py indicadores, prazos, alertas, configurações e cache do Dashboard (SQLite)
+├── dashboard_api.py   Open-Meteo (clima), AwesomeAPI e PTAX/Banco Central (dólar), fusos horários
+├── dashboard_ia.py    Insights da IA (opcional, sob demanda)
+├── database.py        conexão SQLite, criação/migração do banco, licitação modelo e backup
 ├── calculos.py        regras de cálculo (Decimal), sem interface
 ├── licitacoes.py      cadastro e consulta de licitações
 ├── fornecedores.py    cadastro de fornecedores
@@ -113,19 +140,35 @@ C:\AtivaLICITEI\
 ├── logistica.py       logística e deslocamento: empresa, locais, veículos, trajetos (dados + telas)
 ├── logistica_calc.py  cálculo do custo de deslocamento (Decimal)
 ├── rotas.py           ViaCEP, Google Maps Routes API e OpenRouteService
-├── segredos.py        chaves de API protegidas (DPAPI / variáveis de ambiente)
+├── segredos.py        chaves de API protegidas (Gerenciador de Credenciais / DPAPI / variáveis de ambiente)
 ├── agente_ia.py       dados enviados à IA, esquema de 16 seções e validação da resposta
 ├── conhecimento_ia.py base de conhecimento permanente (prompt mestre) + regras fixas da IA
 ├── analise_complementar.py  fornecedores, tributos, edital, capital de giro, pendências e parecer final
-├── ia_provedores.py   gerenciador de provedores de IA com alternância automática
+├── ia_provedores.py   gerenciador de provedores de IA com alternância automática (inclui Claude — Anthropic)
 ├── ia_config.py       Configurações › Inteligência Artificial (provedores e consumo)
 ├── analise_ia.py      janela "Análise com IA"
 ├── relatorio_estrategico.py  Relatório Estratégico de Lances em PDF e Excel
 ├── estilo.py          cores, fontes e componentes visuais
 ├── radar_api.py       Radar Licitei: cliente HTTP (requests), paginação e normalização PNCP / Compras.gov.br / IBGE
+├── creditos.py        informações do desenvolvedor (LSA)
 ├── radar_dados.py     Radar Licitei: cache local, favoritos, consultas, logs, seleção de itens e cópia para cotação
 ├── radar_ia.py        Radar Licitei: "Analisar Edital com IA" (texto dos documentos + provedores existentes)
 ├── radar.py           Radar Licitei: telas de busca, detalhes, importação e configurações
+├── whatsapp_api.py    cliente da Evolution API v2 (validação de URL, erros, envio de texto/PDF, webhook)
+├── whatsapp_dados.py  configuração, números autorizados, fila de envio com deduplicação e histórico
+├── whatsapp_webhook.py  receptor do webhook (token) e consulta periódica de mensagens
+├── whatsapp.py        tela WhatsApp Connect
+├── automacao_dados.py monitores, agenda, travas entre processos, execuções e estado do Worker
+├── automacao.py       execução dos monitores (cache do Radar, novidades, alterações, prazos, avisos)
+├── compatibilidade.py pontuação 0–100 em relação ao portfólio (determinística + IA opcional)
+├── agente_whatsapp.py Agente de IA pelo WhatsApp (comandos, confirmações, respostas)
+├── worker.py / worker_controle.py  AtivaLICITEI Worker (APScheduler) e controle/autostart
+├── automacoes.py      telas Automações, editor de monitor, Agente de IA e Histórico
+├── painel_ui.py       componentes visuais das telas da versão 2.7
+├── iniciar_worker.bat inicia o Worker em segundo plano
+├── docs\              guia da Evolution API e do Worker
+├── telas\             capturas de tela
+├── logs\              logs do Worker
 ├── documentos_radar\  documentos baixados, uma pasta por número de controle PNCP
 ├── tests\             testes automatizados dos cálculos
 ├── requirements.txt   dependências (openpyxl, openai, reportlab, requests, pypdf)
@@ -243,6 +286,57 @@ Cores: verde (margem desejada), amarelo (aceitável), laranja (abaixo da mínima
 
 Nenhum lance é enviado automaticamente. A participação e cada lance exigem validação humana.
 
+## WhatsApp Connect, Radar Automático, Worker e Agente de IA (versão 2.7)
+
+Guia completo de configuração: [docs/EVOLUTION_E_WORKER.md](docs/EVOLUTION_E_WORKER.md).
+
+- **WhatsApp Connect** (menu lateral): integração com a **Evolution API v2**. Inclui:
+  - URL do servidor, com HTTPS obrigatório fora da rede local;
+  - API Key no Gerenciador de Credenciais do Windows (`AtivaLICITEI/evolution`);
+  - instância, QR Code, status, reinício e teste de comunicação;
+  - recebimento por webhook (receptor local com token `X-AtivaLICITEI-Token`) ou por consulta periódica;
+  - números autorizados (restrição obrigatória);
+  - fila de envio com deduplicação, intervalo, limite por hora e até 3 tentativas;
+  - histórico de mensagens.
+
+  A integração vem **desativada** até você configurar e ativar.
+- **Automações (Radar Automático)**: monitores independentes. Cada um tem:
+  - palavras de inclusão e exclusão;
+  - estados e municípios;
+  - modalidades e faixa de valor;
+  - fontes;
+  - frequência (15/30/60/120 min, diária ou horários) e janela de horário;
+  - destinatários;
+  - análise de compatibilidade com pontuação mínima.
+
+  Os monitores reaproveitam o cache do Radar e usam travas entre processos. Detectam novas licitações, alterações de edital e mudanças de prazo, e cada ocorrência é avisada uma só vez (Dashboard e WhatsApp).
+- **AtivaLICITEI Worker** (`worker.py`, `iniciar_worker.bat`): roda sem janela, inclusive com o programa fechado. Usa APScheduler, permite uma única instância, recupera execuções interrompidas e grava logs em `logs\worker.log`. Pode iniciar com o Windows (registro do usuário atual).
+- **Agente de IA** pelo WhatsApp: busca licitações, mostra oportunidades do dia, prazos, compatibilidade 0–100, análise de edital, viabilidade pelo motor financeiro em Python e relatório em PDF. Também cria e pausa monitores e importa licitações, mas **só depois de confirmação** (`SIM <código>`).
+  - Mensagens são tratadas como texto, nunca como comandos do sistema.
+  - Não dá lances e não envia propostas.
+  - Não inventa valores.
+- **Histórico**: execuções, mensagens, eventos do Worker e do webhook.
+- Telas: pasta `telas\`.
+
+## Radar Licitei — cache inteligente e progresso (versão 2.6)
+
+- **Cache das buscas** (persistente no SQLite): cada busca concluída é guardada com os filtros normalizados (estado, código IBGE, palavras-chave sem acento e sem ordem, modalidade, situação, fonte, período de publicação e faixa de valores), data/hora, duração e quantidade de registros. Repetindo os mesmos filtros dentro da validade (padrão **30 minutos**; 5, 15, 30, 60 ou 120), o resultado aparece na hora, sem consultar as APIs.
+- **Atualizar resultados** sempre consulta as APIs (ignora o cache). Cache vencido: consulta automaticamente (configurável). Consultas incompletas ou canceladas nunca viram cache completo. Se uma API ficar indisponível, o último resultado completo é mantido (somado ao que foi lido).
+- Os prazos são **reavaliados** ao exibir o cache: o que encerrou desde a consulta não aparece como aberto. Registros atualizados pelo número de controle PNCP, sem duplicidade; favoritos, importadas e análises preservados.
+- **Barra de progresso de 0 a 100 %** com percentual real: verificação do cache (0–5 %), APIs e paginação (5–90 %, por página/total informado), consolidação (90–95 %), gravação no SQLite em segundo plano (95–99 %) e apresentação (100 %, só quando a consulta termina com sucesso). Mostra API, página, total de páginas, registros e tempo decorrido; botão para cancelar com segurança.
+- Indicadores: origem dos dados (cache local / API oficial), última atualização e quantidade de registros.
+- *Configurações do radar › Cache das buscas*: ativar/desativar, validade, atualização automática, uso do cache anterior, estatísticas e **Limpar somente o cache** (nunca apaga favoritas, importadas, analisadas, documentos baixados nem nada fora do Radar).
+- Itens e documentos de um edital também ficam guardados: ao reabrir os detalhes, o PNCP só é consultado se a validade venceu (ou em *Recarregar*).
+
+## Claude — Anthropic (versão 2.5)
+
+- Provedor de IA pela **API oficial da Anthropic** (SDK `anthropic`, instalado pelo `instalar.bat`/`iniciar.bat`). Não depende do Claude Code CLI.
+- Modelos: `claude-haiku-5-5` (econômico), `claude-sonnet-5-5` (equilíbrio) e `claude-opus-5-5` (padrão, análise mais profunda). Ao escolher o modelo, o custo por milhão de tokens é preenchido pela tabela oficial.
+- Vem **inativo e sem autorização de consumo**. Para usar: *Configurações › Inteligência Artificial › Claude — Anthropic › Configurar…*, cole a chave (criada em platform.claude.com › API Keys), marque *Ativo* e *Autorizo usar este modelo PAGO*, defina o **limite de gastos por mês (US$)** e clique em *Testar conexão*.
+- A chave fica no **Gerenciador de Credenciais do Windows** (`AtivaLICITEI/anthropic`); a variável `ANTHROPIC_API_KEY`, se existir, tem prioridade. Nunca vai para o banco nem para os registros.
+- Recebe o mesmo prompt mestre e os mesmos dados estruturados dos outros provedores e responde em JSON validado pelo esquema (saída estruturada da API). Nenhuma ferramenta é oferecida ao modelo: ele não executa comandos, não altera arquivos e não dá lances. Os números do parecer continuam vindo do motor de cálculo em Python; divergência da IA vira "NÃO CONCLUSIVO".
+- Alternância: créditos esgotados ou limite de gastos da conta → pausa de 12 h, sem repetir; limite de gastos do AtivaLICITEI atingido (ou que seria ultrapassado pela análise) → o Claude é pulado; 429 → respeita Retry-After; sobrecarga/5xx/tempo esgotado → no máximo as tentativas configuradas; requisição inválida (400) e recusa do modelo → não repete e passa ao próximo provedor.
+
 ## Radar Licitei (versão 2.3)
 
 Menu lateral › **Radar Licitei**. Basta escolher o **estado** e a **cidade** (lista oficial do IBGE, guardada no banco) e clicar em **Buscar licitações**. Palavra-chave, modalidade, fonte, situação, período de publicação e faixa de valor são opcionais.
@@ -263,6 +357,21 @@ Menu lateral › **Radar Licitei**. Basta escolher o **estado** e a **cidade** (
 * O **valor estimado do edital é usado só como teto** (valor máximo) dos itens. Nunca vira custo de aquisição. Custos, despesas, logística, margens, lucro e limite de lance são calculados apenas sobre os itens copiados.
 
 Limitações conhecidas das APIs: o PNCP não publica o agrupamento por lote nem a regra de disputa (o Compras.gov.br informa `numeroGrupo` só em parte das compras); o endereço de entrega não vem nas APIs; o Compras.gov.br aceita no máximo 365 dias por consulta; a API do PNCP é lenta em horários de pico e às vezes responde 502/503/429.
+
+## Dashboard (versão 2.4)
+
+O AtivaLICITEI abre no **Dashboard** (menu lateral › Dashboard, primeiro item). Ele reúne:
+
+* **Clima** (Open-Meteo, gratuito), **hora local** com fuso configurável (padrão `America/Cuiaba`) e **dólar USD/BRL** (AwesomeAPI = cotação comercial de mercado, indicativa; se ela falhar ou atingir o limite, PTAX do Banco Central = taxa oficial de referência). O tipo de cotação e a fonte aparecem sempre. O mini gráfico usa somente o histórico real devolvido pela fonte.
+* **Cards** (clique abre a lista filtrada): licitações em análise (cadastro, cotação, análise de viabilidade); valor estimado em análise (soma dos tetos dos itens selecionados, nunca o edital inteiro); propostas enviadas (proposta enviada e em disputa); lucro **projetado** (somente licitações com todos os itens cotados e precificados e sem erros; as incompletas ficam de fora e são contadas).
+* **Licitações por etapa** (barras clicáveis). O status gravado não é alterado: "Em análise" = Cadastro, "Em cotação" = Cotação (ou Análise de viabilidade, se já existe análise salva), "Ganha" = Adjudicada, "Cancelada/Arquivada" = Cancelada / arquivada. Os novos status (Análise de viabilidade, Aguardando disputa, Adjudicada, Homologada, Contratada, Desistência) podem ser escolhidos no cadastro.
+* **Próximos prazos**: data de abertura da licitação, encerramento de propostas do PNCP (cópias do Radar), validade das cotações (quando for uma data, como 31/12/2026) e prazos cadastrados em **Gerenciar prazos…** (esclarecimentos, impugnação, entrega de documentos…). Cores: mais de 7 dias normal; até 7 dias amarelo; até 3 dias laranja; até 24 h vermelho; encerrado vermelho com "Encerrado há…" (aparece por 3 dias e nunca como prazo futuro).
+* **Radar Licitei**: novas oportunidades, compatíveis com o perfil (análise IA do edital), favoritos abertos, encerrando em 7 dias, última sincronização e situação de PNCP/Compras.gov.br, lidos do cache local. Com a opção ligada, o painel refaz a última consulta (mesmos filtros, somente com estado escolhido) a cada 60 min, nunca junto com uma consulta da tela do Radar.
+* **Minhas licitações recentes** (duplo clique abre; coluna Ações: visualizar, editar, continuar cotação, analisar com IA, ver documentos, abrir edital original).
+* **Central de alertas** (sino no topo): prazos próximos, cotações pendentes ou vencidas, custos incompletos, margem abaixo da mínima de referência, risco de prejuízo, edital alterado, contratação suspensa/anulada/revogada, oportunidades compatíveis, favoritos encerrando, falhas de conexão e IA indisponível. Cada ocorrência aparece uma única vez; depois de lida não volta, a menos que a situação mude.
+* **Insights da IA** (opcional): só quando você clica em **Gerar insights**. A IA recebe apenas indicadores agregados calculados em Python, sem fornecedores ou preços de compra, e o resultado fica salvo.
+
+Atualizações (configuráveis no botão ⚙ do Dashboard ou em Configurações › Dashboard): relógio 1 s, indicadores 5 min (e ao voltar para o Dashboard), prazos 1 min, dólar 5 min, clima 30 min, Radar 60 min. As consultas externas rodam em segundo plano, nunca duas vezes ao mesmo tempo, com tempo limite e uma nova tentativa só em falha temporária. Sem internet, o painel mostra o último valor válido com o horário e a marca "desatualizado"; sem nenhum valor válido mostra **Dado indisponível**, nunca zero. A chave opcional da AwesomeAPI (mais consultas por mês) fica protegida pelo Windows (DPAPI) ou na variável `AWESOMEAPI_TOKEN`.
 
 ## Fórmulas
 
@@ -302,17 +411,20 @@ Para rodar os testes: `.venv\Scripts\python.exe -m unittest discover -s tests`
 
 ## Banco de dados
 
-O banco fica em `database\ativalicitei.db` e tem as tabelas `licitacoes`, `itens`, `fornecedores`, `cotacoes`, `custos`, `precificacao` `configuracoes`, `tipos_despesa`, `despesas` (lançamentos da composição), `premissas_licitacao`, `analises` (histórico de pareceres), `uso_ia` (tokens consumidos), `empresa`, `locais_saida`, `veiculos`, `destinos`, `trajetos`, `alternativas_execucao`, `provedores_ia` e, desde a versão 7, `radar_licitacoes`, `radar_itens`, `radar_documentos`, `radar_favoritos`, `radar_consultas`, `radar_configuracoes`, `radar_logs`, `ibge_estados` e `ibge_municipios`. Versão atual do esquema: 7. Ele usa chaves estrangeiras e consultas parametrizadas.
+O banco fica em `database\ativalicitei.db` e tem as tabelas `licitacoes`, `itens`, `fornecedores`, `cotacoes`, `custos`, `precificacao` `configuracoes`, `tipos_despesa`, `despesas` (lançamentos da composição), `premissas_licitacao`, `analises` (histórico de pareceres), `uso_ia` (tokens consumidos), `empresa`, `locais_saida`, `veiculos`, `destinos`, `trajetos`, `alternativas_execucao`, `provedores_ia` e, desde a versão 7, `radar_licitacoes`, `radar_itens`, `radar_documentos`, `radar_favoritos`, `radar_consultas`, `radar_configuracoes`, `radar_logs`, `ibge_estados` e `ibge_municipios` e, desde a versão 8, `prazos`, `alertas`, `dashboard_config`, `dashboard_cache` e `dashboard_insights`. Na versão 9 a tabela `provedores_ia` aceita o tipo `anthropic` e ganhou `limite_custo_mes`; na 10, `radar_consultas` ganhou `chave` (filtros normalizados) e `duracao_ms`, `radar_licitacoes` ganhou `detalhes_em`, e foram criados índices para o cache. Na versão 11 vieram as tabelas do WhatsApp (`whatsapp_config`, `whatsapp_instancias`, `whatsapp_autorizados`, `whatsapp_mensagens`, `whatsapp_eventos`); na 12, as das automações (`automacao_config`, `automacao_monitores`, `automacao_execucoes`, `automacao_vistos`, `automacao_notificacoes`, `travas`, `worker_estado`, `worker_eventos`); na 13, `agente_confirmacoes`, `agente_interacoes` e `radar_pontuacoes`. O banco passa a usar o modo WAL (acesso simultâneo do programa e do Worker). Versão atual do esquema: 13. Ele usa chaves estrangeiras e consultas parametrizadas.
 
 Os valores são gravados como texto decimal exato. `NULL` significa "não informado".
 
 Mudanças futuras de estrutura serão feitas por migrações numeradas (`PRAGMA user_version`). O banco existente nunca é recriado, e antes de cada migração uma cópia é salva em `backups\`.
 
 Os erros inesperados ficam registrados em `database\erros.log`.
-
 ## Privacidade e dados locais
 
 O banco de dados de produção, credenciais, backups, documentos baixados e exportações não fazem parte do repositório. A instalação limpa não cria licitações de exemplo nem autoriza IA em nuvem automaticamente. Os endereços públicos de serviços e modelos disponíveis são padrões técnicos, não credenciais. Para migrar uma instalação, restaure um backup confiável separadamente. Configure as chaves de API no novo computador.
+
+## Desenvolvedor
+
+© 2026 LSA PRODUTOS E SERVIÇOS DE TECNOLOGIA LTDA · CNPJ 35.121.945/0001-46 · https://lsabrasil.com.br/
 
 ## Licença
 

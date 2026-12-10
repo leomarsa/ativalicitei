@@ -14,6 +14,7 @@ do Decimal). NULL significa "não informado" e é diferente de "0".
 import os
 import shutil
 import sqlite3
+import threading
 from datetime import datetime
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -587,6 +588,313 @@ MIGRACOES[7] = """
     CREATE INDEX IF NOT EXISTS ix_ibge_municipios_uf ON ibge_municipios(uf, nome);
 """
 
+# v8 - Dashboard principal: prazos monitorados, central de alertas, cache de dados externos (clima, câmbio),
+# configurações do painel e insights da IA. Nenhuma tabela existente é alterada além de uma coluna opcional
+# no cache do Radar (assinatura usada para detectar alterações do edital).
+MIGRACOES[8] = """
+    CREATE TABLE IF NOT EXISTS prazos (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        licitacao_id  INTEGER NOT NULL REFERENCES licitacoes(id) ON DELETE CASCADE,
+        tipo          TEXT NOT NULL,                 -- proposta | sessao | esclarecimento | impugnacao | documentos | outro
+        data_hora     TEXT NOT NULL,                 -- AAAA-MM-DD HH:MM
+        descricao     TEXT NOT NULL DEFAULT '',
+        concluido     INTEGER NOT NULL DEFAULT 0,
+        criado_em     TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    );
+    CREATE INDEX IF NOT EXISTS ix_prazos_licitacao ON prazos(licitacao_id);
+    CREATE INDEX IF NOT EXISTS ix_prazos_data ON prazos(data_hora);
+
+    CREATE TABLE IF NOT EXISTS alertas (
+        id              INTEGER PRIMARY KEY AUTOINCREMENT,
+        chave           TEXT NOT NULL UNIQUE,         -- identifica a ocorrência (evita repetição)
+        tipo            TEXT NOT NULL,
+        nivel           TEXT NOT NULL DEFAULT 'info', -- info | atencao | critico
+        titulo          TEXT NOT NULL,
+        mensagem        TEXT NOT NULL DEFAULT '',
+        licitacao_id    INTEGER REFERENCES licitacoes(id) ON DELETE CASCADE,
+        numero_controle TEXT,
+        criado_em       TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+        atualizado_em   TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+        lido_em         TEXT,
+        resolvido_em    TEXT
+    );
+    CREATE INDEX IF NOT EXISTS ix_alertas_aberto ON alertas(resolvido_em, lido_em);
+
+    CREATE TABLE IF NOT EXISTS dashboard_config (
+        chave TEXT PRIMARY KEY,
+        valor TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS dashboard_cache (     -- último valor válido de cada fonte externa
+        fonte      TEXT PRIMARY KEY,                  -- clima | cambio
+        dados      TEXT,                              -- JSON do último resultado válido
+        obtido_em  TEXT,                              -- quando o valor válido foi obtido
+        erro       TEXT,                              -- última falha (sem chaves ou dados sensíveis)
+        erro_em    TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS dashboard_insights (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        criado_em   TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+        provedor    TEXT NOT NULL DEFAULT '',
+        dados       TEXT NOT NULL,                    -- JSON validado
+        indicadores TEXT NOT NULL                     -- indicadores (calculados em Python) enviados à IA
+    );
+
+    ALTER TABLE radar_licitacoes ADD COLUMN assinatura_painel TEXT;
+"""
+
+# v9 - Provedor "Claude — Anthropic" e limite de gastos mensal (US$) por provedor. O SQLite não altera CHECK:
+#      a tabela provedores_ia é recriada com os mesmos dados (nenhuma configuração existente muda).
+MIGRACOES[9] = """
+    CREATE TABLE provedores_ia_v9 (
+        id               INTEGER PRIMARY KEY AUTOINCREMENT,
+        nome             TEXT NOT NULL,
+        tipo             TEXT NOT NULL CHECK (tipo IN ('gemini', 'groq', 'openrouter', 'ollama', 'openai', 'anthropic')),
+        endpoint         TEXT NOT NULL DEFAULT '',
+        modelo           TEXT NOT NULL DEFAULT '',
+        prioridade       INTEGER NOT NULL DEFAULT 1,
+        ativo            INTEGER NOT NULL DEFAULT 0,
+        modalidade       TEXT NOT NULL DEFAULT 'gratuita' CHECK (modalidade IN ('gratuita', 'paga', 'local')),
+        pago_autorizado  INTEGER NOT NULL DEFAULT 0,
+        limite_tokens_mes INTEGER,
+        custo_entrada_1m TEXT,
+        custo_saida_1m   TEXT,
+        timeout          INTEGER NOT NULL DEFAULT 90,
+        max_tentativas   INTEGER NOT NULL DEFAULT 2,
+        max_tokens       INTEGER NOT NULL DEFAULT 8000,
+        indisponivel_ate TEXT,
+        ultimo_erro      TEXT NOT NULL DEFAULT '',
+        limite_custo_mes TEXT                         -- US$ por mês; NULL = sem limite de gastos
+    );
+    INSERT INTO provedores_ia_v9 (id, nome, tipo, endpoint, modelo, prioridade, ativo, modalidade, pago_autorizado,
+                                  limite_tokens_mes, custo_entrada_1m, custo_saida_1m, timeout, max_tentativas,
+                                  max_tokens, indisponivel_ate, ultimo_erro)
+        SELECT id, nome, tipo, endpoint, modelo, prioridade, ativo, modalidade, pago_autorizado, limite_tokens_mes,
+               custo_entrada_1m, custo_saida_1m, timeout, max_tentativas, max_tokens, indisponivel_ate, ultimo_erro
+          FROM provedores_ia;
+    DROP TABLE provedores_ia;
+    ALTER TABLE provedores_ia_v9 RENAME TO provedores_ia;
+"""
+
+# v10 - Radar: cache inteligente das buscas (chave normalizada dos filtros, duração), data da última consulta de
+#       itens/documentos de cada edital e índices. Só acrescenta colunas e índices (não destrutiva).
+MIGRACOES[10] = """
+    ALTER TABLE radar_licitacoes ADD COLUMN detalhes_em TEXT;
+    ALTER TABLE radar_consultas ADD COLUMN chave TEXT;            -- filtros normalizados (identificação do cache)
+    ALTER TABLE radar_consultas ADD COLUMN duracao_ms INTEGER;
+    CREATE INDEX IF NOT EXISTS ix_radar_consultas_chave ON radar_consultas(chave, status, id);
+    CREATE INDEX IF NOT EXISTS ix_radar_lic_encerramento ON radar_licitacoes(data_encerramento);
+    CREATE INDEX IF NOT EXISTS ix_radar_lic_licitacao ON radar_licitacoes(licitacao_id);
+    CREATE INDEX IF NOT EXISTS ix_licitacoes_controle_pncp ON licitacoes(numero_controle_pncp);
+"""
+
+# v2.7 - WhatsApp Connect (Evolution API): configuração, instâncias, números autorizados, fila/histórico de
+# mensagens (com chave anti-duplicidade) e eventos de webhook (sem o conteúdo bruto, que traz a chave da instância).
+MIGRACOES[11] = """
+    CREATE TABLE IF NOT EXISTS whatsapp_config (
+        chave TEXT PRIMARY KEY,
+        valor TEXT
+    );
+    CREATE TABLE IF NOT EXISTS whatsapp_instancias (
+        id                INTEGER PRIMARY KEY AUTOINCREMENT,
+        nome              TEXT NOT NULL UNIQUE,
+        instance_id       TEXT,
+        integracao        TEXT NOT NULL DEFAULT 'WHATSAPP-BAILEYS',
+        numero            TEXT,
+        perfil            TEXT,
+        estado            TEXT,
+        verificada_em     TEXT,
+        criada_em         TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+    );
+    CREATE TABLE IF NOT EXISTS whatsapp_autorizados (
+        id                INTEGER PRIMARY KEY AUTOINCREMENT,
+        numero            TEXT NOT NULL UNIQUE,
+        nome              TEXT NOT NULL DEFAULT '',
+        receber_alertas   INTEGER NOT NULL DEFAULT 1,
+        usar_agente       INTEGER NOT NULL DEFAULT 1,
+        ativo             INTEGER NOT NULL DEFAULT 1,
+        criado_em         TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+    );
+    CREATE TABLE IF NOT EXISTS whatsapp_mensagens (
+        id                INTEGER PRIMARY KEY AUTOINCREMENT,
+        direcao           TEXT NOT NULL CHECK (direcao IN ('saida','entrada')),
+        instancia         TEXT,
+        numero            TEXT NOT NULL,
+        nome_contato      TEXT,
+        tipo              TEXT NOT NULL DEFAULT 'texto' CHECK (tipo IN ('texto','documento')),
+        conteudo          TEXT,
+        arquivo           TEXT,
+        nome_arquivo      TEXT,
+        origem            TEXT NOT NULL DEFAULT 'manual',
+        chave_dedup       TEXT UNIQUE,
+        mensagem_id       TEXT,
+        status            TEXT NOT NULL CHECK (status IN ('pendente','enviando','enviada','falha','cancelada',
+                                                          'recebida','ignorada','processada')),
+        tentativas        INTEGER NOT NULL DEFAULT 0,
+        max_tentativas    INTEGER NOT NULL DEFAULT 3,
+        proxima_tentativa TEXT,
+        dono              TEXT,
+        erro              TEXT,
+        criada_em         TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        enviada_em        TEXT,
+        processada_em     TEXT
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS ux_whatsapp_entrada ON whatsapp_mensagens(instancia, mensagem_id)
+        WHERE direcao = 'entrada' AND mensagem_id IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS ix_whatsapp_fila ON whatsapp_mensagens(status, proxima_tentativa);
+    CREATE INDEX IF NOT EXISTS ix_whatsapp_numero ON whatsapp_mensagens(numero, id);
+    CREATE TABLE IF NOT EXISTS whatsapp_eventos (
+        id                INTEGER PRIMARY KEY AUTOINCREMENT,
+        recebido_em       TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        evento            TEXT,
+        instancia         TEXT,
+        valido            INTEGER NOT NULL DEFAULT 0,
+        resultado         TEXT,
+        origem_ip         TEXT
+    );
+"""
+
+# v2.7 - Radar Automático (monitores, execuções, licitações já vistas, notificações sem duplicidade) e Worker
+# (estado/batimento, travas entre processos e eventos).
+MIGRACOES[12] = """
+    CREATE TABLE IF NOT EXISTS automacao_config (
+        chave TEXT PRIMARY KEY,
+        valor TEXT
+    );
+    CREATE TABLE IF NOT EXISTS automacao_monitores (
+        id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+        nome               TEXT NOT NULL UNIQUE,
+        palavras           TEXT NOT NULL DEFAULT '',
+        excluir            TEXT NOT NULL DEFAULT '',
+        ufs                TEXT NOT NULL DEFAULT '',
+        municipios         TEXT NOT NULL DEFAULT '',
+        modalidades        TEXT NOT NULL DEFAULT '',
+        valor_min          TEXT,
+        valor_max          TEXT,
+        fontes             TEXT NOT NULL DEFAULT 'ambas' CHECK (fontes IN ('ambas','pncp','compras')),
+        frequencia         TEXT NOT NULL DEFAULT '60',
+        horarios           TEXT NOT NULL DEFAULT '',
+        hora_inicio        TEXT NOT NULL DEFAULT '',
+        hora_fim           TEXT NOT NULL DEFAULT '',
+        dias_semana        TEXT NOT NULL DEFAULT '0,1,2,3,4',
+        destinatarios      TEXT NOT NULL DEFAULT '',
+        notificar_whatsapp INTEGER NOT NULL DEFAULT 1,
+        notificar_painel   INTEGER NOT NULL DEFAULT 1,
+        analise_ia         INTEGER NOT NULL DEFAULT 0,
+        pontuacao_minima   INTEGER NOT NULL DEFAULT 0,
+        avisar_alteracoes  INTEGER NOT NULL DEFAULT 1,
+        avisar_prazos      INTEGER NOT NULL DEFAULT 1,
+        status             TEXT NOT NULL DEFAULT 'ativo' CHECK (status IN ('ativo','pausado')),
+        proxima_execucao   TEXT,
+        ultima_execucao    TEXT,
+        ultimo_resultado   TEXT,
+        criado_em          TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        atualizado_em      TEXT
+    );
+    CREATE TABLE IF NOT EXISTS automacao_execucoes (
+        id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+        monitor_id         INTEGER REFERENCES automacao_monitores(id) ON DELETE SET NULL,
+        monitor_nome       TEXT,
+        origem             TEXT NOT NULL DEFAULT 'worker',
+        dono               TEXT,
+        iniciada_em        TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        concluida_em       TEXT,
+        status             TEXT NOT NULL CHECK (status IN ('executando','concluida','falha','ignorada','interrompida')),
+        encontrados        INTEGER,
+        novos              INTEGER,
+        alterados          INTEGER,
+        prazos             INTEGER,
+        notificacoes       INTEGER,
+        do_cache           INTEGER NOT NULL DEFAULT 0,
+        requisicoes        INTEGER,
+        duracao_ms         INTEGER,
+        mensagem           TEXT
+    );
+    CREATE INDEX IF NOT EXISTS ix_automacao_exec ON automacao_execucoes(monitor_id, id);
+    CREATE TABLE IF NOT EXISTS automacao_vistos (
+        monitor_id         INTEGER NOT NULL REFERENCES automacao_monitores(id) ON DELETE CASCADE,
+        numero_controle    TEXT NOT NULL,
+        assinatura         TEXT,
+        data_encerramento  TEXT,
+        situacao           TEXT,
+        pontuacao          INTEGER,
+        primeira_vez       TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        ultima_vez         TEXT,
+        PRIMARY KEY (monitor_id, numero_controle)
+    );
+    CREATE TABLE IF NOT EXISTS automacao_notificacoes (
+        chave              TEXT PRIMARY KEY,
+        monitor_id         INTEGER,
+        numero_controle    TEXT,
+        tipo               TEXT,
+        criada_em          TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+    );
+    CREATE TABLE IF NOT EXISTS travas (
+        nome               TEXT PRIMARY KEY,
+        dono               TEXT NOT NULL,
+        adquirida_em       TEXT NOT NULL,
+        expira_em          TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS worker_estado (
+        id                 INTEGER PRIMARY KEY CHECK (id = 1),
+        pid                INTEGER,
+        maquina            TEXT,
+        versao             TEXT,
+        iniciado_em        TEXT,
+        batimento          TEXT,
+        status             TEXT,
+        parar              INTEGER NOT NULL DEFAULT 0,
+        mensagem           TEXT
+    );
+    CREATE TABLE IF NOT EXISTS worker_eventos (
+        id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+        quando             TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        nivel              TEXT NOT NULL DEFAULT 'info',
+        origem             TEXT,
+        mensagem           TEXT
+    );
+"""
+
+# v2.7 - Agente de IA no WhatsApp: confirmações pendentes (importar/modificar só com "SIM <código>"),
+# interações registradas e pontuação de compatibilidade com o portfólio (0-100).
+MIGRACOES[13] = """
+    CREATE TABLE IF NOT EXISTS agente_confirmacoes (
+        id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+        codigo             TEXT NOT NULL,
+        numero             TEXT NOT NULL,
+        acao               TEXT NOT NULL,
+        parametros         TEXT,
+        descricao          TEXT,
+        criada_em          TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        expira_em          TEXT NOT NULL,
+        status             TEXT NOT NULL DEFAULT 'pendente'
+                           CHECK (status IN ('pendente','confirmada','cancelada','expirada')),
+        resultado          TEXT
+    );
+    CREATE INDEX IF NOT EXISTS ix_agente_conf ON agente_confirmacoes(numero, status);
+    CREATE TABLE IF NOT EXISTS agente_interacoes (
+        id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+        quando             TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        numero             TEXT,
+        mensagem_id        INTEGER,
+        pergunta           TEXT,
+        intencao           TEXT,
+        parametros         TEXT,
+        resposta           TEXT,
+        provedor           TEXT,
+        duracao_ms         INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS radar_pontuacoes (
+        numero_controle    TEXT PRIMARY KEY,
+        pontuacao          INTEGER NOT NULL,
+        metodo             TEXT NOT NULL,
+        justificativa      TEXT,
+        portfolio_hash     TEXT,
+        calculada_em       TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+    );
+"""
+
 VERSAO_ATUAL = max(MIGRACOES)
 
 CONFIG_PADRAO = {
@@ -622,17 +930,13 @@ def inicializar(caminho: str = None, *, criar_modelo: bool = False) -> sqlite3.C
     os.makedirs(os.path.dirname(_caminho), exist_ok=True)
     existia = os.path.exists(_caminho) and os.path.getsize(_caminho) > 0
 
-    con = sqlite3.connect(_caminho)
-    con.row_factory = sqlite3.Row
-    con.execute("PRAGMA foreign_keys = ON")
-
+    con = conectar(_caminho)
     versao = con.execute("PRAGMA user_version").fetchone()[0]
     if existia and versao < VERSAO_ATUAL:
         con.close()
         _copiar_backup(f"antes_migracao_v{versao}")
-        con = sqlite3.connect(_caminho)
-        con.row_factory = sqlite3.Row
-        con.execute("PRAGMA foreign_keys = ON")
+        con = conectar(_caminho)
+    _modo_wal(con)
 
     for numero in sorted(MIGRACOES):
         if numero > versao:
@@ -647,15 +951,46 @@ def inicializar(caminho: str = None, *, criar_modelo: bool = False) -> sqlite3.C
     _conexao = con
     _semear_tipos_despesa(con)
     _semear_provedores_ia(con, permitir_legado=existia)
-    if criar_modelo:
+    _garantir_provedor_claude(con)
+    if criar_modelo:  # instalação limpa: banco vazio, sem dados comerciais de exemplo
         _criar_licitacao_modelo(con)
     return con
 
 
+def conectar(caminho: str = None) -> sqlite3.Connection:
+    """Nova conexão com as opções do sistema. O banco é usado ao mesmo tempo pela interface e pelo Worker
+    (outro processo): espera até 30 s por um bloqueio em vez de falhar na hora (busy_timeout)."""
+    con = sqlite3.connect(caminho or _caminho, timeout=30)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA foreign_keys = ON")
+    con.execute("PRAGMA busy_timeout = 30000")
+    return con
+
+
+def _modo_wal(con) -> None:
+    """WAL: leitores não bloqueiam o gravador (interface + Worker). Persistente no arquivo do banco."""
+    try:
+        con.execute("PRAGMA journal_mode = WAL")
+        con.execute("PRAGMA synchronous = NORMAL")
+    except sqlite3.DatabaseError:
+        pass  # sistemas de arquivos sem suporte (ex.: rede) seguem no modo padrão
+
+
+_local = threading.local()
+
+
 def conexao() -> sqlite3.Connection:
+    """Conexão da thread atual. A thread principal usa a conexão do programa; outras threads (consultas em
+    segundo plano, Worker) recebem uma conexão própria, pois o sqlite3 não compartilha conexões entre threads."""
     if _conexao is None:
         inicializar()
-    return _conexao
+    if threading.current_thread() is threading.main_thread():
+        return _conexao
+    con = getattr(_local, "con", None)
+    if con is None or getattr(_local, "caminho", None) != _caminho:
+        con = conectar(_caminho)
+        _local.con, _local.caminho = con, _caminho
+    return con
 
 
 def caminho_banco() -> str:
@@ -746,7 +1081,21 @@ def _criar_licitacao_modelo(con: sqlite3.Connection) -> None:
 def _copiar_backup(sufixo: str) -> str:
     os.makedirs(BACKUP_DIR, exist_ok=True)
     destino = os.path.join(BACKUP_DIR, f"ativalicitei_{datetime.now():%Y%m%d_%H%M%S}_{sufixo}.db")
-    shutil.copy2(_caminho, destino)
+    # API de backup do SQLite: inclui o que ainda está no arquivo -wal (cópia simples poderia perder dados)
+    origem, alvo = sqlite3.connect(_caminho, timeout=30), sqlite3.connect(destino)
+    try:
+        origem.backup(alvo)
+    except sqlite3.DatabaseError:
+        alvo.close()
+        origem.close()
+        shutil.copy2(_caminho, destino)
+        return destino
+    finally:
+        try:
+            alvo.close()
+            origem.close()
+        except sqlite3.Error:
+            pass
     return destino
 
 
@@ -807,18 +1156,40 @@ def _semear_provedores_ia(con, *, permitir_legado: bool = True) -> None:
         tinha_openai = False
     with con:
         for tipo, d in IP.PADROES.items():
-            modelo, timeout, tokens = d["modelo"], 90, 8000
+            modelo, timeout, tokens = d["modelo"], d.get("timeout", 90), d.get("max_tokens", 8000)
             ativo, pago = d["ativo"], 0
             if tipo == "openai":
                 modelo = cfg("ia_modelo", modelo)
                 timeout, tokens = int(cfg("ia_timeout", 90)), int(cfg("ia_max_tokens", 8000))
                 ativo = pago = 1 if tinha_openai else 0
             con.execute("INSERT INTO provedores_ia (nome, tipo, endpoint, modelo, prioridade, ativo, modalidade, "
-                        "pago_autorizado, timeout, max_tentativas, max_tokens) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                        "pago_autorizado, timeout, max_tentativas, max_tokens, custo_entrada_1m, custo_saida_1m) "
+                        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         (d["nome"], tipo, d["endpoint"], modelo, d["prioridade"], ativo, d["modalidade"], pago,
-                         timeout, 2, tokens))
+                         timeout, 2, tokens, d.get("custo_entrada_1m"), d.get("custo_saida_1m")))
         if tinha_openai and not con.execute("SELECT 1 FROM configuracoes WHERE chave='ia_nuvem_autorizada'").fetchone():
             con.execute("INSERT INTO configuracoes (chave, valor) VALUES ('ia_nuvem_autorizada', '1')")
+
+
+def _garantir_provedor_claude(con) -> None:
+    """Bancos que já tinham os 5 provedores recebem o "Claude — Anthropic" uma única vez: INATIVO, modalidade
+    paga e SEM autorização de consumo (o usuário cadastra a chave e autoriza em Configurações › IA). Se o
+    usuário excluir o provedor depois, ele não é recriado."""
+    if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='provedores_ia'").fetchone():
+        return
+    if con.execute("SELECT 1 FROM configuracoes WHERE chave = 'ia_claude_semeado'").fetchone():
+        return
+    import ia_provedores as IP
+    d = IP.PADROES["anthropic"]
+    with con:
+        if not con.execute("SELECT 1 FROM provedores_ia WHERE tipo = 'anthropic'").fetchone():
+            prox = con.execute("SELECT COALESCE(MAX(prioridade), 0) + 1 FROM provedores_ia").fetchone()[0]
+            con.execute("INSERT INTO provedores_ia (nome, tipo, endpoint, modelo, prioridade, ativo, modalidade, "
+                        "pago_autorizado, timeout, max_tentativas, max_tokens, custo_entrada_1m, custo_saida_1m) "
+                        "VALUES (?,?,?,?,?,0,'paga',0,?,2,?,?,?)",
+                        (d["nome"], "anthropic", d["endpoint"], d["modelo"], prox, d["timeout"], d["max_tokens"],
+                         d["custo_entrada_1m"], d["custo_saida_1m"]))
+        con.execute("INSERT INTO configuracoes (chave, valor) VALUES ('ia_claude_semeado', '1')")
 
 
 def marcar_analises_desatualizadas(licitacao_id=None, item_id=None) -> None:
@@ -845,4 +1216,3 @@ def estatisticas() -> dict:
         "tamanho_kb": tamanho / 1024,
         "versao": con.execute("PRAGMA user_version").fetchone()[0],
     }
-

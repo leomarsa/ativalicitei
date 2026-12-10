@@ -10,8 +10,10 @@ import database
 import estilo as E
 from calculos import de_db, fmt_moeda, para_campo, para_db
 
-STATUS = ("Em análise", "Em cotação", "Proposta enviada", "Em disputa", "Ganha", "Perdida",
+STATUS = ("Em análise", "Em cotação", "Análise de viabilidade", "Aguardando disputa", "Proposta enviada",
+          "Em disputa", "Ganha", "Adjudicada", "Homologada", "Contratada", "Perdida", "Desistência",
           "Cancelada", "Arquivada")
+# v2.4: os oito status originais continuam válidos; os novos são opcionais (etapas do Dashboard).
 
 
 # --------------------------------------------------------------------------
@@ -285,14 +287,16 @@ class DialogoLicitacao(E.Dialogo):
 class JanelaLicitacoes(E.Dialogo):
     """Consulta das licitações cadastradas, com resumo financeiro de cada uma."""
 
-    def __init__(self, master, ao_alterar=None, ao_abrir=None, resumo_func=None):
-        super().__init__(master, "Licitações", 1150, 560)
+    def __init__(self, master, ao_alterar=None, ao_abrir=None, resumo_func=None, filtro_ids=None, filtro_titulo=""):
+        super().__init__(master, "Licitações" + (f" — {filtro_titulo}" if filtro_titulo else ""), 1150, 560)
         self.ao_alterar, self.ao_abrir, self.resumo_func = ao_alterar, ao_abrir, resumo_func
+        self.filtro_ids = set(filtro_ids) if filtro_ids is not None else None  # atalhos do Dashboard
         corpo = ttk.Frame(self, padding=16)
         corpo.pack(fill="both", expand=True)
         corpo.rowconfigure(1, weight=1)
         corpo.columnconfigure(0, weight=1)
-        ttk.Label(corpo, text="Licitações cadastradas", style="Titulo.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(corpo, text=f"Licitações — {filtro_titulo}" if filtro_titulo else "Licitações cadastradas",
+                  style="Titulo.TLabel").grid(row=0, column=0, sticky="w")
 
         cols = [("numero", "Número", 110, "w"), ("orgao", "Órgão", 220, "w"), ("municipio", "Município", 120, "w"),
                 ("abertura", "Abertura", 90, "center"), ("status", "Status", 120, "w"),
@@ -321,7 +325,8 @@ class JanelaLicitacoes(E.Dialogo):
 
     def recarregar(self):
         self.tv.delete(*self.tv.get_children())
-        for n, lic in enumerate(listar()):
+        lista = [lic for lic in listar() if self.filtro_ids is None or lic["id"] in self.filtro_ids]
+        for n, lic in enumerate(lista):
             s = self.resumo_func(lic["id"]) if self.resumo_func else None
             self.tv.insert("", "end", iid=str(lic["id"]), tags=("par" if n % 2 == 0 else "impar",), values=(
                 lic["numero"], lic["orgao"], lic["municipio"], data_iso_para_br(lic["data_abertura"]),
@@ -373,4 +378,3 @@ class JanelaLicitacoes(E.Dialogo):
         if lid and self.ao_abrir:
             self.ao_abrir(lid)
             self.destroy()
-

@@ -13,6 +13,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 import cotacoes
+import creditos
 import database
 import fornecedores
 import licitacoes
@@ -258,6 +259,7 @@ def exportar_licitacao(licitacao_id, destino=None) -> str:
         os.makedirs(database.EXPORT_DIR, exist_ok=True)
         destino = os.path.join(database.EXPORT_DIR,
                                f"Cotacao_{_nome_arquivo(lic['numero'])}_{datetime.now():%Y%m%d_%H%M%S}.xlsx")
+    creditos.propriedades_excel(wb)
     wb.save(destino)
     return destino
 
@@ -360,6 +362,6 @@ def gerar_modelo_importacao(destino=None) -> str:
         _escrever_linha(ws, i, ex, [None, None, None, QTD, MOEDA])
     destino = destino or os.path.join(database.EXPORT_DIR, "Modelo_importacao_itens.xlsx")
     os.makedirs(os.path.dirname(destino), exist_ok=True)
+    creditos.propriedades_excel(wb)
     wb.save(destino)
     return destino
-

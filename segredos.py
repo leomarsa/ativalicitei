@@ -1,7 +1,9 @@
 """
 segredos.py - Armazenamento protegido de chaves de API (OpenAI, Gemini, Groq, OpenRouter, mapas...).
 
-No Windows usa a DPAPI (vinculada ao usuário logado) em %APPDATA%\\AtivaLICITEI\\<nome>.key.
+No Windows usa a DPAPI (vinculada ao usuário logado) em %APPDATA%\\AtivaLICITEI\\<nome>.key. As chaves listadas
+em GERENCIADOR (ex.: Anthropic) ficam no Gerenciador de Credenciais do Windows ("AtivaLICITEI/<nome>"); se ele
+falhar, a chave vai para o arquivo protegido pela DPAPI.
 Nunca grava chaves no código, no banco ou em logs. Uma variável de ambiente, quando definida, tem prioridade.
 """
 
@@ -12,7 +14,12 @@ import sys
 #: nome do segredo -> variável de ambiente que tem prioridade
 VARIAVEIS = {"openai": "OPENAI_API_KEY", "gemini": "GEMINI_API_KEY", "groq": "GROQ_API_KEY",
              "openrouter": "OPENROUTER_API_KEY", "rotas_google": "GOOGLE_MAPS_API_KEY",
-             "rotas_ors": "ORS_API_KEY"}
+             "rotas_ors": "ORS_API_KEY", "awesomeapi": "AWESOMEAPI_TOKEN", "anthropic": "ANTHROPIC_API_KEY",
+             "evolution": "EVOLUTION_API_KEY"}
+
+#: segredos guardados no Gerenciador de Credenciais do Windows (Credential Manager)
+GERENCIADOR = {"anthropic", "evolution", "evolution_webhook"}
+_ALVO = "AtivaLICITEI/{}"
 
 
 class ErroSegredo(Exception):
@@ -51,11 +58,93 @@ def _dpapi(dados: bytes, proteger: bool) -> bytes:
         kernel32.LocalFree(saida.pbData)
 
 
+# --------------------------------------------------------------------------
+# Gerenciador de Credenciais do Windows (advapi32 CredWriteW / CredReadW / CredDeleteW)
+# --------------------------------------------------------------------------
+
+def _windows() -> bool:
+    return sys.platform.startswith("win")
+
+
+def _advapi():
+    import ctypes
+    from ctypes import wintypes
+
+    class CREDENTIAL(ctypes.Structure):
+        _fields_ = [("Flags", wintypes.DWORD), ("Type", wintypes.DWORD), ("TargetName", wintypes.LPWSTR),
+                    ("Comment", wintypes.LPWSTR), ("LastWritten", wintypes.FILETIME),
+                    ("CredentialBlobSize", wintypes.DWORD), ("CredentialBlob", ctypes.POINTER(ctypes.c_char)),
+                    ("Persist", wintypes.DWORD), ("AttributeCount", wintypes.DWORD), ("Attributes", ctypes.c_void_p),
+                    ("TargetAlias", wintypes.LPWSTR), ("UserName", wintypes.LPWSTR)]
+
+    api = ctypes.WinDLL("advapi32", use_last_error=True)
+    api.CredWriteW.argtypes = [ctypes.POINTER(CREDENTIAL), wintypes.DWORD]
+    api.CredWriteW.restype = wintypes.BOOL
+    api.CredReadW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                              ctypes.POINTER(ctypes.POINTER(CREDENTIAL))]
+    api.CredReadW.restype = wintypes.BOOL
+    api.CredDeleteW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD]
+    api.CredDeleteW.restype = wintypes.BOOL
+    api.CredFree.argtypes = [ctypes.c_void_p]
+    api.CredFree.restype = None
+    return ctypes, CREDENTIAL, api
+
+
+_CRED_GENERICA, _PERSISTIR_LOCAL, _NAO_ENCONTRADA = 1, 2, 1168
+
+
+def _cred_gravar(nome: str, valor: str) -> bool:
+    try:
+        ctypes, CREDENTIAL, api = _advapi()
+        dados = valor.encode("utf-8")
+        buf = ctypes.create_string_buffer(dados, len(dados))
+        c = CREDENTIAL()
+        c.Type, c.Persist = _CRED_GENERICA, _PERSISTIR_LOCAL
+        c.TargetName, c.UserName, c.Comment = _ALVO.format(nome), "AtivaLICITEI", "Chave de API do AtivaLICITEI"
+        c.CredentialBlobSize = len(dados)
+        c.CredentialBlob = ctypes.cast(buf, ctypes.POINTER(ctypes.c_char))
+        return bool(api.CredWriteW(ctypes.byref(c), 0))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _cred_ler(nome: str):
+    try:
+        ctypes, CREDENTIAL, api = _advapi()
+        p = ctypes.POINTER(CREDENTIAL)()
+        if not api.CredReadW(_ALVO.format(nome), _CRED_GENERICA, 0, ctypes.byref(p)):
+            return None
+        try:
+            return ctypes.string_at(p.contents.CredentialBlob, p.contents.CredentialBlobSize).decode("utf-8") or None
+        finally:
+            api.CredFree(p)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _cred_apagar(nome: str) -> None:
+    try:
+        ctypes, _, api = _advapi()
+        api.CredDeleteW(_ALVO.format(nome), _CRED_GENERICA, 0)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _usa_gerenciador(nome: str) -> bool:
+    return nome in GERENCIADOR and _windows()
+
+
 def salvar(nome: str, valor: str) -> None:
     valor = (valor or "").strip()
     caminho = _arquivo(nome)
     if not valor:
+        if _usa_gerenciador(nome):
+            _cred_apagar(nome)
         if os.path.exists(caminho):
+            os.remove(caminho)
+        return
+    if _usa_gerenciador(nome) and _cred_gravar(nome, valor):
+        if os.path.exists(caminho):       # não deixa cópia antiga em arquivo
             os.remove(caminho)
         return
     if sys.platform.startswith("win"):
@@ -90,6 +179,10 @@ def obter(nome: str):
     var = VARIAVEIS.get(nome)
     if var and os.environ.get(var):
         return os.environ[var]
+    if _usa_gerenciador(nome):
+        v = _cred_ler(nome)
+        if v:
+            return v
     try:
         return _salvo(nome)
     except ErroSegredo:
@@ -100,6 +193,8 @@ def origem(nome: str) -> str:
     var = VARIAVEIS.get(nome)
     if var and os.environ.get(var):
         return f"variável de ambiente {var}"
+    if _usa_gerenciador(nome) and _cred_ler(nome):
+        return "Gerenciador de Credenciais do Windows"
     try:
         if _salvo(nome):
             return "armazenamento protegido do Windows" if sys.platform.startswith("win") else "arquivo do usuário"
@@ -110,4 +205,3 @@ def origem(nome: str) -> str:
 
 def mascarar(chave: str) -> str:
     return "" if not chave else chave[:3] + "…" + chave[-4:]
-
