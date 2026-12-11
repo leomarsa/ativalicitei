@@ -25,6 +25,7 @@ import radar  # noqa: E402
 import copiloto  # noqa: E402
 import cotacoes  # noqa: E402
 import database  # noqa: E402
+from responsive_layout import ResponsiveLayoutManager, MODOS, tooltip
 import estilo as E  # noqa: E402
 import fornecedores  # noqa: E402
 import licitacoes  # noqa: E402
@@ -98,7 +99,7 @@ class App(tk.Tk):
         super().__init__()
         self.withdraw()
         self.title("AtivaLICITEI — Gestão de Cotações e Custos")
-        self.minsize(1100, 680)
+        self.minsize(860, 480)
         E.aplicar_estilo(self)
         self._definir_icone()
         self.report_callback_exception = self._erro_inesperado
@@ -108,6 +109,9 @@ class App(tk.Tk):
 
         database.inicializar()
         self._preparar_credenciais()
+        self.layout = ResponsiveLayoutManager(self, database.obter_config("ui_densidade", "Automático"),
+                                              lambda modo: database.salvar_config("ui_densidade", modo))
+        self._lateral_recolhida = False
         self.lic_id = None
         self.itens = []
         self.resultados = {}
@@ -117,6 +121,7 @@ class App(tk.Tk):
 
         self._montar_menu()
         self._montar_layout()
+        self._atualizar_lateral()
         self._atalhos()
         self.carregar_licitacoes(int(database.obter_config("licitacao_ativa") or 0) or None)
         self.protocol("WM_DELETE_WINDOW", self.sair)
@@ -217,6 +222,10 @@ class App(tk.Tk):
         cfg.add_command(label="Tipos de Despesas…", command=self.tipos_despesa)
         cfg.add_command(label="Dados da empresa e rotas…", command=self.dados_empresa)
         cfg.add_command(label="Veículos…", command=self.veiculos)
+        dens = tk.Menu(cfg, tearoff=0)
+        for modo in MODOS:
+            dens.add_command(label=modo, command=lambda m=modo: self.layout.escolher(m))
+        cfg.add_cascade(label="Densidade visual", menu=dens)
         cfg.add_separator()
         cfg.add_command(label="Sobre o AtivaLICITEI", command=self.sobre)
         cfg.add_command(label="Apoie o projeto…", command=lambda: self.sobre(apoio=True))
@@ -234,7 +243,7 @@ class App(tk.Tk):
         self.rowconfigure(0, weight=1)
         self._montar_lateral()
 
-        area = ttk.Frame(self, padding=(22, 16, 22, 0))
+        area = ttk.Frame(self, padding=(8, 6, 8, 0))
         area.grid(row=0, column=1, sticky="nsew")
         self.area = area
         self.radar = None  # Radar Licitei: criado ao abrir (ocupa a mesma área do mapa de cotação)
@@ -300,17 +309,20 @@ class App(tk.Tk):
 
     def _montar_lateral(self):
         lat = tk.Frame(self, bg=LATERAL, width=236)
+        self._lateral = lat
         lat.grid(row=0, column=0, rowspan=2, sticky="ns")
         lat.grid_propagate(False)
         lat.pack_propagate(False)
         marca = tk.Frame(lat, bg=LATERAL)
-        marca.pack(fill="x", padx=20, pady=(22, 4))
+        self._marca = marca
+        ttk.Button(lat, text="☰", command=self._alternar_lateral).pack(fill="x", padx=6, pady=2)
+        marca.pack(fill="x", padx=8, pady=(4, 4))
         logo = os.path.join(database.ASSETS_DIR, "logo.png")
         self._logo_img = None
         if os.path.exists(logo):
             try:
                 img = tk.PhotoImage(file=logo)
-                fator = max(1, -(-img.width() // 200))  # reduz logos maiores que 200 px
+                fator = max(1, -(-img.width() // 174))  # reduz logos maiores que 200 px
                 self._logo_img = img.subsample(fator, fator) if fator > 1 else img
             except tk.TclError:
                 self._logo_img = None
@@ -323,7 +335,7 @@ class App(tk.Tk):
             nome.pack(side="left")
             tk.Label(nome, text="Ativa", fg=E.BRANCO, bg=LATERAL, font=(E.FONTE, 16, "bold")).pack(side="left")
             tk.Label(nome, text="LICITEI", fg="#2EC4B6", bg=LATERAL, font=(E.FONTE, 16)).pack(side="left")
-        tk.Frame(lat, bg=LATERAL, height=18).pack(fill="x")   # respiro entre a logomarca e o menu
+        tk.Frame(lat, bg=LATERAL, height=4).pack(fill="x")   # respiro entre a logomarca e o menu
         # v2.8: abaixo do botão Sair não há mais nada (créditos, versão e banco ficam no rodapé global / Sobre)
 
         self.nav = {}
@@ -351,8 +363,8 @@ class App(tk.Tk):
         f.pack(fill="x", padx=10, pady=1)
         ic = tk.Label(f, text=self.icones[chave], font=(self.fonte_icone, 14), fg=E.BRANCO, bg=LATERAL,
                       width=2)
-        ic.pack(side="left", padx=(10, 8), pady=4)  # v2.7: 13 itens cabem em 1366×768
-        lb = tk.Label(f, text=rotulo, font=(E.FONTE, 11), fg=E.BRANCO, bg=LATERAL, anchor="w")
+        ic.pack(side="left", padx=(10, 8), pady=1)  # v2.7: 13 itens cabem em 1366×768
+        lb = tk.Label(f, text=rotulo, font=(E.FONTE, 10), fg=E.BRANCO, bg=LATERAL, anchor="w")
         lb.pack(side="left", fill="x", expand=True)
         widgets = (f, ic, lb)
 
@@ -364,7 +376,29 @@ class App(tk.Tk):
             w.bind("<Button-1>", lambda e: (self._ultimo_nav_xy.__setitem__(0, (e.x_root, e.y_root)), acao()))
             w.bind("<Enter>", lambda e: pintar(LATERAL_HOVER) if f.cget("bg") != LATERAL_ATIVO else None)
             w.bind("<Leave>", lambda e: pintar(LATERAL) if f.cget("bg") != LATERAL_ATIVO else None)
-        return {"frame": f, "pintar": pintar}
+        tooltip(ic, rotulo, lambda: self._lateral_recolhida)
+        return {"frame": f, "pintar": pintar, "label": lb, "icon": ic, "rotulo": rotulo}
+
+    def _alternar_lateral(self):
+        self._lateral_recolhida = not self._lateral_recolhida
+        self._atualizar_lateral()
+
+    def _atualizar_lateral(self):
+        if not hasattr(self, 'nav') or not hasattr(self, 'bt_sair'):
+            return
+        recolhida = self._lateral_recolhida
+        self._lateral.configure(width=56 if recolhida else (190 if self.layout.atual == 'Compacto' else 236))
+        if recolhida:
+            self._marca.pack_forget()
+        elif not self._marca.winfo_manager():
+            self._marca.pack(fill='x', padx=8, pady=4, after=self._lateral.winfo_children()[1])
+        for b in [*self.nav.values(), self.bt_sair]:
+            if recolhida:
+                b['label'].pack_forget()
+                b['icon'].pack_configure(padx=2)
+            else:
+                b['icon'].pack_configure(padx=(10,8))
+                b['label'].pack(side='left', fill='x', expand=True)
 
     _ultimo_nav_xy = [(0, 0)]
 

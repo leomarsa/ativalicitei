@@ -141,13 +141,13 @@ class Tarefa:
 
 def cartao(pai, titulo, icone, cor_icone, cor_fundo):
     f = tk.Frame(pai, bg=E.BRANCO, highlightbackground=E.BORDA, highlightthickness=1)
-    ic = tk.Label(f, text=icone, font=(E.FONTE, 18), fg=cor_icone, bg=cor_fundo, width=3)
-    ic.grid(row=0, column=0, rowspan=3, padx=(14, 12), pady=10, ipady=6, sticky="w")
-    tk.Label(f, text=titulo, font=(E.FONTE, 10), fg=E.TEXTO, bg=E.BRANCO).grid(row=0, column=1, sticky="sw", pady=(8, 0))
-    valor = tk.Label(f, text="—", font=(E.FONTE, 17, "bold"), fg=E.TEXTO, bg=E.BRANCO)
+    ic = tk.Label(f, text=icone, font=(E.FONTE, 13), fg=cor_icone, bg=cor_fundo, width=3)
+    ic.grid(row=0, column=0, rowspan=3, padx=(6, 4), pady=2, ipady=1, sticky="w")
+    tk.Label(f, text=titulo, font=(E.FONTE, 10), fg=E.TEXTO, bg=E.BRANCO).grid(row=0, column=1, sticky="sw", pady=(2, 0))
+    valor = tk.Label(f, text="—", font=(E.FONTE, 13, "bold"), fg=E.TEXTO, bg=E.BRANCO)
     valor.grid(row=1, column=1, sticky="w")
     sub = tk.Label(f, text="", font=E.F_PEQUENA, fg=E.TEXTO_SUAVE, bg=E.BRANCO)
-    sub.grid(row=2, column=1, sticky="nw", pady=(0, 8))
+    sub.grid(row=2, column=1, sticky="nw", pady=(0, 2))
     f.columnconfigure(1, weight=1)
     return {"frame": f, "valor": valor, "sub": sub}
 
@@ -175,7 +175,7 @@ class PainelRadar(ttk.Frame):
     """Área principal do Radar: alterna entre busca, detalhes e importação."""
 
     def __init__(self, master, app):
-        super().__init__(master, padding=(22, 14, 22, 8))
+        super().__init__(master, padding=(8, 4, 8, 4))
         self.app = app
         self.columnconfigure(0, weight=1)
         self.rowconfigure(0, weight=1)
@@ -259,10 +259,10 @@ class TelaBusca(ttk.Frame):
         topo = ttk.Frame(self)
         topo.grid(row=0, column=0, sticky="ew")
         topo.columnconfigure(0, weight=1)
-        tk.Label(topo, text="Radar Licitei", font=(E.FONTE, 24, "bold"), bg=E.FUNDO, fg=E.TEXTO).grid(row=0, column=0,
+        tk.Label(topo, text="Radar Licitei", font=(E.FONTE, 17, "bold"), bg=E.FUNDO, fg=E.TEXTO).grid(row=0, column=0,
                                                                                                     sticky="w")
-        tk.Label(topo, text="Consulte oportunidades de compras públicas nas fontes oficiais (PNCP e Compras.gov.br).",
-                 font=(E.FONTE, 11), bg=E.FUNDO, fg=E.TEXTO_SUAVE).grid(row=1, column=0, sticky="w")
+        tk.Label(topo, text="Compras públicas • PNCP e Compras.gov.br",
+                 font=(E.FONTE, 9), bg=E.FUNDO, fg=E.TEXTO_SUAVE).grid(row=1, column=0, sticky="w")
         bt = ttk.Frame(topo)
         bt.grid(row=0, column=1, rowspan=2, sticky="e")
         self.bt_favs = ttk.Button(bt, text="★ Favoritas", command=self.mostrar_favoritas)
@@ -273,63 +273,68 @@ class TelaBusca(ttk.Frame):
 
         # ---- filtros
         f = tk.Frame(self, bg=E.BRANCO, highlightbackground=E.BORDA, highlightthickness=1)
-        f.grid(row=2, column=0, sticky="ew", pady=(10, 10))
+        f.grid(row=2, column=0, sticky="ew", pady=(3, 3))
         for c, w in enumerate((3, 3, 2, 2)):
             f.columnconfigure(c, weight=w, uniform="filtro")
         p = {"padx": (16, 8)}
-        rotulo_campo(f, "Estado", obrigatorio=True).grid(row=0, column=0, sticky="w", pady=(12, 2), **p)
-        rotulo_campo(f, "Cidade", obrigatorio=True).grid(row=0, column=1, sticky="w", pady=(12, 2), **p)
+        rotulo_campo(f, "Estado", obrigatorio=True).grid(row=0, column=0, sticky="w", pady=(2, 0), **p)
+        rotulo_campo(f, "Cidade", obrigatorio=True).grid(row=0, column=1, sticky="w", pady=(2, 0), **p)
         self.v_estado, self.v_cidade = tk.StringVar(value=TODOS_ESTADOS), tk.StringVar(value=TODAS_CIDADES)
-        self.cb_estado = ttk.Combobox(f, textvariable=self.v_estado, state="readonly", font=(E.FONTE, 11))
+        self.cb_estado = ttk.Combobox(f, textvariable=self.v_estado, state="readonly", font=(E.FONTE, 9))
         self.cb_estado.grid(row=1, column=0, sticky="ew", **p)
         self.cb_estado.bind("<<ComboboxSelected>>", lambda e: self._estado_alterado())
-        self.cb_cidade = ttk.Combobox(f, textvariable=self.v_cidade, font=(E.FONTE, 11))
+        self.cb_cidade = ttk.Combobox(f, textvariable=self.v_cidade, font=(E.FONTE, 9))
         self.cb_cidade.grid(row=1, column=1, sticky="ew", **p)
         self.cb_cidade.bind("<KeyRelease>", self._filtrar_cidades)
         self.bt_buscar = ttk.Button(f, text="🔍  Buscar licitações", style="Accent.TButton", command=self.buscar)
-        self.bt_buscar.grid(row=0, column=2, rowspan=2, sticky="sew", padx=(8, 8), ipady=8)
+        self.bt_buscar.grid(row=0, column=2, rowspan=2, sticky="sew", padx=(8, 8), ipady=0)
         # v2.9: pesquisa pela descrição dos itens (sem palavra-chave: produtos do Monitoramento de itens)
-        rotulo_campo(f, "Pesquisar em").grid(row=0, column=3, sticky="w", pady=(12, 2), padx=(8, 16))
+        rotulo_campo(f, "Pesquisar em").grid(row=0, column=3, sticky="w", pady=(2, 0), padx=(4, 6))
         self.v_pesq = tk.StringVar(value=dict(RI.MODOS)["objeto"])
-        ttk.Combobox(f, textvariable=self.v_pesq, state="readonly", font=(E.FONTE, 11),
-                     values=[t for _, t in RI.MODOS]).grid(row=1, column=3, sticky="ew", padx=(8, 16))
+        ttk.Combobox(f, textvariable=self.v_pesq, state="readonly", font=(E.FONTE, 9),
+                     values=[t for _, t in RI.MODOS]).grid(row=1, column=3, sticky="ew", padx=(4, 6))
 
-        rotulo_campo(f, "Palavra-chave", opcional=True).grid(row=2, column=0, sticky="w", pady=(10, 2), **p)
-        rotulo_campo(f, "Modalidade").grid(row=2, column=1, sticky="w", pady=(10, 2), **p)
-        rotulo_campo(f, "Fonte").grid(row=2, column=2, sticky="w", pady=(10, 2), padx=(8, 8))
-        rotulo_campo(f, "Situação").grid(row=2, column=3, sticky="w", pady=(10, 2), padx=(8, 16))
+        rotulo_campo(f, "Palavra-chave", opcional=True).grid(row=2, column=0, sticky="w", pady=(2, 0), **p)
+        rotulo_campo(f, "Modalidade").grid(row=2, column=1, sticky="w", pady=(2, 0), **p)
+        rotulo_campo(f, "Fonte").grid(row=2, column=2, sticky="w", pady=(2, 0), padx=(8, 8))
+        rotulo_campo(f, "Situação").grid(row=2, column=3, sticky="w", pady=(2, 0), padx=(4, 6))
         self.v_palavra = tk.StringVar()
-        self.en_palavra = ttk.Entry(f, textvariable=self.v_palavra, font=(E.FONTE, 11))
+        self.en_palavra = ttk.Entry(f, textvariable=self.v_palavra, font=(E.FONTE, 9))
         self.en_palavra.grid(row=3, column=0, sticky="ew", **p)
         self._placeholder(self.en_palavra, self.v_palavra, "Ex.: painéis LED, computadores, totens…")
         self.en_palavra.bind("<Return>", lambda e: self.buscar())
         self.v_modalidade = tk.StringVar(value=TODAS_MODALIDADES)
-        ttk.Combobox(f, textvariable=self.v_modalidade, state="readonly", font=(E.FONTE, 11),
+        ttk.Combobox(f, textvariable=self.v_modalidade, state="readonly", font=(E.FONTE, 9),
                      values=[TODAS_MODALIDADES] + [n for _, n in sorted(R.MODALIDADES_PNCP.items())]).grid(
             row=3, column=1, sticky="ew", **p)
         self.v_fonte = tk.StringVar(value=R.FONTES[0][1])
-        ttk.Combobox(f, textvariable=self.v_fonte, state="readonly", font=(E.FONTE, 11),
+        ttk.Combobox(f, textvariable=self.v_fonte, state="readonly", font=(E.FONTE, 9),
                      values=[n for _, n in R.FONTES]).grid(row=3, column=2, sticky="ew", padx=(8, 8))
         self.v_situacao = tk.StringVar(value=R.SITUACOES_FILTRO[0][1])
-        ttk.Combobox(f, textvariable=self.v_situacao, state="readonly", font=(E.FONTE, 11),
-                     values=[n for _, n in R.SITUACOES_FILTRO]).grid(row=3, column=3, sticky="ew", padx=(8, 16))
+        ttk.Combobox(f, textvariable=self.v_situacao, state="readonly", font=(E.FONTE, 9),
+                     values=[n for _, n in R.SITUACOES_FILTRO]).grid(row=3, column=3, sticky="ew", padx=(4, 6))
 
         mais = tk.Frame(f, bg=E.BRANCO)
-        mais.grid(row=4, column=0, columnspan=4, sticky="ew", padx=16, pady=(10, 12))
+        mais.grid(row=5, column=0, columnspan=4, sticky="ew", padx=6, pady=(2, 2))
         self.v_pub_ini, self.v_pub_fim, self.v_vmin, self.v_vmax = (tk.StringVar() for _ in range(4))
         for texto, var, larg in (("Publicação de", self.v_pub_ini, 10), ("até", self.v_pub_fim, 10),
                                  ("Valor mín. (R$)", self.v_vmin, 10), ("Valor máx. (R$)", self.v_vmax, 10)):
             tk.Label(mais, text=texto, bg=E.BRANCO, fg=E.TEXTO_SUAVE, font=E.F_NORMAL).pack(side="left", padx=(0, 4))
             ttk.Entry(mais, textvariable=var, width=larg).pack(side="left", padx=(0, 10))
-        ttk.Button(mais, text="Exportar Excel", command=self.exportar).pack(side="right")
-        ttk.Button(mais, text="Limpar filtros", command=self.limpar).pack(side="right", padx=(0, 8))
+        ttk.Button(f, text="Exportar Excel", command=self.exportar).grid(row=4, column=3, sticky="e")
+        ttk.Button(f, text="Limpar filtros", command=self.limpar).grid(row=4, column=2, sticky="e")
+        ttk.Button(f, text="Filtros avançados ▾", command=lambda: alternar(mais)).grid(row=4, column=0, sticky="w")
+        def alternar(frame):
+            if frame.winfo_manager(): frame.grid_remove()
+            else: frame.grid()
+        mais.grid_remove()
 
         # ---- progresso
         prog = ttk.Frame(self)
         prog.grid(row=3, column=0, sticky="ew")
         prog.columnconfigure(2, weight=1)
         self.barra = ttk.Progressbar(prog, mode="determinate", length=300, maximum=100)
-        self.lb_pct = tk.Label(prog, text="", bg=E.FUNDO, fg=E.VERDE_PETROLEO, font=(E.FONTE, 11, "bold"), width=5,
+        self.lb_pct = tk.Label(prog, text="", bg=E.FUNDO, fg=E.VERDE_PETROLEO, font=(E.FONTE, 9, "bold"), width=5,
                                anchor="w")
         self.bt_cancelar = ttk.Button(prog, text="✖ Cancelar consulta", style="Perigo.TButton", command=self.cancelar,
                                       state="disabled")
@@ -353,7 +358,8 @@ class TelaBusca(ttk.Frame):
 
         # ---- cartões
         cards = ttk.Frame(self)
-        cards.grid(row=4, column=0, sticky="ew", pady=(8, 10))
+        cards.grid(row=4, column=0, sticky="ew", pady=(2, 2))
+        ttk.Button(f, text="Indicadores ▾", command=lambda: alternar(cards)).grid(row=4, column=1, sticky="w")
         self.cards = {}
         for i, (k, t, ic, cor, fundo) in enumerate((
                 ("total", "Licitações encontradas", "▤", E.POSITIVO, VERDE_CLARO),
@@ -363,6 +369,7 @@ class TelaBusca(ttk.Frame):
             cards.columnconfigure(i, weight=1, uniform="c")
             self.cards[k] = cartao(cards, t, ic, cor, fundo)
             self.cards[k]["frame"].grid(row=0, column=i, sticky="nsew", padx=(0 if i == 0 else 7, 0 if i == 3 else 7))
+        cards.grid_remove()
         for w in [self.cards["fav"]["frame"]] + list(self.cards["fav"]["frame"].winfo_children()):
             w.configure(cursor="hand2")
             w.bind("<Button-1>", lambda e: self.mostrar_favoritas())
@@ -406,15 +413,15 @@ class TelaBusca(ttk.Frame):
 
         # ---- rodapé: paginação + ações
         rod = ttk.Frame(self)
-        rod.grid(row=6, column=0, sticky="ew", pady=(10, 4))
+        rod.grid(row=6, column=0, sticky="ew", pady=(2, 2))
         rod.columnconfigure(1, weight=1)
         self.lb_fonte = tk.Label(rod, text="", bg=E.FUNDO, fg=E.TEXTO_SUAVE, font=(E.FONTE, 9, "italic"), anchor="w",
-                                 justify="left", wraplength=430)
-        self.lb_fonte.grid(row=0, column=0, sticky="w")
+                                 justify="left", wraplength=360)
+        self.lb_fonte.grid(row=1, column=0, columnspan=3, sticky="w")
         self.pager = ttk.Frame(rod)
-        self.pager.grid(row=0, column=1, padx=10)
+        self.pager.grid(row=0, column=0, padx=2, sticky="w")
         acoes = ttk.Frame(rod)
-        acoes.grid(row=0, column=2, sticky="e")
+        acoes.grid(row=0, column=1, columnspan=2, sticky="e")
         ttk.Button(acoes, text="⧉  Visualizar edital", command=self.visualizar).pack(side="left", padx=(0, 8))
         ttk.Button(acoes, text="⭳  Copiar para cotação", command=self.importar).pack(side="left", padx=(0, 8))
         ttk.Button(acoes, text="✦  Analisar com IA", style="Accent.TButton", command=self.analisar).pack(side="left")

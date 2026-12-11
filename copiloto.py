@@ -72,7 +72,7 @@ class Copiloto:
         self._balao = None
         self._balao_id = None
         self._arraste = None
-        self.img = carregar_avatar(ALTURA_AVATAR)
+        self.img = carregar_avatar(48 if getattr(getattr(app, "layout", None), "atual", "") == "Compacto" else ALTURA_AVATAR)
         self.img_mini = carregar_avatar(30, AZUL)
         if self.img is not None:
             self.avatar = tk.Label(app, image=self.img, bg=E.FUNDO, bd=0, cursor="hand2")
@@ -108,7 +108,7 @@ class Copiloto:
         w, h = self.app.winfo_width(), self.app.winfo_height()
         aw = self.avatar.winfo_reqwidth()
         ah = self.avatar.winfo_reqheight()
-        x = min(max(240, w - aw - dx), max(240, w - aw))
+        x = min(max(getattr(getattr(self.app, "_lateral", None), "winfo_width", lambda: 240)(), w - aw - dx), max(getattr(getattr(self.app, "_lateral", None), "winfo_width", lambda: 240)(), w - aw))
         y = min(max(0, h - ah - dy), max(0, h - ah - RODAPE))
         self.avatar.place(x=x, y=y)
         self.avatar.lift()
@@ -156,7 +156,7 @@ class Copiloto:
             moveu = True
         self._arraste = (x0, y0, ax, ay, moveu)
         if moveu:
-            nx = min(max(240, ax + dx), self.app.winfo_width() - self.avatar.winfo_width())
+            nx = min(max(getattr(getattr(self.app, "_lateral", None), "winfo_width", lambda: 240)(), ax + dx), self.app.winfo_width() - self.avatar.winfo_width())
             ny = min(max(0, ay + dy), self.app.winfo_height() - self.avatar.winfo_height() - RODAPE)
             self.avatar.place(x=nx, y=ny)
             self._fechar_balao()
@@ -245,7 +245,7 @@ class Copiloto:
             return
         self._balao.update_idletasks()
         bw = self._balao.winfo_reqwidth()
-        x = max(240, self.avatar.winfo_x() - bw - 6)
+        x = max(getattr(getattr(self.app, "_lateral", None), "winfo_width", lambda: 240)(), self.avatar.winfo_x() - bw - 6)
         y = max(0, self.avatar.winfo_y() + 8)
         self._balao.place(x=x, y=y)
         self._balao.lift()

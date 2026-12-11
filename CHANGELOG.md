@@ -3,6 +3,11 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
+## Em desenvolvimento — Adaptive UI (2026-12-11)
+- Gerenciador central de densidade automática, compacta, normal e confortável; preferência em `ui_densidade`.
+- Menu lateral recolhível e Radar com filtros avançados e indicadores recolhíveis, tabela expansível e ações no rodapé.
+- Diálogos centralizados na área útil do monitor; estilos TTK compartilhados.
+
 ## 3.3 — Estabilização Windows (2026-12-11)
 - Isolamento do cofre legado Windows e validação dos backends de criptografia.
 - Cancelamento de callbacks Tkinter e testes de regressão.
@@ -46,3 +51,4 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
 ## 2.4 — Dashboard (2026-12-10) · esquema 8
 ## 2.3 — Radar Licitei (2026-12-10) · esquema 7
 ## 2.2 — Base de conhecimento da IA e análise complementar · esquema 6
+

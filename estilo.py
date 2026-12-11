@@ -106,14 +106,15 @@ def centralizar(janela: tk.Toplevel, pai=None, largura=None, altura=None):
     janela.update_idletasks()
     w = largura or janela.winfo_reqwidth()
     h = altura or janela.winfo_reqheight()
-    sw, sh = janela.winfo_screenwidth(), janela.winfo_screenheight()
+    from responsive_layout import area_util
+    ox, oy, sw, sh = area_util(pai or janela)
     w, h = min(w, sw - 40), min(h, sh - 80)
     if pai is not None and pai.winfo_viewable():
         x = pai.winfo_rootx() + (pai.winfo_width() - w) // 2
         y = pai.winfo_rooty() + (pai.winfo_height() - h) // 2
     else:
-        x, y = (sw - w) // 2, (sh - h) // 2
-    janela.geometry(f"{w}x{h}+{max(x, 0)}+{max(y, 0)}")
+        x, y = ox + (sw - w) // 2, oy + (sh - h) // 2
+    janela.geometry(f"{w}x{h}+{max(ox, min(x, ox+sw-w))}+{max(oy, min(y, oy+sh-h))}")
 
 
 def agendar(widget, atraso, callback):
