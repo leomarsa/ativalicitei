@@ -3,6 +3,13 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
+## 3.3 — Estabilização Windows (2026-12-11)
+- Isolamento do cofre legado Windows e validação dos backends de criptografia.
+- Cancelamento de callbacks Tkinter e testes de regressão.
+- Instalador verifica o retorno; validação isolada em `validar.bat`.
+- 487 testes: 472 aprovados, 15 ignorados, zero falhas e erros.
+- Consulte `MEMORIA_AJUSTES.md` para continuidade do desenvolvimento.
+
 ## 3.3 — Sobre e Apoio ao Projeto (2026-12-11)
 - Nova janela **Sobre o AtivaLICITEI** (`sobre_ui.py`): logomarca oficial, avatar do Copiloto, versão atual, licença
   MIT, versão da estrutura do banco e botões WhatsApp, E-mail, GitHub, Documentação e Versões disponíveis.
