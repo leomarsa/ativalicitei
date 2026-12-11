@@ -44,259 +44,129 @@ O sistema trabalha com valores monetários em `Decimal` e diferencia margem sobr
 
 ## Galeria de telas
 
-Galeria reconstruída a partir dos arquivos PNG da pasta oficial `telas/`. Inclui capturas das versões 2.7, 2.8 e 2.9, além de três referências visuais e da logomarca oficial. As imagens ilustram diferentes etapas do desenvolvimento; não representam necessariamente a mesma versão da interface.
-
-### 01 — Identidade visual e Dashboard
-
-**Logomarca oficial**
+Capturas reais renovadas com dados demonstrativos em instalação isolada do AtivaLICITEI 3.3, sem credenciais ou dados de produção. O rodapé global apresenta **Desenvolvido por Leomar Soares de Almeida**. As janelas independentes mantêm a interface original.
 
 ![Logomarca oficial](telas/AtivaLICITEI_logo.png)
 
-**Dashboard — referência visual**
-
-![Dashboard — referência visual](telas/Dashboard%20AtivaLICITEI%20em%20azul-marinho.png)
+### 01 — Dashboard e apoio ao projeto
 
 **Dashboard**
 
-![Dashboard](telas/v28_01_dashboard.png)
-
-**Rodapé institucional**
-
-![Rodapé institucional](telas/v28_18_rodape_dica.png)
-
-### 01.1 — Sobre e Apoio ao Projeto (versão 3.3)
-
-**Botão ♡ Apoie o projeto no Dashboard, com dica**
-
-![Apoie o projeto no Dashboard](telas/dashboard_apoie_projeto.png)
+![Dashboard](telas/01_dashboard.png)
 
 **Sobre o AtivaLICITEI**
 
-![Sobre o AtivaLICITEI](telas/sobre_ativalicitei.png)
+![Sobre o AtivaLICITEI](telas/14_sobre.png)
 
-**Apoie o AtivaLICITEI — chave PIX copiada**
+**Apoie o projeto**
 
-![Apoie o AtivaLICITEI](telas/apoie_projeto.png)
+![Apoie o projeto](telas/15_apoie.png)
 
-### 02 — Radar Licitei e monitoramento por itens
+### 02 — Radar Licitei
 
-**Monitoramento de itens — referência visual**
+**Radar Licitei**
 
-![Monitoramento de itens — referência visual](telas/Monitoramento%20de%20itens%20no%20radar%20Licitei.png)
+![Radar Licitei](telas/02_radar.png)
 
-**Radar**
+**Detalhes e itens do edital**
 
-![Radar](telas/v28_02_radar.png)
+![Detalhes e itens do edital](telas/20_detalhes_radar.png)
 
-**Config monitoramento itens**
+**Importação de itens**
 
-![Config monitoramento itens](telas/v29_01_config_monitoramento_itens.png)
+![Importação de itens](telas/21_importacao_itens.png)
 
-**Busca itens progresso**
+**Monitoramento por itens**
 
-![Busca itens progresso](telas/v29_02_busca_itens_progresso.png)
+![Monitoramento por itens](telas/19_monitoramento_itens.png)
 
-**Busca itens resultado**
+### 03 — Gestão de licitações e custos
 
-![Busca itens resultado](telas/v29_03_busca_itens_resultado.png)
+**Licitações cadastradas**
 
-**Itens encontrados**
-
-![Itens encontrados](telas/v29_04_itens_encontrados.png)
-
-**Detalhes itens destacados**
-
-![Detalhes itens destacados](telas/v29_05_detalhes_itens_destacados.png)
-
-**Importacao preselecao**
-
-![Importacao preselecao](telas/v29_06_importacao_preselecao.png)
-
-**Licitações favoritas**
-
-![Licitações favoritas](telas/v29b_01_favoritas.png)
-
-**Copiar licitação para cotação**
-
-![Copiar licitação para cotação](telas/v29b_02_copiar_para_cotacao.png)
-
-**Itens selecionados**
-
-![Itens selecionados](telas/v29b_03_itens_marcados.png)
-
-**Regra de disputa**
-
-![Regra de disputa](telas/v29b_04_regra_disputa.png)
-
-### 03 — Gestão de licitações, cotações e custos
-
-**Licitacoes**
-
-![Licitacoes](telas/v28_04_licitacoes.png)
+![Licitações cadastradas](telas/03_licitacoes.png)
 
 **Fornecedores**
 
-![Fornecedores](telas/v28_05_fornecedores.png)
+![Fornecedores](telas/04_fornecedores.png)
 
-**Cotacoes**
+**Mapa de cotação**
 
-![Cotacoes](telas/v28_03_cotacoes.png)
+![Mapa de cotação](telas/05_mapa_cotacao.png)
 
-**Despesas**
+**Composição de custos**
 
-![Despesas](telas/v28_06_despesas.png)
+![Composição de custos](telas/16_despesas.png)
 
-**Analise ia**
+### 04 — Inteligência artificial
 
-![Analise ia](telas/v28_07_analise_ia.png)
+**Diagnóstico estratégico**
 
-### 03.1 — Mapa de cotação inteligente (versão 3.0)
+![Diagnóstico estratégico](telas/06_analise_ia.png)
 
-**Itens idênticos, cores pelo desconto sobre o teto e progresso das cotações**
+**Cenários de margem**
 
-![Mapa de cotação v3.0](telas/v30_01_mapa_cotacao.png)
+![Cenários de margem](telas/23_margens.png)
 
-**Edição de fornecedor e preço direto na tabela (Tab avança)**
+**Configuração de provedores**
 
-![Edição na tabela](telas/v30_02_edicao_na_tabela.png)
+![Configuração de provedores](telas/22_configuracoes_ia.png)
 
-**Visão Resultado: menor preço, desconto, referência e custos visíveis**
+**Copiloto IA**
 
-![Visão Resultado](telas/v30_05_visao_resultado.png)
+![Copiloto IA](telas/18_copiloto.png)
 
-**Preços homologados no Compras.gov.br pelo código CATMAT**
+**Agente de IA**
 
-![Preços de referência](telas/v30_06_referencias_compras.png)
+![Agente de IA](telas/10_agente_ia.png)
 
-**Pedido de cotação aos fornecedores**
+### 05 — Automação e WhatsApp
 
-![Pedido de cotação](telas/v30_07_pedido_cotacao.png)
+**Central de automações**
 
-**Detalhes da cotação: data, validade vencida e frete**
+![Central de automações](telas/07_automacoes.png)
 
-![Dica da cotação](telas/v30_08_dica_cotacao.png)
+**Cadastro de automação**
 
-### 04 — Automações, Worker e agente de IA
-
-**Automacoes central**
-
-![Automacoes central](telas/v28_08_automacoes_central.png)
-
-**Cadastro automacao**
-
-![Cadastro automacao](telas/v28_09_cadastro_automacao.png)
-
-**Cadastro filtros**
-
-![Cadastro filtros](telas/v28_10_cadastro_filtros.png)
-
-**Cadastro automacao produtos**
-
-![Cadastro automacao produtos](telas/v29_07_cadastro_automacao_produtos.png)
-
-**Cadastro envio ia**
-
-![Cadastro envio ia](telas/v28_11_cadastro_envio_ia.png)
-
-**Execucao progresso**
-
-![Execucao progresso](telas/v28_12_execucao_progresso.png)
+![Cadastro de automação](telas/08_cadastro_automacao.png)
 
 **Worker**
 
-![Worker](telas/v28_13_worker.png)
+![Worker](telas/17_worker.png)
 
-**Agente ia**
+**Histórico**
 
-![Agente ia](telas/v28_15_agente_ia.png)
+![Histórico](telas/11_historico.png)
 
-**Historico**
+**WhatsApp Connect**
 
-![Historico](telas/v28_16_historico.png)
+![WhatsApp Connect](telas/09_whatsapp.png)
 
-### 05 — WhatsApp Connect
+### 06 — Configurações e segurança
 
-**Whatsapp**
+**Configurações gerais**
 
-![Whatsapp](telas/v28_14_whatsapp.png)
+![Configurações gerais](telas/12_configuracoes.png)
 
-**Whatsapp inicial**
+**Segurança e credenciais**
 
-![Whatsapp inicial](telas/v27_1_whatsapp_inicial.png)
+![Segurança e credenciais](telas/13_credenciais.png)
 
-**Whatsapp configurado**
+### 07 — Referências visuais para próximas funcionalidades
 
-![Whatsapp configurado](telas/v27_2_whatsapp_configurado.png)
+Mockups conceituais, não capturas da aplicação em execução.
 
-**Autorizados**
+**Alerta de internet offline**
 
-![Autorizados](telas/v27_3_autorizados.png)
+![Alerta de internet offline](telas/24_mockup_offline.png)
 
-**Mensagens**
+**Backup e restauração**
 
-![Mensagens](telas/v27_4_mensagens.png)
+![Backup e restauração](telas/24_mockup_backup.png)
 
-### 06 — Configurações
+**Central de Conectividade**
 
-**Configuracoes**
-
-![Configuracoes](telas/v28_17_configuracoes.png)
-
-### 06.1 — Segurança e Credenciais (versão 3.2)
-
-**Credenciais cifradas e sempre mascaradas, com status da criptografia e da conexão**
-
-![Segurança e Credenciais](telas/v32_01_seguranca_credenciais.png)
-
-**Cadastro com campo mascarado**
-
-![Cadastrar credencial](telas/v32_02_cadastrar_credencial.png)
-
-### 07 — Capturas complementares da versão 2.7
-
-**Automacoes**
-
-![Automacoes](telas/v27_5_automacoes.png)
-
-**Worker**
-
-![Worker](telas/v27_7_worker.png)
-
-**Agente**
-
-![Agente](telas/v27_8_agente.png)
-
-**Historico**
-
-![Historico](telas/v27_9_historico.png)
-
-### 08 — Copiloto AtivaLICITEI (versão 3.1)
-
-**Avatar flutuante acima do rodapé com dica contextual**
-
-![Avatar do Copiloto com dica](telas/v31_01_avatar_balao.png)
-
-**Painel integrado: contexto do item, ponto de atenção e ações rápidas**
-
-![Painel do Copiloto](telas/v31_02_painel_copiloto.png)
-
-**Comparação de fornecedores (custo total, frete, garantia, prazo e atendimento ao edital)**
-
-![Comparar fornecedores](telas/v31_03_comparar_fornecedores.png)
-
-**Resposta da IA separando dados confirmados, hipóteses, recomendações e pendências**
-
-![Resposta da IA](telas/v31_04_resposta_ia.png)
-
-**Análise financeira com os números do motor Python (margens de 10, 20 e 30 %)**
-
-![Análise financeira](telas/v31_05_analise_financeira.png)
-
-**Configurações do Copiloto**
-
-![Configurações do Copiloto](telas/v31_06_configuracoes.png)
-
-Mockup original de referência: [Copiloto AtivaLICITEI no painel de cotações](telas/Copiloto%20AtivaLICITEI%20no%20painel%20de%20cota%C3%A7%C3%B5es.png).
+![Central de Conectividade](telas/25_mockup_central_conectividade.png)
 
 ## Instalação (Windows)
 
@@ -619,11 +489,9 @@ edital. Guia: [docs/MONITORAMENTO_ITENS.md](docs/MONITORAMENTO_ITENS.md).
 - **★ Favoritas (n)** no topo do Radar (ou clique no cartão Favoritas) lista todas as favoritas guardadas; a opção
   **★ Somente favoritas** filtra o resultado atual; nos detalhes há o botão **☆ Favoritar**.
 
-![Favoritas](telas/v29b_01_favoritas.png)
 
-![Copiar para cotação — itens marcados](telas/v29b_03_itens_marcados.png)
+![Importação e seleção de itens](telas/21_importacao_itens.png)
 
-![Regra de disputa perguntada ao criar](telas/v29b_04_regra_disputa.png)
 
 ## Cadastro de Automações e Radar Automático (versão 2.8)
 
