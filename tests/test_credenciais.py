@@ -54,7 +54,7 @@ class TestCriptografia(Base):
         C.salvar("openai", FICTICIA)
         self.assertEqual(C.obter("openai"), FICTICIA)
         r = database.conexao().execute("SELECT * FROM credenciais_api").fetchone()
-        self.assertEqual(r["metodo_criptografia"], "aes-256-gcm+arquivo-local")
+        self.assertEqual(r["metodo_criptografia"], "dpapi+aes-256-gcm" if C._windows() else "aes-256-gcm+arquivo-local")
         self.assertTrue(bytes(r["valor_criptografado"]).startswith(C.CABECALHO))
         self.assertNotIn(FICTICIA.encode(), self.bytes_banco())
         self.assertNotIn(b"FICTICIA", self.bytes_banco())
@@ -96,7 +96,12 @@ class TestCriptografia(Base):
     def test_chave_mestra_perdida(self):
         C.salvar("openai", FICTICIA)
         C.esquecer_chave_em_memoria()
-        os.remove(C._arquivo_mestra())
+        if C._windows():
+            con = database.conexao()
+            with con:
+                con.execute("UPDATE credenciais_chave_mestra SET chave_protegida = ?", (b"DPAPI invalid",))
+        else:
+            os.remove(C._arquivo_mestra())
         with self.assertRaises(C.ErroCredencial):
             C.obter("openai")
         self.assertTrue(C.listar()[0]["integridade"].startswith("ilegível"))

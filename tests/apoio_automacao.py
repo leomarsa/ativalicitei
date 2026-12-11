@@ -7,6 +7,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(AQUI))
@@ -65,6 +66,22 @@ class BaseBanco(unittest.TestCase):
 
     def setUp(self):
         self.dir = tempfile.mkdtemp()
+        import segredos
+        cofre = {}
+        # O Gerenciador de Credenciais do Windows não é isolado por APPDATA.
+        for nome, fn in (
+            ("_cred_ler", lambda n: cofre.get(n)),
+            ("_cred_gravar", lambda n, v: cofre.__setitem__(n, v) or True),
+            ("_cred_apagar", lambda n: cofre.pop(n, None)),
+        ):
+            patch = mock.patch.object(segredos, nome, fn)
+            patch.start()
+            self.addCleanup(patch.stop)
+        env = mock.patch.dict(os.environ, {})
+        env.start()
+        self.addCleanup(env.stop)
+        for chave in segredos.VARIAVEIS.values():
+            os.environ.pop(chave, None)
         database.fechar()
         self._bk = database.BACKUP_DIR
         database.BACKUP_DIR = self.dir

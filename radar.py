@@ -102,7 +102,12 @@ class Tarefa:
                 self.fila.put(("erro", exc))
 
         threading.Thread(target=rodar, daemon=True).start()
-        widget.after(100, self._ler)
+        def ao_destruir(evento):
+            if evento.widget is widget:
+                self.cancelar.set()
+                self.ativa = False
+        widget.bind("<Destroy>", ao_destruir, add="+")
+        E.agendar(widget, 100, self._ler)
 
     def _ler(self):
         try:
@@ -131,7 +136,7 @@ class Tarefa:
             pass
         if ultimo_prog and self.ao_progresso:
             self.ao_progresso(ultimo_prog)
-        self.widget.after(120, self._ler)
+        E.agendar(self.widget, 120, self._ler)
 
 
 def cartao(pai, titulo, icone, cor_icone, cor_fundo):

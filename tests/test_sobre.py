@@ -143,7 +143,7 @@ class TestJanelaSobre(BaseBanco):
         import sobre_ui
         d = sobre_ui.abrir(self.raiz, "3.3", apoio=True)
         self.girar(10)
-        self.assertEqual(d.focus_get(), d.bt_pix)
+        self.assertEqual(d.focus_lastfor(), d.bt_pix)
         self.assertLessEqual(d.winfo_height(), d.winfo_screenheight())
         # chamar de novo com apoio=True apenas destaca o card na mesma janela
         self.assertIs(sobre_ui.abrir(self.raiz, "3.3", apoio=True), d)
@@ -215,7 +215,7 @@ class TestSobreNoApp(BaseBanco):
         self.girar(10)
         d = sobre_ui._instancia
         self.assertIsNotNone(d)
-        self.assertEqual(d.focus_get(), d.bt_pix)                 # abriu destacando a contribuição
+        self.assertEqual(d.focus_lastfor(), d.bt_pix)                 # abriu destacando a contribuição
         self.assertIn(main_versao(), d.lb_versao.cget("text"))
         d.fechar()
         self.girar()

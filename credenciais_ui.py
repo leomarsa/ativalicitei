@@ -67,7 +67,7 @@ class AbaCredenciais(ttk.Frame):
         ttk.Button(bt2, text="Eventos", command=self.ver_eventos).pack(side="left")
         self.lb_status = ttk.Label(self, text="", style="Suave.TLabel")
         self.lb_status.grid(row=6, column=0, sticky="w", pady=(6, 0))
-        self._after = self.after(200, self._ler_fila)
+        self._after = E.agendar(self, 200, self._ler_fila)
         self.carregar()
 
     # ------------------------------------------------------------ dados
@@ -146,7 +146,7 @@ class AbaCredenciais(ttk.Frame):
         except queue.Empty:
             pass
         try:
-            self._after = self.after(250, self._ler_fila)
+            self._after = E.agendar(self, 250, self._ler_fila)
         except tk.TclError:
             pass
 

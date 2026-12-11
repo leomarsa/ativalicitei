@@ -90,9 +90,9 @@ class Copiloto:
         self.menu.add_separator()
         self.menu.add_command(label="Configurações do Copiloto…", command=self.configurar)
         app.bind("<Configure>", self._janela_mudou, add="+")
-        self._after_fila = app.after(300, self._ler_fila)
+        self._after_fila = E.agendar(app, 300, self._ler_fila)
         app.bind("<Destroy>", self._destruida, add="+")
-        app.after(800, self.atualizar_visibilidade)
+        E.agendar(app, 800, self.atualizar_visibilidade)
 
     # ------------------------------------------------------------ posição e visibilidade
     def _offset(self):
@@ -330,7 +330,7 @@ class Copiloto:
         except queue.Empty:
             pass
         try:
-            self._after_fila = self.app.after(200, self._ler_fila)
+            self._after_fila = E.agendar(self.app, 200, self._ler_fila)
         except tk.TclError:
             pass
 

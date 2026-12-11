@@ -49,8 +49,13 @@ if errorlevel 1 (
 )
 
 echo.
-echo Testando o modulo de calculos ...
-".venv\Scripts\python.exe" -m unittest discover -s tests
+echo Validando a aplicacao ...
+call validar.bat
+if errorlevel 1 (
+  echo Dependencias instaladas, mas a validacao falhou.
+  pause
+  exit /b 1
+)
 echo.
 echo Instalacao concluida. Use iniciar.bat para abrir o AtivaLICITEI.
 pause

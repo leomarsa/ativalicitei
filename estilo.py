@@ -116,6 +116,48 @@ def centralizar(janela: tk.Toplevel, pai=None, largura=None, altura=None):
     janela.geometry(f"{w}x{h}+{max(x, 0)}+{max(y, 0)}")
 
 
+def agendar(widget, atraso, callback):
+    """Agenda no Tk e cancela automaticamente ao destruir o widget."""
+    if not hasattr(widget, "_ativa_agendamentos"):
+        widget._ativa_agendamentos = set()
+        def ao_destruir(evento):
+            if evento.widget is widget:
+                for ident in tuple(widget._ativa_agendamentos):
+                    try:
+                        widget.after_cancel(ident)
+                    except tk.TclError:
+                        pass
+                widget._ativa_agendamentos.clear()
+        widget.bind("<Destroy>", ao_destruir, add="+")
+    def executar():
+        widget._ativa_agendamentos.discard(ident)
+        if widget.winfo_exists():
+            callback()
+    ident = widget.after(atraso, executar)
+    widget._ativa_agendamentos.add(ident)
+    return ident
+
+
+def cancelar_agendamentos(widget):
+    """Cancela callbacks Tcl registrados pelo widget e seus descendentes."""
+    try:
+        comandos = {}
+        pendentes = [widget]
+        while pendentes:
+            atual = pendentes.pop()
+            comandos.update({nome: atual for nome in (getattr(atual, "_tclCommands", None) or ())})
+            pendentes.extend(atual.winfo_children())
+        for ident in widget.tk.splitlist(widget.tk.call("after", "info")):
+            try:
+                info = widget.tk.splitlist(widget.tk.call("after", "info", ident))
+                if info and info[0] in comandos:
+                    comandos[info[0]].after_cancel(ident)
+            except tk.TclError:
+                pass
+    except tk.TclError:
+        pass
+
+
 class Dialogo(tk.Toplevel):
     """Janela modal padrão (fundo claro, centralizada, Esc fecha)."""
 
@@ -127,6 +169,10 @@ class Dialogo(tk.Toplevel):
         self.transient(master.winfo_toplevel())
         self.bind("<Escape>", lambda e: self.destroy())
         self._dimensoes = (largura, altura)
+
+    def destroy(self):
+        cancelar_agendamentos(self)
+        super().destroy()
 
     def mostrar(self):
         centralizar(self, self.master.winfo_toplevel(), *self._dimensoes)
@@ -244,7 +290,7 @@ def em_segundo_plano(widget, tarefa, ao_concluir, ao_falhar=None, intervalo=120)
             ok, valor = fila.get_nowait()
         except queue.Empty:
             try:
-                widget.after(intervalo, verificar)
+                agendar(widget, intervalo, verificar)
             except tk.TclError:
                 pass
             return
@@ -259,7 +305,7 @@ def em_segundo_plano(widget, tarefa, ao_concluir, ao_falhar=None, intervalo=120)
             ao_falhar(valor)
 
     threading.Thread(target=rodar, daemon=True).start()
-    widget.after(intervalo, verificar)
+    agendar(widget, intervalo, verificar)
 
 
 def abrir_no_sistema(caminho):

@@ -1317,6 +1317,10 @@ class App(tk.Tk):
         if E.confirmar(self, "Sair", msg):
             self.sair()
 
+    def destroy(self):
+        E.cancelar_agendamentos(self)
+        super().destroy()
+
     def sair(self):
         if self._confirmar_descarte():
             database.fechar()
