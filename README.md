@@ -44,7 +44,7 @@ O sistema trabalha com valores monetários em `Decimal` e diferencia margem sobr
 
 ## Galeria de telas
 
-Galeria reconstruída a partir dos arquivos PNG da pasta oficial `telas/`. Inclui capturas das versões 2.7, 2.8 e 2.9, além de duas referências visuais e da logomarca oficial. As imagens ilustram diferentes etapas do desenvolvimento; não representam necessariamente a mesma versão da interface.
+Galeria reconstruída a partir dos arquivos PNG da pasta oficial `telas/`. Inclui capturas das versões 2.7, 2.8 e 2.9, além de três referências visuais e da logomarca oficial. As imagens ilustram diferentes etapas do desenvolvimento; não representam necessariamente a mesma versão da interface.
 
 ### 01 — Identidade visual e Dashboard
 
@@ -219,6 +219,12 @@ Galeria reconstruída a partir dos arquivos PNG da pasta oficial `telas/`. Inclu
 **Historico**
 
 ![Historico](telas/v27_9_historico.png)
+
+### 08 — Copiloto AtivaLICITEI (proposta visual)
+
+Assistente contextual flutuante com avatar, sugestões para cotações, comparação e pesquisa de fornecedores e análise de itens. Mockup de referência para implementação; não representa uma funcionalidade já entregue.
+
+![Copiloto AtivaLICITEI com avatar flutuante](telas/Copiloto%20AtivaLICITEI%20no%20painel%20de%20cota%C3%A7%C3%B5es.png)
 
 ## Instalação (Windows)
 
