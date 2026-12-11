@@ -44,98 +44,181 @@ O sistema trabalha com valores monetários em `Decimal` e diferencia margem sobr
 
 ## Galeria de telas
 
-As imagens abaixo são **referências visuais e mockups**, não capturas certificadas da versão atual. Alguns componentes, incluindo o dashboard com widgets de clima, horário e câmbio, representam o design planejado.
+Galeria reconstruída a partir dos arquivos PNG da pasta oficial `telas/`. Inclui capturas das versões 2.7, 2.8 e 2.9, além de duas referências visuais e da logomarca oficial. As imagens ilustram diferentes etapas do desenvolvimento; não representam necessariamente a mesma versão da interface.
 
-### 01 — Dashboard executivo
+### 01 — Identidade visual e Dashboard
 
-Visão geral projetada com indicadores comerciais, agenda, oportunidades e widgets de clima, hora local e dólar.
+**Logomarca oficial**
 
-![Dashboard executivo do AtivaLICITEI](telas/Painel%20AtivaLICITEI%20com%20clima%2C%20hora%20e%20d%C3%B3lar.png)
+![Logomarca oficial](telas/AtivaLICITEI_logo.png)
 
-### 02 — Radar Licitei
+**Dashboard — referência visual**
 
-Pesquisa simplificada por estado e município, filtros e acesso às oportunidades de compras governamentais.
+![Dashboard — referência visual](telas/Dashboard%20AtivaLICITEI%20em%20azul-marinho.png)
 
-![Radar Licitei](telas/Radar%20Licitei%20para%20compras%20p%C3%BAblicas.png)
+**Dashboard**
 
-### 03 — Detalhes da licitação
+![Dashboard](telas/v28_01_dashboard.png)
 
-Visualização do objeto, órgão, prazos, valores, produtos, serviços e documentos vinculados.
+**Rodapé institucional**
 
-![Detalhes da licitação e itens](telas/Detalhes%20do%20preg%C3%A3o_%20pain%C3%A9is%20interativos%20e%20LED.png)
+![Rodapé institucional](telas/v28_18_rodape_dica.png)
 
-### 04 — Mapa de cotação
+### 02 — Radar Licitei e monitoramento por itens
 
-Comparação de fornecedores, composição de custos, precificação e simulação de lance.
+**Monitoramento de itens — referência visual**
 
-![Mapa de cotação](img/Mapa%20de%20cota%C3%A7%C3%A3o%20AtivaLICITEI.png)
+![Monitoramento de itens — referência visual](telas/Monitoramento%20de%20itens%20no%20radar%20Licitei.png)
 
-### 05 — Análise estratégica com IA
+**Radar**
 
-Parecer de viabilidade, identificação de riscos e suporte à decisão comercial.
+![Radar](telas/v28_02_radar.png)
 
-![Análise estratégica com IA](telas/An%C3%A1lise%20estrat%C3%A9gica%20de%20licita%C3%A7%C3%A3o%20com%20IA-1.png)
+**Config monitoramento itens**
 
-### 06 — Simulação de margens
+![Config monitoramento itens](telas/v29_01_config_monitoramento_itens.png)
 
-Cenários de rentabilidade de 10%, 20% e 30%, com limites de negociação e lucro projetado.
+**Busca itens progresso**
 
-![Simulação de margens](telas/Simula%C3%A7%C3%A3o%20de%20margens%20em%20licita%C3%A7%C3%A3o-2.png)
+![Busca itens progresso](telas/v29_02_busca_itens_progresso.png)
 
-### 07 — Menu lateral e rodapé global (versão 2.8)
+**Busca itens resultado**
 
-Menu na ordem Dashboard, Radar Licitei, Licitações, Fornecedores, Cotações, Despesas, Análise IA, Relatórios,
-Automações, WhatsApp Connect e Configurações, com o botão **Sair** abaixo de uma linha divisória. O rodapé único
-mostra o banco à esquerda, o crédito **Desenvolvido por https://lsabrasil.com.br** (clicável) no centro e as
-estatísticas do banco à direita.
+![Busca itens resultado](telas/v29_03_busca_itens_resultado.png)
 
-![Dashboard com o menu lateral e o rodapé](telas/v28_01_dashboard.png)
-
-![Radar Licitei](telas/v28_02_radar.png)
-
-![Mapa de cotação](telas/v28_03_cotacoes.png)
-
-![Fornecedores](telas/v28_05_fornecedores.png)
-
-### 08 — Central de Automações
-
-![Central de Automações](telas/v28_08_automacoes_central.png)
-
-### 09 — Cadastro de automação
-
-![Cadastro de automação — dados e palavras-chave](telas/v28_09_cadastro_automacao.png)
-
-![Cadastro de automação — filtros, fonte e frequência](telas/v28_10_cadastro_filtros.png)
-
-![Cadastro de automação — envio, destinatários, IA e ações](telas/v28_11_cadastro_envio_ia.png)
-
-### 10 — Execução manual com progresso real
-
-![Execução com barra de progresso](telas/v28_12_execucao_progresso.png)
-
-### 11 — Worker, WhatsApp Connect, Agente de IA e Histórico
-
-![Worker](telas/v28_13_worker.png)
-
-![WhatsApp Connect](telas/v28_14_whatsapp.png)
-
-![Agente de IA](telas/v28_15_agente_ia.png)
-
-![Histórico](telas/v28_16_historico.png)
-
-### 12 — Monitoramento de licitações por itens (versão 2.9)
-
-![Configurações do Radar — Monitoramento de itens](telas/v29_01_config_monitoramento_itens.png)
-
-![Pesquisa por objeto e itens com os resultados compatíveis](telas/v29_03_busca_itens_resultado.png)
+**Itens encontrados**
 
 ![Itens encontrados](telas/v29_04_itens_encontrados.png)
 
-![Detalhes com o item compatível destacado](telas/v29_05_detalhes_itens_destacados.png)
+**Detalhes itens destacados**
 
-![Importação com os itens compatíveis pré-selecionados](telas/v29_06_importacao_preselecao.png)
+![Detalhes itens destacados](telas/v29_05_detalhes_itens_destacados.png)
 
-![Produtos monitorados no cadastro de automação](telas/v29_07_cadastro_automacao_produtos.png)
+**Importacao preselecao**
+
+![Importacao preselecao](telas/v29_06_importacao_preselecao.png)
+
+**Licitações favoritas**
+
+![Licitações favoritas](telas/v29b_01_favoritas.png)
+
+**Copiar licitação para cotação**
+
+![Copiar licitação para cotação](telas/v29b_02_copiar_para_cotacao.png)
+
+**Itens selecionados**
+
+![Itens selecionados](telas/v29b_03_itens_marcados.png)
+
+**Regra de disputa**
+
+![Regra de disputa](telas/v29b_04_regra_disputa.png)
+
+### 03 — Gestão de licitações, cotações e custos
+
+**Licitacoes**
+
+![Licitacoes](telas/v28_04_licitacoes.png)
+
+**Fornecedores**
+
+![Fornecedores](telas/v28_05_fornecedores.png)
+
+**Cotacoes**
+
+![Cotacoes](telas/v28_03_cotacoes.png)
+
+**Despesas**
+
+![Despesas](telas/v28_06_despesas.png)
+
+**Analise ia**
+
+![Analise ia](telas/v28_07_analise_ia.png)
+
+### 04 — Automações, Worker e agente de IA
+
+**Automacoes central**
+
+![Automacoes central](telas/v28_08_automacoes_central.png)
+
+**Cadastro automacao**
+
+![Cadastro automacao](telas/v28_09_cadastro_automacao.png)
+
+**Cadastro filtros**
+
+![Cadastro filtros](telas/v28_10_cadastro_filtros.png)
+
+**Cadastro automacao produtos**
+
+![Cadastro automacao produtos](telas/v29_07_cadastro_automacao_produtos.png)
+
+**Cadastro envio ia**
+
+![Cadastro envio ia](telas/v28_11_cadastro_envio_ia.png)
+
+**Execucao progresso**
+
+![Execucao progresso](telas/v28_12_execucao_progresso.png)
+
+**Worker**
+
+![Worker](telas/v28_13_worker.png)
+
+**Agente ia**
+
+![Agente ia](telas/v28_15_agente_ia.png)
+
+**Historico**
+
+![Historico](telas/v28_16_historico.png)
+
+### 05 — WhatsApp Connect
+
+**Whatsapp**
+
+![Whatsapp](telas/v28_14_whatsapp.png)
+
+**Whatsapp inicial**
+
+![Whatsapp inicial](telas/v27_1_whatsapp_inicial.png)
+
+**Whatsapp configurado**
+
+![Whatsapp configurado](telas/v27_2_whatsapp_configurado.png)
+
+**Autorizados**
+
+![Autorizados](telas/v27_3_autorizados.png)
+
+**Mensagens**
+
+![Mensagens](telas/v27_4_mensagens.png)
+
+### 06 — Configurações
+
+**Configuracoes**
+
+![Configuracoes](telas/v28_17_configuracoes.png)
+
+### 07 — Capturas complementares da versão 2.7
+
+**Automacoes**
+
+![Automacoes](telas/v27_5_automacoes.png)
+
+**Worker**
+
+![Worker](telas/v27_7_worker.png)
+
+**Agente**
+
+![Agente](telas/v27_8_agente.png)
+
+**Historico**
+
+![Historico](telas/v27_9_historico.png)
 
 ## Instalação (Windows)
 
