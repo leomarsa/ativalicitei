@@ -60,6 +60,9 @@ def aplicar_estilo(root: tk.Tk) -> ttk.Style:
     st.configure("TRadiobutton", background=FUNDO)
     st.configure("Branco.TRadiobutton", background=BRANCO)
     st.configure("TCheckbutton", background=FUNDO)
+    st.configure("Branco.TCheckbutton", background=BRANCO)
+    st.configure("Progresso.Horizontal.TProgressbar", background=VERDE_PETROLEO, troughcolor="#E3EAF0",
+                 bordercolor=BORDA, lightcolor=VERDE_PETROLEO, darkcolor=VERDE_PETROLEO)
 
     # Botões
     st.configure("TButton", padding=(12, 6), relief="solid", borderwidth=1, background=BRANCO,
@@ -267,4 +270,3 @@ def abrir_no_sistema(caminho):
         subprocess.Popen(["open", caminho])
     else:
         subprocess.Popen(["xdg-open", caminho])
-

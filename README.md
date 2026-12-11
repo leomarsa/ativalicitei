@@ -136,6 +136,32 @@ Galeria reconstruída a partir dos arquivos PNG da pasta oficial `telas/`. Inclu
 
 ![Analise ia](telas/v28_07_analise_ia.png)
 
+### 03.1 — Mapa de cotação inteligente (versão 3.0)
+
+**Itens idênticos, cores pelo desconto sobre o teto e progresso das cotações**
+
+![Mapa de cotação v3.0](telas/v30_01_mapa_cotacao.png)
+
+**Edição de fornecedor e preço direto na tabela (Tab avança)**
+
+![Edição na tabela](telas/v30_02_edicao_na_tabela.png)
+
+**Visão Resultado: menor preço, desconto, referência e custos visíveis**
+
+![Visão Resultado](telas/v30_05_visao_resultado.png)
+
+**Preços homologados no Compras.gov.br pelo código CATMAT**
+
+![Preços de referência](telas/v30_06_referencias_compras.png)
+
+**Pedido de cotação aos fornecedores**
+
+![Pedido de cotação](telas/v30_07_pedido_cotacao.png)
+
+**Detalhes da cotação: data, validade vencida e frete**
+
+![Dica da cotação](telas/v30_08_dica_cotacao.png)
+
 ### 04 — Automações, Worker e agente de IA
 
 **Automacoes central**
@@ -279,6 +305,8 @@ C:\AtivaLICITEI\
 ├── radar_ia.py        Radar Licitei: "Analisar Edital com IA" (texto dos documentos + provedores existentes)
 ├── radar.py           Radar Licitei: telas de busca, detalhes, importação e configurações
 ├── radar_itens.py     Radar Licitei: monitoramento por itens (produtos, correspondência, cache e pesquisa)
+├── mapa_cotacao.py    Mapa de cotação v3.0: idênticos, edição rápida, progresso, referências e pedidos (sem interface)
+├── mapa_cotacao_ui.py Mapa de cotação v3.0: edição na tabela, dicas, preços de referência e pedido de cotação
 ├── whatsapp_api.py    cliente da Evolution API v2 (validação de URL, erros, envio de texto/PDF, webhook)
 ├── whatsapp_dados.py  configuração, números autorizados, fila de envio com deduplicação e histórico
 ├── whatsapp_webhook.py  receptor do webhook (token) e consulta periódica de mensagens
@@ -411,6 +439,41 @@ Cores: verde (margem desejada), amarelo (aceitável), laranja (abaixo da mínima
 - Todos os provedores recebem as mesmas instruções e os mesmos dados. As chaves ficam protegidas pelo Windows (DPAPI) em `%APPDATA%\AtivaLICITEI`; as variáveis `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY` e `OPENAI_API_KEY` têm prioridade. Nomes de fornecedores, CNPJ, órgão, endereços completos, placas e observações não são enviados. Números são sempre do Python; valor em R$ citado pela IA que não exista nos cálculos é sinalizado. A chamada roda em segundo plano.
 
 Nenhum lance é enviado automaticamente. A participação e cada lance exigem validação humana.
+
+## Mapa de cotação inteligente (versão 3.0)
+
+Melhorias para cotar os itens mais rápido, sem valores inventados. Guia: [docs/MAPA_COTACAO.md](docs/MAPA_COTACAO.md).
+
+- **Itens idênticos** (mesma descrição e unidade) recebem o grupo **G1, G2…** na coluna *Idênt.*. Cote um item e
+  use *Ferramentas › Replicar cotações para os itens idênticos* (ou aceite a pergunta ao salvar). Na edição direta,
+  a opção **Replicar em idênticos** repete fornecedor/preço só nos itens que estavam iguais ou vazios naquela
+  posição: um preço diferente já informado nunca é sobrescrito. Custos, percentuais e preços de venda não mudam.
+- **Edição direta na tabela**: duplo clique em *Fornecedor 1/2/3* ou *Cotação 1/2/3*; **Tab** grava e avança
+  (Fornecedor 1 → Cotação 1 → … → próximo item), **Shift+Tab** volta, **Enter** grava, **Esc** cancela. Preço exige
+  fornecedor; apagar o preço deixa “não informado” (nunca zero). A lista de fornecedores mostra primeiro os
+  sugeridos pelo histórico.
+- **Cores pelo desconto do menor preço sobre o teto** e coluna **Desc. s/ teto** = (teto − menor) ÷ teto:
+  verde (folga), amarelo (desconto menor que a *margem mínima de referência* configurada), laranja (preço mínimo
+  calculado acima do teto) e vermelho (menor preço acima do teto). Sem preço ou sem teto, a linha fica sem cor.
+- **Progresso** “x de y itens cotados” com barra, e filtros **Sem cotação**, **Só 1 fornecedor**, **Cotação
+  vencida** e **Itens idênticos**. **Visões** de colunas: *Cotação*, *Resultado* (custos e venda visíveis) e
+  *Completa*. Parar o mouse sobre a descrição mostra o texto completo; sobre a cotação, marca, prazo, data,
+  validade e frete.
+- Na aba **Cotações**: *Data da cotação*, *Válida até* (calculada só quando o fornecedor informa o prazo em dias,
+  ex.: “30 dias”) e *Valor do frete*. Cotação vencida aparece com ⌛ e no aviso do mapa. O frete informado é
+  registro do fornecedor: o custo de frete continua sendo lançado em Composição de custos/Logística.
+- **Sugestão de fornecedores** pelo histórico de cotações de itens semelhantes (nome, preço cotado e licitação).
+- **Preços de referência** (*Ferramentas › Preços de referência do item*): preços **homologados** no Compras.gov.br
+  (API oficial *Pesquisa de Preço*, pelo código CATMAT/CATSER, filtro de UF e período) e valores **estimados** de
+  itens semelhantes nos editais já lidos pelo Radar (PNCP). O usuário marca as amostras; mínimo, mediana e máximo
+  são calculados em Python e a mediana aparece na coluna **Ref. mercado** (“est.” = estimado). Referência não é
+  custo de aquisição nem preço de venda.
+- **Pedido de cotação** (*Ferramentas › Gerar pedido de cotação*): PDF e Excel por fornecedor com item,
+  descrição, unidade e quantidade (teto, custos e margens não são enviados) e prazo de resposta. Opcionalmente abre
+  o e-mail pronto no programa de e-mail do usuário ou coloca o PDF na fila do **WhatsApp Connect**, somente para
+  números autorizados e após confirmação. *Pedidos de cotação enviados* lista prazo e situação e avisa os atrasados.
+- Banco: migração **16** (colunas `data_cotacao`, `validade_ate`, `frete_valor` em `cotacoes`; `codigo_catalogo`
+  em `itens`; tabelas `referencias_preco` e `pedidos_cotacao`). Nenhum dado existente é alterado.
 
 ## Monitoramento de licitações por itens (versão 2.9)
 

@@ -996,6 +996,40 @@ MIGRACOES[15] = """
     ALTER TABLE automacao_vistos ADD COLUMN itens TEXT NOT NULL DEFAULT '';
 """
 
+# v16 - Mapa de cotação: validade/data/frete por cotação, código de catálogo do item,
+#       preços de referência (Radar/Compras.gov.br) e pedidos de cotação enviados aos fornecedores
+MIGRACOES[16] = """
+    ALTER TABLE cotacoes ADD COLUMN data_cotacao TEXT NOT NULL DEFAULT '';      -- AAAA-MM-DD ('' = não informado)
+    ALTER TABLE cotacoes ADD COLUMN validade_ate TEXT NOT NULL DEFAULT '';      -- AAAA-MM-DD ('' = não informado)
+    ALTER TABLE cotacoes ADD COLUMN frete_valor TEXT;                           -- frete informado (NULL = não informado)
+    ALTER TABLE itens ADD COLUMN codigo_catalogo TEXT NOT NULL DEFAULT '';      -- CATMAT/CATSER (opcional)
+    CREATE TABLE IF NOT EXISTS referencias_preco (
+        item_id        INTEGER NOT NULL REFERENCES itens(id) ON DELETE CASCADE,
+        fonte          TEXT NOT NULL,               -- 'compras' (preços homologados) | 'radar' (valores estimados)
+        codigo         TEXT NOT NULL DEFAULT '',
+        amostras       INTEGER NOT NULL DEFAULT 0,
+        minimo         TEXT,
+        mediana        TEXT,
+        maximo         TEXT,
+        detalhes       TEXT NOT NULL DEFAULT '',    -- JSON com as amostras usadas
+        consultado_em  TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        PRIMARY KEY (item_id, fonte)
+    );
+    CREATE TABLE IF NOT EXISTS pedidos_cotacao (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        licitacao_id   INTEGER NOT NULL REFERENCES licitacoes(id) ON DELETE CASCADE,
+        fornecedor_id  INTEGER REFERENCES fornecedores(id) ON DELETE SET NULL,
+        fornecedor     TEXT NOT NULL DEFAULT '',
+        itens          TEXT NOT NULL DEFAULT '',    -- ids dos itens (JSON)
+        prazo_resposta TEXT NOT NULL DEFAULT '',    -- AAAA-MM-DD
+        canal          TEXT NOT NULL DEFAULT '',    -- arquivo | email | whatsapp
+        arquivos       TEXT NOT NULL DEFAULT '',
+        situacao       TEXT NOT NULL DEFAULT 'aguardando',  -- aguardando | respondido | cancelado
+        criado_em      TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+    );
+    CREATE INDEX IF NOT EXISTS ix_pedidos_cotacao_lic ON pedidos_cotacao(licitacao_id);
+"""
+
 VERSAO_ATUAL = max(MIGRACOES)
 
 CONFIG_PADRAO = {

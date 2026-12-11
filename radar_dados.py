@@ -679,6 +679,9 @@ def criar_licitacao(reg: dict, lista_itens: list, selecionados: set, regra: str)
                  (i.get("unidade") or "un")[:30], i["quantidade"], i.get("valor_unitario"),
                  " ".join(obs_item), (i.get("lote") or "").strip() if regra == "lote" else "",
                  f"PNCP:{reg['numero_controle']}#{i['numero_item']}")).lastrowid
+            cat = "".join(ch for ch in str(i.get("catalogo_codigo") or "") if ch.isdigit())
+            if cat:  # v3.0: código CATMAT/CATSER oficial (consulta de preços praticados)
+                con.execute("UPDATE itens SET codigo_catalogo = ? WHERE id = ?", (cat, iid))
             con.execute("INSERT INTO custos (item_id) VALUES (?)", (iid,))
             con.execute("INSERT INTO precificacao (item_id, impostos_pct, margem_pct, margem_minima_pct) "
                         "VALUES (?, ?, ?, ?)", (iid, *padroes))

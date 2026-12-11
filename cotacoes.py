@@ -11,6 +11,7 @@ import database
 import despesas
 import estilo as E
 import fornecedores
+import mapa_cotacao as MC
 from despesas_calc import NOME_CATEGORIA, NOME_SITUACAO, BaseItem
 from calculos import (EntradaItem, ZERO, arredondar, calcular_item, de_db, fmt_moeda, fmt_pct,
                       fmt_qtd, para_campo, para_db, simular_lance)
@@ -26,10 +27,13 @@ CAMPOS_COTACAO = (
     ("modelo", "Modelo"),
     ("prazo_entrega", "Prazo de entrega"),
     ("condicao_pagamento", "Condição de pagamento"),
+    ("data_cotacao", "Data da cotação"),
     ("validade_proposta", "Validade da proposta"),
+    ("validade_ate", "Válida até"),
     ("estoque", "Estoque / disponibilidade"),
     ("garantia", "Garantia do produto"),
     ("frete_incluso", "Frete incluso no preço?"),
+    ("frete_valor", "Valor do frete (R$, total)"),
     ("seguro_incluso", "Seguro incluso no preço?"),
     ("conformidade", "Atende ao edital?"),
     ("link", "Link do produto"),
@@ -40,6 +44,8 @@ OPCOES_COTACAO = {"frete_incluso": {"": "", "sim": "Sim", "nao": "Não"},
                   "seguro_incluso": {"": "", "sim": "Sim", "nao": "Não"},
                   "conformidade": {"": "", "sim": "Sim", "parcial": "Parcialmente", "nao": "Não"}}
 CAMPOS_TEXTO_V6 = ("validade_proposta", "estoque", "garantia", "frete_incluso", "seguro_incluso", "conformidade")
+#: v16: datas (gravadas AAAA-MM-DD, exibidas DD/MM/AAAA)
+CAMPOS_DATA = ("data_cotacao", "validade_ate")
 CAMPOS_PRECO = (
     ("impostos_pct", "Impostos sobre faturamento (%)"),
     ("margem_pct", "Margem de lucro desejada (%)"),
@@ -55,20 +61,22 @@ CAMPOS_PRECO = (
 def _cotacao_vazia(pos):
     return {"posicao": pos, "fornecedor_id": None, "fornecedor_nome": "", "marca": "", "modelo": "",
             "preco_unit": None, "prazo_entrega": "", "condicao_pagamento": "", "link": "", "observacoes": "",
-            **{k: "" for k in CAMPOS_TEXTO_V6}}
+            "frete_valor": None, **{k: "" for k in CAMPOS_TEXTO_V6 + CAMPOS_DATA}}
 
 
 def _montar(item_row, cots, custo, prec):
     it = dict(item_row)
     it["quantidade"] = de_db(it["quantidade"])
     it["valor_max_unit"] = de_db(it["valor_max_unit"])
+    it["codigo_catalogo"] = it.get("codigo_catalogo") or ""
     lista = [_cotacao_vazia(p) for p in (1, 2, 3)]
     for c in cots:
         c = dict(c)
         c["preco_unit"] = de_db(c["preco_unit"])
         c["fornecedor_nome"] = c.get("fornecedor_nome") or ""
-        for k in CAMPOS_TEXTO_V6:
+        for k in CAMPOS_TEXTO_V6 + CAMPOS_DATA:
             c[k] = c.get(k) or ""
+        c["frete_valor"] = de_db(c.get("frete_valor"))
         lista[c["posicao"] - 1] = c
     it["cotacoes"] = lista
     custo = dict(custo) if custo else {}
@@ -172,16 +180,21 @@ def salvar_item(licitacao_id, dados, item_id=None) -> int:
     valores = (dados["numero_item"].strip(), dados["descricao"].strip(), dados.get("unidade", "").strip() or "un",
                para_db(dados["quantidade"]), para_db(dados.get("valor_max_unit")), dados.get("observacoes", "").strip(),
                (dados.get("lote") or "").strip())
+    catalogo = "".join(ch for ch in str(dados.get("codigo_catalogo") or "") if ch.isdigit())
     database.marcar_analises_desatualizadas(licitacao_id)
     with con:
         if item_id:
             con.execute("UPDATE itens SET numero_item=?, descricao=?, unidade=?, quantidade=?, valor_max_unit=?, "
                         "observacoes=?, lote=?, atualizado_em=datetime('now','localtime') WHERE id=?",
                         valores + (item_id,))
+            if "codigo_catalogo" in dados:
+                con.execute("UPDATE itens SET codigo_catalogo = ? WHERE id = ?", (catalogo, item_id))
             return item_id
         item_id = con.execute("INSERT INTO itens (numero_item, descricao, unidade, quantidade, valor_max_unit, "
                               "observacoes, lote, licitacao_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                               valores + (licitacao_id,)).lastrowid
+        if catalogo:
+            con.execute("UPDATE itens SET codigo_catalogo = ? WHERE id = ?", (catalogo, item_id))
         con.execute("INSERT INTO custos (item_id) VALUES (?)", (item_id,))
         padroes = [database.obter_config(k) or None
                    for k in ("impostos_padrao", "margem_padrao", "margem_minima_padrao")]
@@ -199,16 +212,17 @@ def salvar_detalhes(item_id, cotacoes, selecionado, custos, preco):
             fid = fornecedores.id_por_nome(c["fornecedor_nome"]) if c["fornecedor_nome"].strip() else None
             con.execute(
                 "INSERT INTO cotacoes (item_id, posicao, fornecedor_id, marca, modelo, preco_unit, prazo_entrega, "
-                "condicao_pagamento, link, observacoes, " + ", ".join(CAMPOS_TEXTO_V6) + ") VALUES "
-                "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?" + ", ?" * len(CAMPOS_TEXTO_V6) + ") "
+                "condicao_pagamento, link, observacoes, frete_valor, " + ", ".join(CAMPOS_TEXTO_V6 + CAMPOS_DATA)
+                + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?" + ", ?" * len(CAMPOS_TEXTO_V6 + CAMPOS_DATA) + ") "
                 "ON CONFLICT(item_id, posicao) DO UPDATE SET fornecedor_id=excluded.fornecedor_id, "
                 "marca=excluded.marca, modelo=excluded.modelo, preco_unit=excluded.preco_unit, "
                 "prazo_entrega=excluded.prazo_entrega, condicao_pagamento=excluded.condicao_pagamento, "
-                "link=excluded.link, observacoes=excluded.observacoes, "
-                + ", ".join(f"{k}=excluded.{k}" for k in CAMPOS_TEXTO_V6),
+                "link=excluded.link, observacoes=excluded.observacoes, frete_valor=excluded.frete_valor, "
+                + ", ".join(f"{k}=excluded.{k}" for k in CAMPOS_TEXTO_V6 + CAMPOS_DATA),
                 (item_id, c["posicao"], fid, c["marca"].strip(), c["modelo"].strip(), para_db(c["preco_unit"]),
                  c["prazo_entrega"].strip(), c["condicao_pagamento"].strip(), c["link"].strip(),
-                 c["observacoes"].strip(), *[(c.get(k) or "").strip() for k in CAMPOS_TEXTO_V6]))
+                 c["observacoes"].strip(), para_db(c.get("frete_valor")),
+                 *[(c.get(k) or "").strip() for k in CAMPOS_TEXTO_V6 + CAMPOS_DATA]))
         con.execute("UPDATE itens SET fornecedor_selecionado = ?, atualizado_em = datetime('now','localtime') "
                     "WHERE id = ?", (None if selecionado is None else selecionado + 1, item_id))
         chaves = ["aquisicao_unit"]   # despesas ficam na composição de custos (tabela despesas)
@@ -261,10 +275,10 @@ def aplicar_percentuais(licitacao_id, impostos=None, margem=None, margem_minima=
 
 class DialogoItem(E.Dialogo):
     def __init__(self, master, licitacao_id, item_id=None, ao_salvar=None):
-        super().__init__(master, "Editar item" if item_id else "Novo item", 660, 520)
+        super().__init__(master, "Editar item" if item_id else "Novo item", 660, 560)
         self.lic_id, self.item_id, self.ao_salvar = licitacao_id, item_id, ao_salvar
         self.v = {k: tk.StringVar() for k in ("numero_item", "descricao", "unidade", "quantidade", "valor_max_unit",
-                                               "lote")}
+                                               "lote", "codigo_catalogo")}
         self.teto_total = tk.StringVar(value="—")
 
         corpo = ttk.Frame(self, padding=18)
@@ -284,13 +298,16 @@ class DialogoItem(E.Dialogo):
         E.campo(corpo, 7, 0, "Lote (opcional)", self.v["lote"], 10, sticky="w")
         ttk.Label(corpo, text="Itens com o mesmo lote são analisados juntos quando o julgamento é por lote.",
                   style="Suave.TLabel").grid(row=8, column=1, sticky="w")
-        ttk.Label(corpo, text="Observações").grid(row=9, column=0, sticky="nw", pady=4)
+        E.campo(corpo, 9, 0, "Código CATMAT/CATSER", self.v["codigo_catalogo"], 14, sticky="w")
+        ttk.Label(corpo, text="Opcional. Usado para consultar preços praticados no Compras.gov.br.",
+                  style="Suave.TLabel").grid(row=10, column=1, sticky="w")
+        ttk.Label(corpo, text="Observações").grid(row=11, column=0, sticky="nw", pady=4)
         self.obs = tk.Text(corpo, height=4, width=50, font=E.F_NORMAL, relief="solid", bd=1, wrap="word")
-        self.obs.grid(row=9, column=1, sticky="nsew", pady=4)
-        corpo.rowconfigure(9, weight=1)
+        self.obs.grid(row=11, column=1, sticky="nsew", pady=4)
+        corpo.rowconfigure(11, weight=1)
 
         bt = ttk.Frame(corpo)
-        bt.grid(row=10, column=0, columnspan=2, sticky="e", pady=(12, 0))
+        bt.grid(row=12, column=0, columnspan=2, sticky="e", pady=(12, 0))
         ttk.Button(bt, text="Cancelar", command=self.destroy).pack(side="left", padx=4)
         ttk.Button(bt, text="Salvar", style="Accent.TButton", command=self.salvar).pack(side="left", padx=4)
 
@@ -304,6 +321,7 @@ class DialogoItem(E.Dialogo):
             self.v["quantidade"].set(fmt_qtd(it["quantidade"]))
             self.v["valor_max_unit"].set(para_campo(it["valor_max_unit"]))
             self.v["lote"].set(it.get("lote") or "")
+            self.v["codigo_catalogo"].set(MC.codigo_catalogo(it))
             self.obs.insert("1.0", it["observacoes"] or "")
         else:
             self.v["numero_item"].set(proximo_numero(licitacao_id))
@@ -333,6 +351,9 @@ class DialogoItem(E.Dialogo):
         teto = E.ler_decimal(self.v["valor_max_unit"], "Valor máximo unitário", erros)
         if teto is not None and teto < 0:
             erros.append("O valor máximo unitário não pode ser negativo.")
+        cat = self.v["codigo_catalogo"].get().strip()
+        if cat and not cat.isdigit():
+            erros.append("O código CATMAT/CATSER deve conter apenas números.")
         if erros:
             E.erro(self, "\n".join(erros))
             return
@@ -576,6 +597,9 @@ class PainelItem(ttk.Frame):
                         style="Branco.TRadiobutton").grid(row=linha + 1, column=1, columnspan=3, sticky="w", padx=6, pady=(4, 0))
         self.lb_menor = ttk.Label(f, style="Branco.TLabel", font=E.F_NEGRITO, foreground=E.POSITIVO)
         self.lb_menor.grid(row=linha + 2, column=0, columnspan=4, sticky="w", pady=(10, 0))
+        self.lb_sug = ttk.Label(f, style="SuaveBranco.TLabel", wraplength=760, justify="left")
+        self.lb_sug.grid(row=linha + 3, column=0, columnspan=4, sticky="w", pady=(4, 0))
+        self._sugestoes = []
 
     def _aba_custos(self, f):
         self.titulo_cus = ttk.Label(f, style="Branco.TLabel", font=E.F_TITULO)
@@ -660,7 +684,8 @@ class PainelItem(ttk.Frame):
 
     # ---------------- comportamento ------------------------------------------
     def _atualizar_lista_forn(self):
-        lista = fornecedores.nomes()
+        sug = [x["nome"] for x in getattr(self, "_sugestoes", [])]   # histórico de itens semelhantes primeiro
+        lista = sug + [n for n in fornecedores.nomes() if n not in sug]
         for cb in self.cb_forn:
             cb.configure(values=lista)
 
@@ -773,7 +798,9 @@ class PainelItem(ttk.Frame):
                 val = c.get(k) if it else None
                 if k in OPCOES_COTACAO:
                     val = OPCOES_COTACAO[k].get(val or "", "")
-                self.cot_vars[j][k].set(para_campo(val) if k == "preco_unit" else (val or ""))
+                elif k in CAMPOS_DATA:
+                    val = MC.data_br(val)
+                self.cot_vars[j][k].set(para_campo(val) if k in ("preco_unit", "frete_valor") else (val or ""))
         sel = it.get("fornecedor_selecionado") if it else None
         self.sel.set(str(sel - 1) if sel else "auto")
         for k, v in self.cus_vars.items():
@@ -782,6 +809,8 @@ class PainelItem(ttk.Frame):
         self._preencher_despesas()
         for k, v in self.pre_vars.items():
             v.set(para_campo(it["preco"].get(k)) if it else "")
+        self._sugestoes = MC.sugerir_fornecedores(it["descricao"], ignorar_item=it["id"]) if it else []
+        self.lb_sug.configure(text=MC.texto_sugestoes(self._sugestoes) if it else "")
         rot = f"— Item {it['numero_item']}" if it else ""
         self.titulo_cot.configure(text=f"Cotações de fornecedores {rot}")
         self.titulo_cus.configure(text=f"Composição de custos {rot}")
@@ -800,6 +829,17 @@ class PainelItem(ttk.Frame):
                 c[k] = {v: kk for kk, v in ops.items()}.get(c[k], "")
             c["posicao"] = j + 1
             c["preco_unit"] = E.ler_decimal(self.cot_vars[j]["preco_unit"], f"Preço do fornecedor {j + 1}", erros)
+            c["frete_valor"] = E.ler_decimal(self.cot_vars[j]["frete_valor"], f"Frete do fornecedor {j + 1}", erros)
+            for k in CAMPOS_DATA:
+                try:
+                    c[k] = MC.data_iso(c[k]) or ""
+                except ValueError:
+                    rot = "Data da cotação" if k == "data_cotacao" else "Válida até"
+                    erros.append(f"{rot} do fornecedor {j + 1}: use o formato DD/MM/AAAA.")
+                    c[k] = ""
+            if not c["validade_ate"] and c["data_cotacao"]:
+                # derivado do que o fornecedor informou (ex.: "30 dias"), nunca presumido
+                c["validade_ate"] = MC.validade_por_prazo(c["data_cotacao"], c["validade_proposta"]) or ""
             cots.append(c)
         sel = None if self.sel.get() == "auto" else int(self.sel.get())
         custos = {"aquisicao_unit": E.ler_decimal(self.cus_vars["aquisicao_unit"], "Valor unitário de aquisição", erros)}
@@ -960,4 +1000,3 @@ class PainelItem(ttk.Frame):
         if self.ao_salvar:
             self.ao_salvar(iid)
         return True
-

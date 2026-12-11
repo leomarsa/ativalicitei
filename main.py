@@ -27,10 +27,12 @@ import database  # noqa: E402
 import estilo as E  # noqa: E402
 import fornecedores  # noqa: E402
 import licitacoes  # noqa: E402
+import mapa_cotacao as MC  # noqa: E402
+import mapa_cotacao_ui as MCU  # noqa: E402
 import relatorios  # noqa: E402
-from calculos import ZERO, de_db, fmt_moeda, fmt_pct, fmt_qtd, para_campo, resumir_licitacao  # noqa: E402
+from calculos import ErroValor, ZERO, de_db, fmt_moeda, fmt_pct, fmt_qtd, para_campo, resumir_licitacao  # noqa: E402
 
-VERSAO = "2.9"
+VERSAO = "3.0"
 LOG = os.path.join(BASE_DIR, "database", "erros.log")
 
 # Ícones (fonte Segoe MDL2 Assets do Windows; símbolos simples como alternativa)
@@ -62,8 +64,19 @@ STATUS_TABELA = {
     "Prejuízo": "✖ Prejuízo",
     "Erro nos dados": "✖ Erro",
 }
-FILTROS = ("Todos os itens", "Cotação pendente", "Precificação pendente", "OK", "Acima do teto / inviável",
-           "Com prejuízo")
+FILTROS = ("Todos os itens", "Sem cotação", "Só 1 fornecedor", "Cotação vencida", "Itens idênticos",
+           "Cotação pendente", "Precificação pendente", "OK", "Acima do teto / inviável", "Com prejuízo")
+#: v3.0 - visões de colunas do mapa (a tabela inteira não cabe na tela)
+VISOES = {
+    "Cotação": ("item", "grupo", "descricao", "qtd", "teto_unit", "f1", "c1", "f2", "c2", "f3", "c3", "menor",
+                "desconto", "ref"),
+    "Resultado": ("item", "descricao", "qtd", "teto_unit", "teto_total", "menor", "desconto", "ref", "custo",
+                  "venda_unit", "venda_total", "lucro", "margem", "status"),
+    "Completa": "#all",
+}
+#: cor da linha pelo desconto do menor preço sobre o teto
+CORES_FAIXA = {"acima": ("#FDECEC", "#B91C1C"), "inviavel": ("#FDEBDD", "#9A3412"),
+               "apertado": ("#FFF5D6", "#7A5B00"), "folga": ("#EAF6EF", "#14532D")}
 
 
 def registrar_erro(texto):
@@ -133,10 +146,10 @@ class App(tk.Tk):
 
     # ================================================================ layout
     def _ajustar_divisao(self):
-        """Divide a área entre a tabela (≈42 %) e o painel do item."""
+        """Divide a área entre a tabela (≈58 %, v3.0: progresso e legenda) e o painel do item."""
         altura = self.pw.winfo_height()
         if altura > 200:
-            self.pw.sashpos(0, int(altura * 0.42))
+            self.pw.sashpos(0, int(altura * 0.58))
 
     def _montar_menu(self):
         m = tk.Menu(self)
@@ -380,17 +393,34 @@ class App(tk.Tk):
         barra = tk.Frame(caixa, bg=E.BRANCO)
         barra.grid(row=0, column=0, sticky="ew", padx=12, pady=12)
         self.var_busca = tk.StringVar()
-        busca = ttk.Entry(barra, textvariable=self.var_busca, width=28)
+        busca = ttk.Entry(barra, textvariable=self.var_busca, width=21)
         busca.pack(side="left")
         self._placeholder(busca, self.var_busca, "🔍  Buscar item ou fornecedor…")
         self.var_filtro = tk.StringVar(value=FILTROS[0])
-        cb = ttk.Combobox(barra, textvariable=self.var_filtro, values=FILTROS, state="readonly", width=22)
-        cb.pack(side="left", padx=10)
+        cb = ttk.Combobox(barra, textvariable=self.var_filtro, values=FILTROS, state="readonly", width=17)
+        cb.pack(side="left", padx=(8, 6))
+        self.var_visao = tk.StringVar(value=database.obter_config("mapa_visao", "Cotação") or "Cotação")
+        if self.var_visao.get() not in VISOES:
+            self.var_visao.set("Cotação")
+        cbv = ttk.Combobox(barra, textvariable=self.var_visao, values=list(VISOES), state="readonly", width=9)
+        cbv.pack(side="left")
+        cbv.bind("<<ComboboxSelected>>", lambda e: self._aplicar_visao(salvar=True))
         cb.bind("<<ComboboxSelected>>", lambda e: self.preencher_tabela())
         self.var_busca.trace_add("write", lambda *a: self.preencher_tabela())
 
-        ttk.Button(barra, text="Exportar Excel", style="Contorno.TButton", command=self.exportar_excel).pack(side="right")
-        ttk.Button(barra, text="Importar Excel", command=self.importar_excel).pack(side="right", padx=(6, 6))
+        self.menu_cot = tk.Menu(self, tearoff=0)
+        for rot, cmd in (("Replicar cotações para os itens idênticos", self.replicar_identicos),
+                         ("Preços de referência do item…", self.precos_referencia),
+                         ("Gerar pedido de cotação aos fornecedores…", self.pedido_cotacao),
+                         ("Pedidos de cotação enviados…", self.pedidos_enviados),
+                         (None, None),
+                         ("Importar Excel…", self.importar_excel), ("Exportar Excel", self.exportar_excel)):
+            if rot is None:
+                self.menu_cot.add_separator()
+            else:
+                self.menu_cot.add_command(label=rot, command=cmd)
+        mb = ttk.Menubutton(barra, text="Ferramentas ▾", menu=self.menu_cot, style="Contorno.TButton")
+        mb.pack(side="right")
         ttk.Button(barra, text="Excluir item", style="Perigo.TButton", command=self.excluir_item).pack(side="right")
         ttk.Button(barra, text="Editar item", command=self.editar_item).pack(side="right", padx=6)
         ttk.Button(barra, text="＋ Novo item", style="Accent.TButton", command=self.novo_item).pack(side="right", padx=(6, 0))
@@ -398,13 +428,15 @@ class App(tk.Tk):
         self.lb_alerta = tk.Label(caixa, text="", bg=E.FUNDO_NEGATIVO, fg=E.NEGATIVO, font=E.F_NEGRITO, anchor="w",
                                   padx=12, pady=6)
 
-        colunas = [("item", "Item", 55, "center"), ("descricao", "Descrição", 300, "w"),
-                   ("qtd", "Qtd.", 60, "center"), ("teto_unit", "Teto unitário", 120, "e"),
-                   ("teto_total", "Teto total", 125, "e"),
-                   ("f1", "Fornecedor 1", 140, "w"), ("c1", "Cotação 1", 120, "e"),
-                   ("f2", "Fornecedor 2", 140, "w"), ("c2", "Cotação 2", 120, "e"),
-                   ("f3", "Fornecedor 3", 140, "w"), ("c3", "Cotação 3", 120, "e"),
-                   ("menor", "Menor preço", 120, "e"), ("custo", "Custo total", 130, "e"),
+        colunas = [("item", "Item", 46, "center"), ("grupo", "Idênt.", 50, "center"),
+                   ("descricao", "Descrição", 230, "w"),
+                   ("qtd", "Qtd.", 52, "center"), ("teto_unit", "Teto unitário", 96, "e"),
+                   ("teto_total", "Teto total", 110, "e"),
+                   ("f1", "Fornecedor 1", 112, "w"), ("c1", "Cotação 1", 92, "e"),
+                   ("f2", "Fornecedor 2", 112, "w"), ("c2", "Cotação 2", 92, "e"),
+                   ("f3", "Fornecedor 3", 112, "w"), ("c3", "Cotação 3", 92, "e"),
+                   ("menor", "Menor preço", 96, "e"), ("desconto", "Desc. s/ teto", 84, "e"),
+                   ("ref", "Ref. mercado", 100, "e"), ("custo", "Custo total", 130, "e"),
                    ("venda_unit", "Venda unitária", 125, "e"), ("venda_total", "Venda total", 130, "e"),
                    ("lucro", "Lucro", 120, "e"), ("margem", "Margem", 80, "e"), ("status", "Status", 135, "w")]
         quadro, self.tv = E.tabela_com_rolagem(caixa, colunas, alturas=8, selectmode="browse")
@@ -413,14 +445,36 @@ class App(tk.Tk):
         self.tv.tag_configure("positivo", foreground=E.TEXTO)
         self.tv.tag_configure("alerta", background=E.FUNDO_NEGATIVO, foreground=E.NEGATIVO)
         self.tv.tag_configure("prejuizo", background=E.FUNDO_NEGATIVO, foreground=E.NEGATIVO)
+        for k, (fundo, texto) in CORES_FAIXA.items():
+            self.tv.tag_configure("f_" + k, background=fundo, foreground=texto)
+        self.tv.tag_configure("vermelho", foreground=E.NEGATIVO)
         self.tv.bind("<<TreeviewSelect>>", self._selecionou)
-        self.tv.bind("<Double-1>", lambda e: self.editar_item() if self.tv.identify_row(e.y) else None)
+        self.tv.bind("<Double-1>", self._duplo_clique)
         self.tv.bind("<Return>", lambda e: self.editar_item())
         self.tv.bind("<Delete>", lambda e: self.excluir_item())
-        legenda = tk.Label(caixa, text="★ menor cotação   ✔ fornecedor escolhido   Duplo clique: editar item   "
-                                       "Edite cotações, custos e preço nas abas abaixo.",
-                           bg=E.BRANCO, fg=E.TEXTO_SUAVE, font=E.F_PEQUENA, anchor="w")
-        legenda.grid(row=3, column=0, sticky="ew", padx=12, pady=(2, 6))
+        self.tv.bind("<Button-3>", self._menu_contexto)
+        self.editor = MCU.EditorCelula(self.tv, self._valor_celula, self._opcoes_fornecedor, self._salvar_celula)
+        self.dica = MCU.DicaTabela(self.tv, self._texto_dica)
+        self._aplicar_visao()
+
+        # ---- progresso + legenda das cores
+        rod = tk.Frame(caixa, bg=E.BRANCO)
+        rod.grid(row=3, column=0, sticky="ew", padx=12, pady=(4, 6))
+        self.lb_prog = tk.Label(rod, text="", bg=E.BRANCO, fg=E.TEXTO, font=E.F_NEGRITO, anchor="w")
+        self.lb_prog.pack(side="left")
+        self.pb_prog = ttk.Progressbar(rod, length=90, maximum=100, style="Progresso.Horizontal.TProgressbar")
+        self.pb_prog.pack(side="left", padx=(8, 14))
+        ref = MC.referencia_margem()
+        for k, rot in (("folga", "folga"), ("apertado", f"desconto < {fmt_pct(ref, '—').replace(' ', '')}"
+                                                       if ref is not None else "apertado"),
+                       ("inviavel", "mín. > teto"), ("acima", "acima do teto")):
+            fundo, texto = CORES_FAIXA[k]
+            tk.Label(rod, text=f" {rot} ", bg=fundo, fg=texto, font=E.F_PEQUENA).pack(side="left", padx=(0, 4))
+        self.var_replicar = tk.BooleanVar(value=database.obter_config("mapa_replicar_identicos", "1") != "0")
+        ttk.Checkbutton(rod, text="Replicar em idênticos", variable=self.var_replicar, style="Branco.TCheckbutton",
+                        command=lambda: database.salvar_config("mapa_replicar_identicos",
+                                                               "1" if self.var_replicar.get() else "0")).pack(
+            side="right")
         return caixa
 
     def _placeholder(self, entry, var, texto):
@@ -489,6 +543,9 @@ class App(tk.Tk):
     def recarregar_itens(self, manter=None):
         self.itens = cotacoes.listar_itens(self.lic_id) if self.lic_id else []
         self.resultados = {it["id"]: cotacoes.calcular(it) for it in self.itens}
+        self.grupos = MC.grupos_identicos(self.itens)
+        self.refs = MC.referencias(self.lic_id) if self.lic_id else {}
+        self.ref_margem = MC.referencia_margem()
         self.preencher_tabela(manter)
         self.atualizar_cards()
         self.atualizar_status()
@@ -502,6 +559,15 @@ class App(tk.Tk):
                 return False
         f = self.var_filtro.get()
         s = r.situacao
+        n = MC.n_cotacoes(it)
+        if f == "Sem cotação":
+            return r.preco_compra_unit is None
+        if f == "Só 1 fornecedor":
+            return n == 1
+        if f == "Cotação vencida":
+            return bool(MC.cotacoes_vencidas(it))
+        if f == "Itens idênticos":
+            return it["id"] in self.grupos
         return (f == FILTROS[0] or (f == "Cotação pendente" and s == "Cotação pendente")
                 or (f == "Precificação pendente" and s == "Precificação pendente") or (f == "OK" and s == "OK")
                 or (f == "Acima do teto / inviável" and (r.acima_teto or r.minimo_acima_teto))
@@ -520,28 +586,39 @@ class App(tk.Tk):
                 continue
             cot = it["cotacoes"]
 
+            vencidas = MC.cotacoes_vencidas(it)
+
             def preco(j):
                 p = cot[j]["preco_unit"]
                 if p is None:
                     return "—"
-                return ("★ " if r.idx_menor == j else "") + fmt_moeda(p).replace("R$ ", "")
+                return (("⌛ " if j + 1 in vencidas else "") + ("★ " if r.idx_menor == j else "")
+                        + fmt_moeda(p).replace("R$ ", ""))
 
             def forn(j):
                 nome = cot[j]["fornecedor_nome"] or ("—" if cot[j]["preco_unit"] is None else f"Fornecedor {j + 1}")
                 return ("✔ " if r.idx_usado == j and not r.aquisicao_manual and nome != "—" else "") + nome
 
             s = r.situacao
-            tags = ["par" if n % 2 == 0 else "impar"]
-            if s in ("Cotação pendente", "Precificação pendente"):
-                tags.append("pendente")
-            elif s == "Prejuízo":
-                tags.append("prejuizo")
-            elif s != "OK":
-                tags.append("alerta")
+            fx, desc = MC.faixa(it, r, self.ref_margem)
+            if fx:  # v3.0: cor pelo desconto do menor preço sobre o teto
+                tags = ["f_" + fx]
+            else:
+                tags = ["par" if n % 2 == 0 else "impar"]
+                if s in ("Cotação pendente", "Precificação pendente"):
+                    tags.append("pendente")
+                elif s == "Prejuízo":
+                    tags.append("prejuizo")
+                elif s != "OK":
+                    tags.append("alerta")
             sem = lambda v: fmt_moeda(v).replace("R$ ", "") if v is not None else "—"  # noqa: E731
+            g = self.grupos.get(it["id"])
             self.tv.insert("", "end", iid=str(it["id"]), tags=tags, values=(
-                it["numero_item"], it["descricao"], fmt_qtd(it["quantidade"]), sem(it["valor_max_unit"]),
+                it["numero_item"], g["grupo"] if g else "", it["descricao"], fmt_qtd(it["quantidade"]),
+                sem(it["valor_max_unit"]),
                 sem(r.teto_total), forn(0), preco(0), forn(1), preco(1), forn(2), preco(2), sem(r.menor_preco),
+                fmt_pct(desc).replace(" %", "%") if desc is not None else "—",
+                MC.texto_referencia(self.refs.get(it["id"])),
                 sem(r.custo_total), sem(r.venda_unit), sem(r.venda_total), sem(r.lucro),
                 fmt_pct(r.margem_efetiva), STATUS_TABELA.get(s, s)))
             n += 1
@@ -592,8 +669,25 @@ class App(tk.Tk):
     def _item_salvo(self, item_id):
         self._selecao_atual = item_id
         self.recarregar_itens(manter=item_id)
+        g = self.grupos.get(item_id)
+        it = self._item(item_id)
+        if g and it and MC.tem_cotacao(it):
+            difere = [self._item(i) for i in g["ids"] if i != item_id
+                      and MC.assinatura_cotacoes(self._item(i)) != MC.assinatura_cotacoes(it)]
+            if difere and E.confirmar(self, "Itens idênticos",
+                                      f"Os itens {', '.join(d['numero_item'] for d in difere)} têm a mesma descrição. "
+                                      f"Replicar neles as cotações do item {it['numero_item']}?"):
+                MC.replicar_cotacoes(item_id, [d["id"] for d in difere])
+                self.recarregar_itens(manter=item_id)
+
+    def atualizar_progresso(self):
+        p = MC.progresso(self.itens, self.resultados)
+        self.progresso = p
+        self.lb_prog.configure(text=p.texto if self.lic_id else "")
+        self.pb_prog.configure(value=round(p.fracao * 100))
 
     def atualizar_cards(self):
+        self.atualizar_progresso()
         lic = licitacoes.obter(self.lic_id) if self.lic_id else None
         if not lic:
             for c in self.cards.values():
@@ -634,6 +728,11 @@ class App(tk.Tk):
             alertas.append(f"Itens com prejuízo: {', '.join(s.itens_prejuizo)}")
         if s.venda_acima_edital:
             alertas.append("Venda total acima do valor do edital")
+        if self.progresso.vencidas:
+            alertas.append(f"Cotações vencidas: itens {', '.join(self.progresso.vencidas)}")
+        ped = MC.resumo_pedidos(self.lic_id)
+        if ped["atrasados"]:
+            alertas.append(f"{ped['atrasados']} pedido(s) de cotação sem resposta no prazo")
         if alertas:
             self.lb_alerta.configure(text="⚠  " + "   |   ".join(alertas))
             self.lb_alerta.grid(row=1, column=0, sticky="ew", padx=12, pady=(0, 8))
@@ -839,6 +938,204 @@ class App(tk.Tk):
 
     def abrir_fornecedores(self):
         fornecedores.JanelaFornecedores(self, ao_alterar=lambda: self.recarregar_itens())
+
+    # ================================================================ v3.0 - mapa de cotação
+    def _aplicar_visao(self, salvar=False):
+        v = self.var_visao.get() if hasattr(self, "var_visao") else "Cotação"
+        self.editor.fechar() if getattr(self, "editor", None) else None
+        self.tv.configure(displaycolumns=VISOES.get(v, "#all"))
+        if salvar:
+            database.salvar_config("mapa_visao", v)
+
+    def _item(self, iid):
+        return next((i for i in self.itens if str(i["id"]) == str(iid)), None)
+
+    def _duplo_clique(self, ev):
+        iid = self.tv.identify_row(ev.y)
+        if not iid:
+            return
+        col = self.editor.coluna_em(ev.x)
+        if col in MCU.EDITAVEIS:
+            if self.painel.alterado and self.painel.item and str(self.painel.item["id"]) != iid:
+                if not self._confirmar_descarte():
+                    return
+            elif self.painel.alterado and not self._confirmar_descarte():
+                return
+            self.editor.abrir(iid, col)
+            return "break"
+        self.editar_item()
+
+    def _valor_celula(self, iid, col):
+        it = self._item(iid)
+        if not it:
+            return ""
+        c = it["cotacoes"][int(col[1]) - 1]
+        return c["fornecedor_nome"] if col.startswith("f") else para_campo(c["preco_unit"])
+
+    def _opcoes_fornecedor(self, iid):
+        it = self._item(iid)
+        sug = [s["nome"] for s in MC.sugerir_fornecedores(it["descricao"], ignorar_item=it["id"])] if it else []
+        return sug + [n for n in fornecedores.nomes() if n not in sug]
+
+    def _salvar_celula(self, iid, col, texto):
+        """Grava a célula editada; replica nos itens idênticos se a opção estiver marcada."""
+        it = self._item(iid)
+        if not it:
+            return True
+        pos = int(col[1])
+        atual = self._valor_celula(iid, col)
+        try:
+            if col.startswith("f"):
+                novo = texto.strip()
+                if novo == (atual or "").strip():
+                    return True
+                if not novo and it["cotacoes"][pos - 1]["preco_unit"] is not None:
+                    if not E.confirmar(self, "Remover fornecedor", f"Apagar o fornecedor {pos} e o preço dele "
+                                                                   f"no item {it['numero_item']}?"):
+                        return False
+                    kw = {"fornecedor": "", "preco": None}
+                else:
+                    kw = {"fornecedor": novo}
+            else:
+                preco = MCU.ler_preco(texto)
+                if (preco is None and atual == "") or (preco is not None and atual and
+                                                       MCU.ler_preco(atual) == preco):
+                    return True
+                if preco is not None and not it["cotacoes"][pos - 1]["fornecedor_nome"].strip():
+                    E.erro(self, f"Informe primeiro o Fornecedor {pos} deste item.", "Fornecedor obrigatório")
+                    return "fornecedor"
+                kw = {"preco": preco}
+            alvos = [it["id"]]
+            g = self.grupos.get(it["id"])
+            if g and self.var_replicar.get():
+                # só nos idênticos que estavam iguais a este item nessa posição (ou vazios): nunca sobrescreve
+                # um preço diferente já informado em outro item
+                antes = it["cotacoes"][pos - 1]
+                for i in g["ids"]:
+                    o = self._item(i)
+                    if i == it["id"] or o is None:
+                        continue
+                    c = o["cotacoes"][pos - 1]
+                    vazio = c["preco_unit"] is None and not c["fornecedor_nome"].strip()
+                    igual = (c["preco_unit"] == antes["preco_unit"]
+                             and c["fornecedor_nome"].strip().lower() == antes["fornecedor_nome"].strip().lower())
+                    if vazio or igual:
+                        alvos.append(i)
+            for a in alvos:
+                MC.salvar_cotacao_rapida(a, pos, **kw)
+        except (ValueError, ErroValor) as exc:
+            E.erro(self, str(exc))
+            return False
+        self._selecao_atual = it["id"]
+        self.recarregar_itens(manter=it["id"])
+        self.painel.carregar(it["id"])
+        nums = [self._item(a)["numero_item"] for a in alvos[1:] if self._item(a)]
+        extra = f" (replicada nos idênticos {', '.join(nums)})" if nums else ""
+        self.rodape.definir_status("Cotação gravada", f"item {it['numero_item']}{extra} · {datetime.now():%H:%M:%S}")
+        return True
+
+    def _texto_dica(self, iid, col):
+        it = self._item(iid)
+        if not it:
+            return ""
+        nome = self.editor.nome_coluna(col)
+        if nome == "descricao":
+            g = self.grupos.get(it["id"])
+            extra = f"\n\nIdêntico aos itens {', '.join(g['numeros'])} ({g['grupo']})." if g else ""
+            cat = MC.codigo_catalogo(it)
+            return (f"Item {it['numero_item']} · {fmt_qtd(it['quantidade'])} {it['unidade']}\n{it['descricao']}"
+                    + (f"\nCATMAT/CATSER: {cat}" if cat else "") + extra)
+        if nome in ("f1", "c1", "f2", "c2", "f3", "c3"):
+            c = it["cotacoes"][int(nome[1]) - 1]
+            if c["preco_unit"] is None and not c["fornecedor_nome"]:
+                return "Sem cotação. Duplo clique para informar fornecedor e preço (Tab avança)."
+            linhas = [f"{c['fornecedor_nome'] or 'Fornecedor ' + nome[1]}: {fmt_moeda(c['preco_unit'])} (unit.)"]
+            for k, rot in (("marca", "Marca"), ("modelo", "Modelo"), ("prazo_entrega", "Prazo de entrega"),
+                           ("condicao_pagamento", "Pagamento"), ("garantia", "Garantia")):
+                if (c.get(k) or "").strip():
+                    linhas.append(f"{rot}: {c[k]}")
+            if c.get("data_cotacao"):
+                linhas.append(f"Cotado em {MC.data_br(c['data_cotacao'])}")
+            if c.get("validade_ate"):
+                venc = " — VENCIDA" if MC.cotacao_vencida(c) else ""
+                linhas.append(f"Válida até {MC.data_br(c['validade_ate'])}{venc}")
+            elif c.get("validade_proposta"):
+                linhas.append(f"Validade: {c['validade_proposta']}")
+            frete = {"sim": "incluso", "nao": "não incluso"}.get(c.get("frete_incluso"), "não informado")
+            if c.get("frete_valor") is not None:
+                frete += f" · valor informado {fmt_moeda(c['frete_valor'])}"
+            linhas.append(f"Frete: {frete}")
+            return "\n".join(linhas)
+        if nome == "ref":
+            refs = self.refs.get(it["id"]) or {}
+            if not refs:
+                return "Sem referência. Ferramentas › Preços de referência do item."
+            linhas = []
+            for fonte, d in refs.items():
+                linhas.append(f"{MC.FONTES[fonte]}: mediana {fmt_moeda(d['mediana'])} · mín. {fmt_moeda(d['minimo'])}"
+                              f" · máx. {fmt_moeda(d['maximo'])} · {d['amostras']} amostras · {d['consultado_em'][:16]}")
+            return "\n".join(linhas)
+        if nome == "desconto":
+            return ("Desconto do menor preço sobre o teto: (teto − menor) ÷ teto.\n"
+                    "Verde: folga · Amarelo: desconto menor que a margem mínima de referência · "
+                    "Laranja: preço mínimo calculado acima do teto · Vermelho: menor preço acima do teto.")
+        return ""
+
+    def _menu_contexto(self, ev):
+        iid = self.tv.identify_row(ev.y)
+        if iid:
+            self.tv.selection_set(iid)
+        m = tk.Menu(self, tearoff=0)
+        m.add_command(label="Editar item", command=self.editar_item)
+        m.add_command(label="Replicar cotações para os itens idênticos", command=self.replicar_identicos)
+        m.add_command(label="Preços de referência…", command=self.precos_referencia)
+        m.add_command(label="Pedido de cotação deste item…", command=lambda: self.pedido_cotacao(somente_sel=True))
+        m.tk_popup(ev.x_root, ev.y_root)
+
+    def replicar_identicos(self, origem=None):
+        iid = origem or self._item_selecionado()
+        if not iid or not self._confirmar_descarte():
+            return
+        it = self._item(iid)
+        g = self.grupos.get(iid)
+        if not g:
+            E.info(self, f"O item {it['numero_item']} não tem itens idênticos (mesma descrição e unidade).")
+            return
+        outros = [i for i in g["ids"] if i != iid]
+        nums = ", ".join(n for n in g["numeros"] if n != it["numero_item"])
+        if not MC.tem_cotacao(it):
+            E.erro(self, f"O item {it['numero_item']} ainda não tem cotação para replicar.")
+            return
+        com = [self._item(i)["numero_item"] for i in outros if MC.tem_cotacao(self._item(i))]
+        aviso = f"\n\nOs itens {', '.join(com)} já têm cotações, que serão substituídas." if com else ""
+        if not E.confirmar(self, "Replicar cotações",
+                           f"Copiar as cotações do item {it['numero_item']} (fornecedores, preços, marca, prazos, "
+                           f"validade e frete) para os itens idênticos {nums}?{aviso}\n\n"
+                           "Custos, percentuais e preços de venda não são alterados."):
+            return
+        n = MC.replicar_cotacoes(iid, outros)
+        self.recarregar_itens(manter=iid)
+        E.info(self, f"Cotações replicadas para {n} item(ns).")
+
+    def precos_referencia(self):
+        iid = self._item_selecionado()
+        if not iid:
+            return
+        lic = licitacoes.obter(self.lic_id)
+        MCU.DialogoReferencias(self, self._item(iid), dict(lic) if lic else {},
+                               ao_salvar=lambda i: self.recarregar_itens(manter=i))
+
+    def pedido_cotacao(self, somente_sel=False):
+        if not self._exige_licitacao() or not self.itens:
+            return
+        lic = dict(licitacoes.obter(self.lic_id))
+        sel = [self._item_selecionado()] if somente_sel and self._item_selecionado() else None
+        MCU.DialogoPedido(self, lic, self.itens, sel, ao_concluir=self.atualizar_cards)
+
+    def pedidos_enviados(self):
+        if not self._exige_licitacao():
+            return
+        MCU.DialogoPedidos(self, dict(licitacoes.obter(self.lic_id)), self.itens, ao_alterar=self.atualizar_cards)
 
     def novo_item(self):
         if self._exige_licitacao() and self._confirmar_descarte():
