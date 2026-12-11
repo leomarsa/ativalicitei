@@ -305,6 +305,9 @@ class PainelDashboard(tk.Frame):
         self.lb_saudacao.grid(row=1, column=0, sticky="w")
         bt = tk.Frame(topo, bg=FUNDO)
         bt.grid(row=0, column=1, rowspan=2, sticky="e")
+        self.bt_apoie = ttk.Button(bt, text="♡  Apoie o projeto", style="Claro.TButton",
+                                  command=lambda: self.app.sobre())
+        self.bt_apoie.pack(side="left", padx=(0, 8))
         self.bt_sino = ttk.Button(bt, text="🔔 0", style="Claro.TButton", command=self.ver_alertas, width=6)
         self.bt_sino.pack(side="left", padx=(0, 8))
         ttk.Button(bt, text="⚙", style="Claro.TButton", width=3, command=self.configurar).pack(side="left", padx=(0, 8))

@@ -748,6 +748,8 @@ O AtivaLICITEI é gratuito. Se desejar contribuir com sua continuidade, apoie o 
 
 Contribuição voluntária, sem obrigação de pagamento.
 
+No Dashboard, clique em **♡ Apoie o projeto** para abrir a janela Sobre, acessar os contatos e copiar a chave PIX.
+
 ## Licença
 
 Distribuído sob a [licença MIT](LICENSE).
