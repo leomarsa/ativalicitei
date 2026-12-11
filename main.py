@@ -206,6 +206,7 @@ class App(tk.Tk):
         cfg.add_command(label="Veículos…", command=self.veiculos)
         cfg.add_separator()
         cfg.add_command(label="Sobre o AtivaLICITEI", command=self.sobre)
+        cfg.add_command(label="Apoie o projeto…", command=self.sobre)
         m.add_cascade(label="Configurações", menu=cfg)
         self.config(menu=m)
         desp = tk.Menu(m, tearoff=0)
@@ -1308,7 +1309,7 @@ class RodapeGlobal(tk.Frame):
     centralizado na largura total e estatísticas à direita. O texto da direita é abreviado (o caminho primeiro)
     quando falta espaço, para nunca sobrepor o centro."""
 
-    SITE = "https://lsabrasil.com.br"
+    SITE = creditos.GITHUB
     COR_LINK = "#102B49"
 
     def __init__(self, master):
@@ -1327,7 +1328,7 @@ class RodapeGlobal(tk.Frame):
         centro = tk.Frame(self, bg=E.BRANCO)
         centro.place(relx=0.5, rely=0.5, anchor="center")
         tk.Label(centro, text="Desenvolvido por", fg=E.TEXTO_SUAVE, bg=E.BRANCO, font=E.F_PEQUENA).pack(side="left")
-        self.lb_site = tk.Label(centro, text=self.SITE, fg=self.COR_LINK, bg=E.BRANCO, cursor="hand2",
+        self.lb_site = tk.Label(centro, text=creditos.DESENVOLVEDOR, fg=self.COR_LINK, bg=E.BRANCO, cursor="hand2",
                                 font=(E.FONTE, 9, "bold"))
         self.lb_site.pack(side="left", padx=(4, 0))
         self.lb_site.bind("<Button-1>", lambda e: self.abrir_site())
@@ -1538,7 +1539,7 @@ class DialogoSobre(E.Dialogo):
     """Sobre o sistema: versão, banco de dados e informações do desenvolvedor."""
 
     def __init__(self, master):
-        super().__init__(master, "Sobre o AtivaLICITEI", 580, 380)
+        super().__init__(master, "Sobre o AtivaLICITEI · Apoie o projeto", 660, 500)
         st = database.estatisticas()
         c = ttk.Frame(self, padding=22)
         c.pack(fill="both", expand=True)
@@ -1550,12 +1551,28 @@ class DialogoSobre(E.Dialogo):
         ttk.Separator(c).pack(fill="x", pady=14)
         ttk.Label(c, text="Desenvolvido por", style="Suave.TLabel").pack(anchor="w")
         ttk.Label(c, text=creditos.DESENVOLVEDOR, font=E.F_NEGRITO).pack(anchor="w")
-        ttk.Label(c, text=f"CNPJ {creditos.CNPJ}").pack(anchor="w")
-        link = ttk.Label(c, text=creditos.SITE, foreground="#1D63C9", cursor="hand2",
-                         font=(E.FONTE, 10, "underline"))
-        link.pack(anchor="w", pady=(2, 0))
-        link.bind("<Button-1>", lambda e: creditos.abrir_site())
-        ttk.Label(c, text=creditos.COPYRIGHT, style="Suave.TLabel", wraplength=520).pack(anchor="w", pady=(12, 0))
+        def link(texto, acao):
+            lb = ttk.Label(c, text=texto, foreground="#1D63C9", cursor="hand2",
+                           font=(E.FONTE, 10, "underline"))
+            lb.pack(anchor="w", pady=2)
+            lb.bind("<Button-1>", lambda e: acao())
+
+        link(f"WhatsApp: {creditos.WHATSAPP}", creditos.abrir_whatsapp)
+        link(f"E-mail: {creditos.EMAIL}", creditos.abrir_email)
+        link(creditos.GITHUB, creditos.abrir_site)
+        ttk.Separator(c).pack(fill="x", pady=12)
+        ttk.Label(c, text="Apoie o projeto com qualquer valor via PIX", font=E.F_NEGRITO).pack(anchor="w")
+        ttk.Label(c, text=f"Chave PIX (e-mail): {creditos.PIX}").pack(anchor="w", pady=4)
+
+        def copiar_pix():
+            self.clipboard_clear()
+            self.clipboard_append(creditos.PIX)
+            aviso.configure(text="Chave PIX copiada.")
+
+        ttk.Button(c, text="Copiar chave PIX", command=copiar_pix).pack(anchor="w", pady=4)
+        aviso = ttk.Label(c, text="Contribuição voluntária · O sistema continua gratuito.", style="Suave.TLabel")
+        aviso.pack(anchor="w", pady=(4, 0))
+        ttk.Label(c, text=creditos.COPYRIGHT, style="Suave.TLabel").pack(anchor="w", pady=(8, 0))
         self.mostrar()
 
 if __name__ == "__main__":

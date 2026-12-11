@@ -1,30 +1,39 @@
-"""
-creditos.py - Informações do desenvolvedor do AtivaLICITEI (exibidas no sistema, no "Sobre" e nos relatórios).
-"""
+"""Créditos e canais oficiais do desenvolvedor do AtivaLICITEI."""
 
-DESENVOLVEDOR = "LSA PRODUTOS E SERVIÇOS DE TECNOLOGIA LTDA"
-CNPJ = "35.121.945/0001-46"
-SITE = "https://lsabrasil.com.br/"
-SITE_CURTO = "lsabrasil.com.br"
+DESENVOLVEDOR = "Leomar Soares de Almeida"
+WHATSAPP = "(65) 99676-0062"
+WHATSAPP_URL = "https://wa.me/5565996760062"
+EMAIL = "leomarsa@gmail.com"
+GITHUB = "https://github.com/leomarsa/ativalicitei"
+PIX = EMAIL
+SITE = GITHUB
+SITE_CURTO = "github.com/leomarsa/ativalicitei"
 ANO = 2026
-
-#: linha oficial de direitos autorais
-COPYRIGHT = f"© {ANO} {DESENVOLVEDOR} · CNPJ {CNPJ}"
-#: versão curta para espaços estreitos (barra lateral)
-CURTO = f"© {ANO} LSA Tecnologia"
+COPYRIGHT = f"© {ANO} {DESENVOLVEDOR}"
+CURTO = COPYRIGHT
 
 
 def abrir_site():
     import webbrowser
-    webbrowser.open(SITE)
+    webbrowser.open(GITHUB)
+
+
+def abrir_whatsapp():
+    import webbrowser
+    webbrowser.open(WHATSAPP_URL)
+
+
+def abrir_email():
+    import webbrowser
+    webbrowser.open(f"mailto:{EMAIL}")
 
 
 def propriedades_excel(wb, titulo=""):
-    """Grava autoria nas propriedades do arquivo Excel (Arquivo › Informações)."""
+    """Grava a autoria nas propriedades do Excel."""
     p = wb.properties
-    p.creator = "AtivaLICITEI"
+    p.creator = DESENVOLVEDOR
     p.lastModifiedBy = "AtivaLICITEI"
     if titulo:
         p.title = titulo
-    p.description = f"Gerado pelo AtivaLICITEI. {COPYRIGHT} · {SITE}"
-    p.keywords = "AtivaLICITEI; LSA"
+    p.description = f"Gerado pelo AtivaLICITEI. {COPYRIGHT} · {GITHUB}"
+    p.keywords = "AtivaLICITEI; licitações"

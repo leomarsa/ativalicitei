@@ -300,7 +300,7 @@ C:\AtivaLICITEI\
 ├── relatorio_estrategico.py  Relatório Estratégico de Lances em PDF e Excel
 ├── estilo.py          cores, fontes e componentes visuais
 ├── radar_api.py       Radar Licitei: cliente HTTP (requests), paginação e normalização PNCP / Compras.gov.br / IBGE
-├── creditos.py        informações do desenvolvedor (LSA)
+├── creditos.py        informações do desenvolvedor e apoio ao projeto
 ├── radar_dados.py     Radar Licitei: cache local, favoritos, consultas, logs, seleção de itens e cópia para cotação
 ├── radar_ia.py        Radar Licitei: "Analisar Edital com IA" (texto dos documentos + provedores existentes)
 ├── radar.py           Radar Licitei: telas de busca, detalhes, importação e configurações
@@ -677,9 +677,21 @@ Os erros inesperados ficam registrados em `database\erros.log`.
 
 O banco de dados de produção, credenciais, backups, documentos baixados e exportações não fazem parte do repositório. A instalação limpa não cria licitações de exemplo nem autoriza IA em nuvem automaticamente. Os endereços públicos de serviços e modelos disponíveis são padrões técnicos, não credenciais. Para migrar uma instalação, restaure um backup confiável separadamente. Configure as chaves de API no novo computador.
 
-## Desenvolvedor
+## Desenvolvedor e apoio ao projeto
 
-© 2026 LSA PRODUTOS E SERVIÇOS DE TECNOLOGIA LTDA · CNPJ 35.121.945/0001-46 · https://lsabrasil.com.br/
+**Desenvolvido por Leomar Soares de Almeida.**
+
+- WhatsApp: [(65) 99676-0062](https://wa.me/5565996760062)
+- E-mail: [leomarsa@gmail.com](mailto:leomarsa@gmail.com)
+- Projeto: https://github.com/leomarsa/ativalicitei
+
+### Apoie o projeto
+
+O AtivaLICITEI é gratuito. Se desejar contribuir com sua continuidade, apoie o projeto com qualquer valor via PIX.
+
+**Chave PIX (e-mail):** `leomarsa@gmail.com`
+
+Contribuição voluntária, sem obrigação de pagamento.
 
 ## Licença
 

@@ -174,8 +174,8 @@ class TestRodapeGlobal(unittest.TestCase):
             self.assertIn("1888 KB", r.lb_status.cget("text"))
             r.lb_site.event_generate("<Button-1>")
             root.update()
-            self.assertEqual(abertos, ["https://lsabrasil.com.br"])
-            self.assertEqual(r.lb_site.cget("text"), "https://lsabrasil.com.br")
+            self.assertEqual(abertos, ["https://github.com/leomarsa/ativalicitei"])
+            self.assertEqual(r.lb_site.cget("text"), "Leomar Soares de Almeida")
         finally:
             webbrowser.open = orig
             root.destroy()

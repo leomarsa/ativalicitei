@@ -428,7 +428,7 @@ def exportar_pdf(lic, analise, ia=None, destino=None) -> str:
     destino = destino or _arquivo(lic, "pdf")
     doc = SimpleDocTemplate(destino, pagesize=landscape(A4), leftMargin=12 * mm, rightMargin=12 * mm,
                             topMargin=12 * mm, bottomMargin=14 * mm, title=f"Relatório estratégico {lic['numero']}",
-                            author="AtivaLICITEI", creator=f"AtivaLICITEI — {creditos.DESENVOLVEDOR}")
+                            author=creditos.DESENVOLVEDOR, creator="AtivaLICITEI")
     P = lambda t, s=st_n: Paragraph(escape(str(t)), s)  # noqa: E731
     h = []
     logo = os.path.join(database.ASSETS_DIR, "logo_original.png")
