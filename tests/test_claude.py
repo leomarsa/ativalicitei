@@ -374,12 +374,22 @@ class TestLimiteGastos(Base):
 
 
 class TestSegredos(unittest.TestCase):
+    """v3.2: segredos.py é a fachada do cofre criptografado (credenciais.py); o armazenamento anterior só é lido
+    (e migrado com conferência)."""
+
     def setUp(self):
         self.dir = tempfile.mkdtemp()
         self._env = os.environ.get("APPDATA"), os.environ.pop("ANTHROPIC_API_KEY", None)
         os.environ["APPDATA"] = self.dir
+        import credenciais
+        credenciais.esquecer_chave_em_memoria()
+        database.fechar()
+        database.inicializar(os.path.join(self.dir, "t.db"))
 
     def tearDown(self):
+        import credenciais
+        database.fechar()
+        credenciais.esquecer_chave_em_memoria()
         if self._env[0] is None:
             os.environ.pop("APPDATA", None)
         else:
@@ -389,15 +399,16 @@ class TestSegredos(unittest.TestCase):
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def test_variavel_de_ambiente_tem_prioridade(self):
-        segredos.salvar("anthropic", "arquivo")
+        segredos.salvar("anthropic", "cofre-1234567890")
         os.environ["ANTHROPIC_API_KEY"] = "ambiente"
         try:
             self.assertEqual(segredos.obter("anthropic"), "ambiente")
             self.assertIn("ANTHROPIC_API_KEY", segredos.origem("anthropic"))
         finally:
             os.environ.pop("ANTHROPIC_API_KEY", None)
+        self.assertEqual(segredos.obter("anthropic"), "cofre-1234567890")
 
-    def test_gerenciador_de_credenciais_no_windows(self):
+    def test_salvar_vai_para_o_cofre_e_nao_para_o_anterior(self):
         cofre = {}
         orig = (segredos._windows, segredos._cred_gravar, segredos._cred_ler, segredos._cred_apagar)
         segredos._windows = lambda: True
@@ -405,32 +416,35 @@ class TestSegredos(unittest.TestCase):
         segredos._cred_ler = lambda n: cofre.get(n)
         segredos._cred_apagar = lambda n: cofre.pop(n, None)
         try:
-            segredos.salvar("anthropic", "sk-ant-x")
-            self.assertEqual(cofre, {"anthropic": "sk-ant-x"})
-            self.assertFalse(os.path.exists(segredos._arquivo("anthropic")))   # nada em arquivo
-            self.assertEqual(segredos.obter("anthropic"), "sk-ant-x")
-            self.assertEqual(segredos.origem("anthropic"), "Gerenciador de Credenciais do Windows")
+            segredos.salvar("anthropic", "sk-ant-x-0000000000")
+            self.assertEqual(cofre, {})                                          # nada no mecanismo anterior
+            self.assertFalse(os.path.exists(segredos._arquivo("anthropic")))
+            self.assertEqual(segredos.obter("anthropic"), "sk-ant-x-0000000000")
+            self.assertEqual(segredos.origem("anthropic"), "cofre criptografado (SQLite)")
+            bruto = database.conexao().execute("SELECT valor_criptografado FROM credenciais_api").fetchone()[0]
+            self.assertNotIn(b"sk-ant-x", bytes(bruto))
             segredos.salvar("anthropic", "")
-            self.assertEqual(cofre, {})
             self.assertEqual(segredos.origem("anthropic"), "não configurada")
         finally:
             segredos._windows, segredos._cred_gravar, segredos._cred_ler, segredos._cred_apagar = orig
 
-    def test_falha_no_gerenciador_usa_arquivo_protegido(self):
-        orig = (segredos._windows, segredos._cred_gravar, segredos._cred_ler, segredos._dpapi)
+    def test_chave_do_gerenciador_anterior_e_migrada_sem_apagar(self):
+        cofre = {"anthropic": "sk-ant-antiga-123456"}
+        orig = (segredos._windows, segredos._cred_ler, segredos._cred_apagar)
         segredos._windows = lambda: True
-        segredos._cred_gravar = lambda n, v: False
-        segredos._cred_ler = lambda n: None
-        segredos._dpapi = lambda dados, proteger: dados[::-1]       # simula a DPAPI
-        plataforma = sys.platform
+        segredos._cred_ler = lambda n: cofre.get(n)
+        segredos._cred_apagar = lambda n: cofre.pop(n, None)
+        import credenciais
         try:
-            sys.platform = "win32"
-            segredos.salvar("anthropic", "sk-ant-y")
-            self.assertTrue(os.path.exists(segredos._arquivo("anthropic")))
-            self.assertEqual(segredos.obter("anthropic"), "sk-ant-y")
+            self.assertEqual(segredos.obter("anthropic"), "sk-ant-antiga-123456")
+            self.assertTrue(credenciais.existe("anthropic"))
+            self.assertIn("anthropic", cofre)                                    # anterior preservado
+            self.assertEqual([n for n, _ in credenciais.legado_pendente()], ["anthropic"])
+            self.assertTrue(credenciais.remover_legado("anthropic"))
+            self.assertEqual(cofre, {})
+            self.assertEqual(segredos.obter("anthropic"), "sk-ant-antiga-123456")
         finally:
-            sys.platform = plataforma
-            segredos._windows, segredos._cred_gravar, segredos._cred_ler, segredos._dpapi = orig
+            segredos._windows, segredos._cred_ler, segredos._cred_apagar = orig
 
 
 if __name__ == "__main__":

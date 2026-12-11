@@ -3,8 +3,8 @@ whatsapp_dados.py - Configuração, números autorizados, fila de envio e histó
 
 Regras de segurança:
   * a integração nasce DESATIVADA; nada é enviado enquanto o usuário não a ativar;
-  * a API Key da Evolution e o segredo do webhook ficam no Gerenciador de Credenciais do Windows
-    (segredos.py), nunca no banco, no código ou em logs;
+  * a API Key da Evolution e o segredo do webhook ficam no cofre criptografado (segredos.py → credenciais.py:
+    AES-256-GCM + DPAPI), nunca em texto puro no banco, no código ou em logs;
   * mensagens só são enviadas para números AUTORIZADOS e ativos;
   * cada envio tem uma chave anti-duplicidade (UNIQUE): o mesmo alerta nunca entra duas vezes na fila;
   * mensagens recebidas são DADOS: só ficam registradas para o agente interpretar (nunca viram comandos do

@@ -1053,6 +1053,42 @@ MIGRACOES[17] = """
     );
 """
 
+# v3.2: credenciais das integrações criptografadas no SQLite (DPAPI + AES-256-GCM). Nenhuma coluna guarda o valor
+# em texto puro; a chave mestra fica protegida pela DPAPI do usuário do Windows.
+MIGRACOES[18] = """
+    CREATE TABLE IF NOT EXISTS credenciais_api (
+        id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+        provedor             TEXT NOT NULL,
+        nome_credencial      TEXT NOT NULL,
+        valor_criptografado  BLOB NOT NULL,
+        metodo_criptografia  TEXT NOT NULL,
+        versao_criptografia  INTEGER NOT NULL DEFAULT 1,
+        ativo                INTEGER NOT NULL DEFAULT 1,
+        origem               TEXT NOT NULL DEFAULT '',      -- cadastro | migracao:<mecanismo> | importacao
+        criado_em            TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        atualizado_em        TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        ultimo_uso           TEXT,
+        ultimo_teste         TEXT,
+        status_conexao       TEXT NOT NULL DEFAULT '',
+        UNIQUE (provedor, nome_credencial)
+    );
+    CREATE TABLE IF NOT EXISTS credenciais_chave_mestra (
+        versao               INTEGER PRIMARY KEY,
+        chave_protegida      BLOB NOT NULL,                 -- chave AES-256 protegida pela DPAPI (nunca em claro)
+        metodo_protecao      TEXT NOT NULL,
+        criado_em            TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+    );
+    CREATE TABLE IF NOT EXISTS credenciais_eventos (
+        id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+        provedor             TEXT NOT NULL DEFAULT '',
+        nome_credencial      TEXT NOT NULL DEFAULT '',
+        acao                 TEXT NOT NULL,                 -- cadastro, alteracao, exclusao, teste, migracao, falha...
+        detalhe              TEXT NOT NULL DEFAULT '',      -- nunca contém o segredo
+        criado_em            TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+    );
+    CREATE INDEX IF NOT EXISTS ix_credenciais_eventos_data ON credenciais_eventos(criado_em);
+"""
+
 VERSAO_ATUAL = max(MIGRACOES)
 
 CONFIG_PADRAO = {

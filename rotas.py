@@ -2,7 +2,7 @@
 rotas.py - Serviços web de endereço e rota (ViaCEP, Google Maps Routes API, OpenRouteService).
 
 * Apenas a biblioteca padrão (urllib) — nada novo para instalar.
-* Chaves de API ficam no armazenamento protegido (segredos.py), nunca no banco nem em logs.
+* Chaves de API ficam no cofre criptografado (segredos.py → credenciais.py), nunca em texto puro nem em logs.
 * A distância retornada é SEMPRE a rodoviária calculada pelo serviço. Quando nenhum serviço está
   configurado, o usuário digita a distância (modo manual). Nenhuma distância é estimada.
 * Somente o necessário é enviado: endereço/coordenadas de origem e destino (nada da licitação).
@@ -241,4 +241,3 @@ def calcular_rota(origem: dict, destino: dict, provedor: str) -> ResultadoRota:
     if not chave:
         raise ErroRota(f"Chave de API do {NOME_PROVEDOR[provedor].split(' —')[0].split(' (')[0]} não configurada.")
     return rota_google(origem, destino, chave) if provedor == "google" else rota_ors(origem, destino, chave)
-

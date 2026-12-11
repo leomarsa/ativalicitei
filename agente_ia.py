@@ -12,7 +12,7 @@ Princípios:
   * A IA não altera cotações, margens ou custos e não autoriza propostas nem lances.
   * Só são enviados dados necessários: sem nomes/CNPJ/contatos de fornecedores,
     sem links, sem observações livres e sem o nome do órgão.
-  * As chaves nunca ficam no código nem em logs (segredos.py: variável de ambiente ou DPAPI).
+  * As chaves nunca ficam no código nem em logs (segredos.py: variável de ambiente ou cofre criptografado).
   * As chamadas são feitas em thread separada pela interface (ver analise_ia.py).
 """
 
@@ -361,4 +361,3 @@ def analisar(payload: dict, licitacao_id=None, progresso=None) -> dict:
         avisos.insert(0, "Alternância automática de IA: " + "; ".join(f"{t['provedor']} — {t['motivo']}" for t in trocas))
     return {"dados": res.dados, "modelo": f"{res.provedor} · {res.modelo}", "provedor": res.provedor,
             "uso": res.uso, "avisos": avisos, "tentativas": res.tentativas}
-

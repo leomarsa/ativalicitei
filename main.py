@@ -33,7 +33,7 @@ import mapa_cotacao_ui as MCU  # noqa: E402
 import relatorios  # noqa: E402
 from calculos import ErroValor, ZERO, de_db, fmt_moeda, fmt_pct, fmt_qtd, para_campo, resumir_licitacao  # noqa: E402
 
-VERSAO = "3.1"
+VERSAO = "3.2"
 LOG = os.path.join(BASE_DIR, "database", "erros.log")
 
 # Ícones (fonte Segoe MDL2 Assets do Windows; símbolos simples como alternativa)
@@ -107,6 +107,7 @@ class App(tk.Tk):
         self.fonte_icone = "Segoe MDL2 Assets" if "Segoe MDL2 Assets" in familias else E.FONTE
 
         database.inicializar()
+        self._preparar_credenciais()
         self.lic_id = None
         self.itens = []
         self.resultados = {}
@@ -132,6 +133,14 @@ class App(tk.Tk):
                 self.attributes("-zoomed", True)
             except tk.TclError:
                 self.geometry(f"{self.winfo_screenwidth()}x{self.winfo_screenheight()}+0+0")
+
+    def _preparar_credenciais(self):
+        """v3.2: cria a chave mestra do cofre neste usuário e migra as chaves do armazenamento anterior."""
+        try:
+            import credenciais
+            self._credenciais_migradas = credenciais.preparar()
+        except Exception:  # noqa: BLE001 - o cofre é auxiliar na abertura; a tela de Segurança mostra o problema
+            self._credenciais_migradas = []
 
     def _definir_icone(self):
         """Ícone da janela e da barra de tarefas (símbolo do logotipo)."""
@@ -200,6 +209,7 @@ class App(tk.Tk):
         cfg.add_command(label="Geral e Inteligência Artificial (provedores)…", command=self.configuracoes)
         cfg.add_command(label="Dashboard (tela inicial)…", command=self.configurar_dashboard)
         cfg.add_command(label="Copiloto IA…", command=lambda: self.copiloto.configurar())
+        cfg.add_command(label="Segurança e Credenciais…", command=self.seguranca_credenciais)
         cfg.add_command(label="WhatsApp Connect (Evolution API)…", command=self.abrir_whatsapp)
         cfg.add_command(label="Automações e Worker…", command=self.abrir_automacoes)
         cfg.add_command(label="Agente de IA…", command=self.abrir_agente)
@@ -1218,6 +1228,10 @@ class App(tk.Tk):
         DialogoPercentuais(self, ao_salvar=self._apos_config)
         self.after(300, lambda: self._marcar_nav("cotacoes"))
 
+    def seguranca_credenciais(self):
+        import credenciais_ui
+        credenciais_ui.DialogoCredenciais(self).mostrar()
+
     def _apos_config(self):
         self.painel.alterado = False
         self.recarregar_itens()
@@ -1432,6 +1446,8 @@ class DialogoPercentuais(E.Dialogo):
             nb.add(corpo, text="  Geral  ")
             self.aba_ia = analise_ia.AbaConfigIA(nb)
             nb.add(self.aba_ia, text="  Inteligência Artificial  ")
+            import credenciais_ui   # v3.2
+            nb.add(credenciais_ui.AbaCredenciais(nb), text="  Segurança e Credenciais  ")
         corpo.columnconfigure(1, weight=1)
         ttk.Label(corpo, text=titulo if aplicar_em else "Percentuais padrão e empresa",
                   style="Titulo.TLabel").grid(row=0, column=0, columnspan=2, sticky="w")

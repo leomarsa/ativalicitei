@@ -18,3 +18,5 @@ __pycache__/
 *.log
 *.pfx
 *.p12
+*.alcred
+chave_mestra.bin

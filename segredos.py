@@ -1,10 +1,15 @@
 """
-segredos.py - Armazenamento protegido de chaves de API (OpenAI, Gemini, Groq, OpenRouter, mapas...).
+segredos.py - Fachada de compatibilidade para as chaves de API (OpenAI, Claude, Gemini, Groq, OpenRouter, Evolution,
+mapas, AwesomeAPI...). Todos os módulos continuam chamando segredos.obter/salvar/origem/mascarar.
 
-No Windows usa a DPAPI (vinculada ao usuário logado) em %APPDATA%\\AtivaLICITEI\\<nome>.key. As chaves listadas
-em GERENCIADOR (ex.: Anthropic) ficam no Gerenciador de Credenciais do Windows ("AtivaLICITEI/<nome>"); se ele
-falhar, a chave vai para o arquivo protegido pela DPAPI.
-Nunca grava chaves no código, no banco ou em logs. Uma variável de ambiente, quando definida, tem prioridade.
+v3.2: o armazenamento oficial é o cofre central criptografado no SQLite (credenciais.py: AES-256-GCM com chave
+mestra protegida pela DPAPI). Ordem de leitura:
+  1. variável de ambiente (compatibilidade, tem prioridade);
+  2. cofre criptografado (tabela credenciais_api);
+  3. armazenamento ANTERIOR (Gerenciador de Credenciais do Windows "AtivaLICITEI/<nome>" ou arquivo DPAPI em
+     %APPDATA%\\AtivaLICITEI\\<nome>.key) — só leitura: ao ser encontrada, a chave é migrada para o cofre (com
+     conferência) e a cópia antiga só é removida quando o usuário pedir.
+Nunca grava chaves no código, em arquivos de configuração ou em logs.
 """
 
 import base64
@@ -134,29 +139,20 @@ def _usa_gerenciador(nome: str) -> bool:
     return nome in GERENCIADOR and _windows()
 
 
-def salvar(nome: str, valor: str) -> None:
+def _legado_salvar(nome: str, valor: str) -> None:
+    """Gravação no mecanismo ANTERIOR — mantida só para testes de migração; o programa não grava mais aqui."""
     valor = (valor or "").strip()
     caminho = _arquivo(nome)
-    if not valor:
-        if _usa_gerenciador(nome):
-            _cred_apagar(nome)
-        if os.path.exists(caminho):
-            os.remove(caminho)
-        return
     if _usa_gerenciador(nome) and _cred_gravar(nome, valor):
-        if os.path.exists(caminho):       # não deixa cópia antiga em arquivo
+        if os.path.exists(caminho):
             os.remove(caminho)
         return
     if sys.platform.startswith("win"):
         conteudo = b"DPAPI:" + base64.b64encode(_dpapi(valor.encode("utf-8"), True))
     else:
-        conteudo = b"B64:" + base64.b64encode(valor.encode("utf-8"))
+        conteudo = b"B64:" + base64.b64encode(valor.encode("utf-8"))     # só fora do Windows (desenvolvimento)
     with open(caminho, "wb") as f:
         f.write(conteudo)
-    try:
-        os.chmod(caminho, 0o600)
-    except OSError:
-        pass
 
 
 def _salvo(nome: str):
@@ -175,33 +171,92 @@ def _salvo(nome: str):
     return None
 
 
+def legado_obter(nome: str) -> tuple:
+    """(valor, mecanismo) no armazenamento anterior; (None, '') se não houver. Sem variável de ambiente."""
+    if _usa_gerenciador(nome):
+        v = _cred_ler(nome)
+        if v:
+            return v, "gerenciador-credenciais"
+    v = _salvo(nome)
+    if v:
+        return v, "dpapi-arquivo" if sys.platform.startswith("win") else "arquivo"
+    return None, ""
+
+
+def legado_apagar(nome: str) -> None:
+    if _usa_gerenciador(nome):
+        _cred_apagar(nome)
+    caminho = _arquivo(nome)
+    if os.path.exists(caminho):
+        os.remove(caminho)
+
+
+# --------------------------------------------------------------------------
+# API pública (usada por todos os módulos)
+# --------------------------------------------------------------------------
+
+def salvar(nome: str, valor: str) -> None:
+    """Grava no cofre criptografado. Valor vazio = remover a credencial (a tela confirma antes)."""
+    import credenciais as C
+    valor = (valor or "").strip()
+    if not valor:
+        C.excluir(nome)
+        legado_apagar(nome)            # não deixa a chave antiga "ressuscitar" pela leitura de compatibilidade
+        return
+    try:
+        C.salvar(nome, valor)
+    except C.ErroCredencial as exc:
+        raise ErroSegredo(str(exc)) from None
+
+
 def obter(nome: str):
     var = VARIAVEIS.get(nome)
     if var and os.environ.get(var):
         return os.environ[var]
-    if _usa_gerenciador(nome):
-        v = _cred_ler(nome)
-        if v:
-            return v
+    import credenciais as C
     try:
-        return _salvo(nome)
+        v = C.obter(nome)
+    except C.ErroCredencial:
+        v = None                       # ilegível (outro usuário/computador ou adulterada): tenta o anterior
+    if v:
+        return v
+    if C.existe(nome, somente_ativa=False) and not C.existe(nome):
+        return None                    # desativada pelo usuário
+    try:
+        antigo, mecanismo = legado_obter(nome)
     except ErroSegredo:
         return None
+    if antigo and not C.existe(nome, somente_ativa=False):
+        try:                           # migração automática e conferida; a cópia antiga continua até o usuário remover
+            C.salvar(nome, antigo, origem=f"migracao:{mecanismo}")
+        except C.ErroCredencial:
+            pass
+    return antigo
 
 
 def origem(nome: str) -> str:
     var = VARIAVEIS.get(nome)
     if var and os.environ.get(var):
         return f"variável de ambiente {var}"
-    if _usa_gerenciador(nome) and _cred_ler(nome):
-        return "Gerenciador de Credenciais do Windows"
+    import credenciais as C
+    if C.existe(nome, somente_ativa=False):
+        if not C.existe(nome):
+            return "cofre criptografado (desativada)"
+        try:
+            C.obter(nome)
+            return "cofre criptografado (SQLite)"
+        except C.ErroCredencial:
+            return "cofre: credencial ilegível — cadastre novamente"
     try:
-        if _salvo(nome):
-            return "armazenamento protegido do Windows" if sys.platform.startswith("win") else "arquivo do usuário"
+        v, mec = legado_obter(nome)
     except ErroSegredo:
         return "chave salva ilegível"
+    if v:
+        return "Gerenciador de Credenciais do Windows" if mec == "gerenciador-credenciais" else \
+            ("armazenamento protegido do Windows" if sys.platform.startswith("win") else "arquivo do usuário")
     return "não configurada"
 
 
 def mascarar(chave: str) -> str:
-    return "" if not chave else chave[:3] + "…" + chave[-4:]
+    import credenciais as C
+    return C.mascarar(chave)

@@ -315,6 +315,13 @@ def main(argv=None) -> int:
     except Exception:  # noqa: BLE001
         log.exception("Falha ao abrir o banco")
         return 1
+    try:   # v3.2: cofre de credenciais (o Worker roda no mesmo usuário do Windows, dono da proteção DPAPI)
+        import credenciais
+        migradas = credenciais.preparar()
+        if migradas:
+            log.info("Credenciais migradas para o cofre: %s", ", ".join(n for n, ok, _ in migradas if ok))
+    except Exception as exc:  # noqa: BLE001 - nunca registra o segredo
+        log.warning("Cofre de credenciais indisponível: %s", type(exc).__name__)
     w = Worker()
     if args.uma_vez:
         return w.uma_vez()

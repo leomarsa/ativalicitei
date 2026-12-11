@@ -228,6 +228,16 @@ Galeria reconstruída a partir dos arquivos PNG da pasta oficial `telas/`. Inclu
 
 ![Configuracoes](telas/v28_17_configuracoes.png)
 
+### 06.1 — Segurança e Credenciais (versão 3.2)
+
+**Credenciais cifradas e sempre mascaradas, com status da criptografia e da conexão**
+
+![Segurança e Credenciais](telas/v32_01_seguranca_credenciais.png)
+
+**Cadastro com campo mascarado**
+
+![Cadastrar credencial](telas/v32_02_cadastrar_credencial.png)
+
 ### 07 — Capturas complementares da versão 2.7
 
 **Automacoes**
@@ -312,7 +322,9 @@ C:\AtivaLICITEI\
 ├── logistica.py       logística e deslocamento: empresa, locais, veículos, trajetos (dados + telas)
 ├── logistica_calc.py  cálculo do custo de deslocamento (Decimal)
 ├── rotas.py           ViaCEP, Google Maps Routes API e OpenRouteService
-├── segredos.py        chaves de API protegidas (Gerenciador de Credenciais / DPAPI / variáveis de ambiente)
+├── segredos.py        fachada das chaves de API (variável de ambiente → cofre criptografado → armazenamento anterior)
+├── credenciais.py     cofre central: AES-256-GCM + DPAPI no SQLite, migração, testes, eventos e exportação por senha
+├── credenciais_ui.py  Configurações › Segurança e Credenciais
 ├── agente_ia.py       dados enviados à IA, esquema de 16 seções e validação da resposta
 ├── conhecimento_ia.py base de conhecimento permanente (prompt mestre) + regras fixas da IA
 ├── analise_complementar.py  fornecedores, tributos, edital, capital de giro, pendências e parecer final
@@ -467,6 +479,28 @@ Cores: verde (margem desejada), amarelo (aceitável), laranja (abaixo da mínima
 - Todos os provedores recebem as mesmas instruções e os mesmos dados. As chaves ficam protegidas pelo Windows (DPAPI) em `%APPDATA%\AtivaLICITEI`; as variáveis `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY` e `OPENAI_API_KEY` têm prioridade. Nomes de fornecedores, CNPJ, órgão, endereços completos, placas e observações não são enviados. Números são sempre do Python; valor em R$ citado pela IA que não exista nos cálculos é sinalizado. A chamada roda em segundo plano.
 
 Nenhum lance é enviado automaticamente. A participação e cada lance exigem validação humana.
+
+## Segurança e Credenciais (versão 3.2)
+
+As chaves de API e tokens de todas as integrações ficam **cifrados no SQLite** (tabela `credenciais_api`): AES-256-GCM
+com chave mestra aleatória protegida pela DPAPI do usuário do Windows. Nenhuma chave fica em texto puro no banco, no
+código, em logs ou em arquivos de configuração. Guia: [docs/SEGURANCA_CREDENCIAIS.md](docs/SEGURANCA_CREDENCIAIS.md).
+
+- **Cofre central** (`credenciais.py`): salvar, ler, alterar, ativar ou desativar, excluir com confirmação, mascarar,
+  testar conexão, rotacionar a chave mestra e registrar eventos sem o segredo. Todos os módulos usam o cofre pela
+  fachada `segredos.py`: IA e alternância de provedores, Copiloto, Radar Automático, Agente do WhatsApp, Evolution
+  API, Worker, rotas e Dashboard. Variáveis de ambiente continuam tendo prioridade.
+- **Migração automática e conferida** das chaves que estavam no Gerenciador de Credenciais do Windows e nos arquivos
+  DPAPI. É idempotente e não pede as chaves de novo. A cópia antiga só é removida quando você pedir, e depois da
+  conferência.
+- **Configurações › Segurança e Credenciais**: credenciais mascaradas, status da criptografia e da conexão,
+  cadastro com campo mascarado, teste, ativar ou desativar, excluir, eventos, restrição de acesso à pasta do banco e
+  **exportação protegida por senha** (Argon2id ou scrypt com AES-256-GCM) para levar as chaves a outro computador.
+- Backups do banco levam só o conteúdo cifrado. Em outro computador ou usuário do Windows, use a exportação por
+  senha ou cadastre as chaves de novo. A criptografia em repouso não protege contra o comprometimento do próprio
+  usuário do Windows ou do processo do programa.
+- Banco: migração **18** (`credenciais_api`, `credenciais_chave_mestra`, `credenciais_eventos`). Nova dependência:
+  `cryptography`; execute `instalar.bat` após atualizar.
 
 ## Copiloto AtivaLICITEI (versão 3.1)
 
@@ -721,7 +755,7 @@ Para rodar os testes: `.venv\Scripts\python.exe -m unittest discover -s tests`
 
 ## Banco de dados
 
-O banco fica em `database\ativalicitei.db` e tem as tabelas `licitacoes`, `itens`, `fornecedores`, `cotacoes`, `custos`, `precificacao` `configuracoes`, `tipos_despesa`, `despesas` (lançamentos da composição), `premissas_licitacao`, `analises` (histórico de pareceres), `uso_ia` (tokens consumidos), `empresa`, `locais_saida`, `veiculos`, `destinos`, `trajetos`, `alternativas_execucao`, `provedores_ia` e, desde a versão 7, `radar_licitacoes`, `radar_itens`, `radar_documentos`, `radar_favoritos`, `radar_consultas`, `radar_configuracoes`, `radar_logs`, `ibge_estados` e `ibge_municipios` e, desde a versão 8, `prazos`, `alertas`, `dashboard_config`, `dashboard_cache` e `dashboard_insights`. Na versão 9 a tabela `provedores_ia` aceita o tipo `anthropic` e ganhou `limite_custo_mes`; na 10, `radar_consultas` ganhou `chave` (filtros normalizados) e `duracao_ms`, `radar_licitacoes` ganhou `detalhes_em`, e foram criados índices para o cache. Na versão 11 vieram as tabelas do WhatsApp (`whatsapp_config`, `whatsapp_instancias`, `whatsapp_autorizados`, `whatsapp_mensagens`, `whatsapp_eventos`); na 12, as das automações (`automacao_config`, `automacao_monitores`, `automacao_execucoes`, `automacao_vistos`, `automacao_notificacoes`, `travas`, `worker_estado`, `worker_eventos`); na 13, `agente_confirmacoes`, `agente_interacoes` e `radar_pontuacoes`. O banco passa a usar o modo WAL (acesso simultâneo do programa e do Worker). Na versão 14 (cadastro de automações) as tabelas existentes foram ampliadas em vez de duplicadas: `automacao_monitores` ganhou descrição, categoria, prioridade, operador, regra de exclusão, regiões, situações, sigilosas, mínimo de itens, prazo mínimo, horários e modo de envio, fuso, tipos de notificação e ações; `automacao_vistos` ganhou classificação, oportunidade e contagem de alterações; `automacao_execucoes` ganhou fonte, descartados, análises IA e falhas; e foram criadas `automacao_fila_alertas` (envios agrupados) e `automacao_entregas` (o que cada destinatário já recebeu, sem repetição). Na versão 15 (monitoramento por itens) foram criadas `radar_produtos` (produtos e serviços monitorados) e `radar_itens_match` (itens compatíveis por contratação e produto); `radar_licitacoes` ganhou `itens_em`, `itens_completos` e `itens_ref` (validade do cache dos itens); `automacao_monitores` ganhou `produtos` e `modo_pesquisa`; e `automacao_vistos` ganhou `itens` (assinatura dos itens já avisados). Na versão 16 (mapa de cotação inteligente) `cotacoes` ganhou `data_cotacao`, `validade_ate` e `frete_valor`, `itens` ganhou `codigo_catalogo` e foram criadas `referencias_preco` e `pedidos_cotacao`; na 17 (Copiloto), `copiloto_mensagens` e `copiloto_consumo`. Versão atual do esquema: 17. Ele usa chaves estrangeiras e consultas parametrizadas.
+O banco fica em `database\ativalicitei.db` e tem as tabelas `licitacoes`, `itens`, `fornecedores`, `cotacoes`, `custos`, `precificacao` `configuracoes`, `tipos_despesa`, `despesas` (lançamentos da composição), `premissas_licitacao`, `analises` (histórico de pareceres), `uso_ia` (tokens consumidos), `empresa`, `locais_saida`, `veiculos`, `destinos`, `trajetos`, `alternativas_execucao`, `provedores_ia` e, desde a versão 7, `radar_licitacoes`, `radar_itens`, `radar_documentos`, `radar_favoritos`, `radar_consultas`, `radar_configuracoes`, `radar_logs`, `ibge_estados` e `ibge_municipios` e, desde a versão 8, `prazos`, `alertas`, `dashboard_config`, `dashboard_cache` e `dashboard_insights`. Na versão 9 a tabela `provedores_ia` aceita o tipo `anthropic` e ganhou `limite_custo_mes`; na 10, `radar_consultas` ganhou `chave` (filtros normalizados) e `duracao_ms`, `radar_licitacoes` ganhou `detalhes_em`, e foram criados índices para o cache. Na versão 11 vieram as tabelas do WhatsApp (`whatsapp_config`, `whatsapp_instancias`, `whatsapp_autorizados`, `whatsapp_mensagens`, `whatsapp_eventos`); na 12, as das automações (`automacao_config`, `automacao_monitores`, `automacao_execucoes`, `automacao_vistos`, `automacao_notificacoes`, `travas`, `worker_estado`, `worker_eventos`); na 13, `agente_confirmacoes`, `agente_interacoes` e `radar_pontuacoes`. O banco passa a usar o modo WAL (acesso simultâneo do programa e do Worker). Na versão 14 (cadastro de automações) as tabelas existentes foram ampliadas em vez de duplicadas: `automacao_monitores` ganhou descrição, categoria, prioridade, operador, regra de exclusão, regiões, situações, sigilosas, mínimo de itens, prazo mínimo, horários e modo de envio, fuso, tipos de notificação e ações; `automacao_vistos` ganhou classificação, oportunidade e contagem de alterações; `automacao_execucoes` ganhou fonte, descartados, análises IA e falhas; e foram criadas `automacao_fila_alertas` (envios agrupados) e `automacao_entregas` (o que cada destinatário já recebeu, sem repetição). Na versão 15 (monitoramento por itens) foram criadas `radar_produtos` (produtos e serviços monitorados) e `radar_itens_match` (itens compatíveis por contratação e produto); `radar_licitacoes` ganhou `itens_em`, `itens_completos` e `itens_ref` (validade do cache dos itens); `automacao_monitores` ganhou `produtos` e `modo_pesquisa`; e `automacao_vistos` ganhou `itens` (assinatura dos itens já avisados). Na versão 16 (mapa de cotação inteligente) `cotacoes` ganhou `data_cotacao`, `validade_ate` e `frete_valor`, `itens` ganhou `codigo_catalogo` e foram criadas `referencias_preco` e `pedidos_cotacao`; na 17 (Copiloto), `copiloto_mensagens` e `copiloto_consumo`; na 18 (credenciais), `credenciais_api`, `credenciais_chave_mestra` e `credenciais_eventos`. Versão atual do esquema: 18. Ele usa chaves estrangeiras e consultas parametrizadas.
 
 Os valores são gravados como texto decimal exato. `NULL` significa "não informado".
 
