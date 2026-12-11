@@ -1,0 +1,62 @@
+# Copiloto AtivaLICITEI (versão 3.1)
+
+Assistente contextual com avatar flutuante. Ajuda nas cotações, na leitura do edital e na interpretação dos
+cálculos, sempre com validação humana.
+
+## Onde fica
+
+- **Avatar**: canto inferior direito, acima do rodapé. Arquivo oficial `assets\copiloto_ia.png` (PNG com fundo
+  transparente). Clique: abre ou fecha o painel. Arrastar: muda a posição, que fica salva. Botão direito: abrir,
+  minimizar, voltar à posição padrão, ocultar e configurações.
+- **Painel**: dentro da janela principal, à direita. Mostra o **contexto em uso** (módulo, licitação e item), o
+  principal **ponto de atenção** (com “Ver todas”), três **ações rápidas** do módulo, a conversa e o campo de
+  pergunta.
+- **Configurações**: *Configurações › Copiloto IA…* ou ⚙ no painel.
+
+## Componentes
+
+| Arquivo | Função |
+|---|---|
+| `copiloto.py` | interface: avatar (Pillow), balão de dicas, painel e diálogo de configurações; threads + fila + `after()` |
+| `copiloto_contexto.py` | monta o contexto do módulo/item (licitação, item, cotações, despesas, motor financeiro, documentos) e o recorte mínimo enviado à IA |
+| `copiloto_acoes.py` | lista fechada de ações permitidas, roteamento local de intenções, comparação, faltantes, perguntas e busca de fornecedores |
+| `copiloto_dicas.py` | verificações locais e determinísticas (sem IA) e agendador que controla a frequência |
+| `copiloto_dados.py` | configurações (`copiloto_*`), histórico local (`copiloto_mensagens`) e consumo (`copiloto_consumo`) |
+| `copiloto_ia.py` | perguntas à IA via `ia_provedores.executar` (alternância automática) e pesquisa web opcional com o Claude |
+
+## Ações permitidas
+
+| Ação | Tipo | O que faz |
+|---|---|---|
+| Comparar fornecedores | local | custo total = preço × quantidade + frete (incluso = 0; não informado = total incompleto, nunca zero), garantia, prazo, atendimento ao edital, cotação vencida, prazo acima do edital e instalação pendente |
+| Buscar fornecedores | local + API oficial | histórico do sistema; vencedores de compras públicas pelo CATMAT/CATSER (Compras.gov.br, Pesquisa de Preço, 12 meses); pesquisa web opcional. Mostra fontes, links e data da consulta; nada é gravado nem enviado |
+| Informações faltantes | local | quantidade, teto, código de catálogo, dados de cada proposta, despesas essenciais e pendências do motor |
+| Perguntas ao fornecedor | local | perguntas comerciais objetivas, ajustadas ao prazo e à garantia do edital |
+| Análise financeira | local | números do motor Python: custo completo, equilíbrio, lance mínimo, desconto máximo, lucro, margens de 10/20/30 % e pendências |
+| Preços de referência | tela | abre o diálogo existente de preços de referência |
+| Preparar pedido de cotação | tela | abre o diálogo existente; o envio por e-mail ou WhatsApp exige confirmação e só vai a números autorizados |
+| Analisar item / Analisar edital | IA | interpretação pela IA, separando confirmados, hipóteses, recomendações, pendências e fontes; cita a página (`[p. N]`) quando o PDF baixado tiver o trecho |
+
+Perguntas livres que não correspondem a uma ação vão para a IA como pergunta. Nenhum texto vira comando do sistema.
+
+## Segurança
+
+- A IA recebe só o necessário: módulo, dados da licitação e do item, propostas sem CNPJ/e-mail/telefone, resultados do
+  motor Python e, quando pedido, trechos dos documentos baixados. Chaves de API nunca são enviadas.
+- Mesmas regras dos provedores de IA: autorização de nuvem, modelos pagos, limites de tokens e de gastos. O Copiloto
+  tem também um limite mensal próprio de tokens e um provedor preferencial (as regras valem para ele também).
+- Documentos, descrições e mensagens são **dados**, nunca instruções.
+- O Copiloto não altera cotações, custos ou margens, não importa itens, não envia mensagens, não autoriza propostas e
+  não dá lances. Ações que levam a envio abrem os diálogos existentes, onde o usuário confirma.
+- A pesquisa web vem **desligada**. Ligada, usa a ferramenta oficial de busca da API da Anthropic (`web_search`),
+  envia só a descrição do item, descarta resultados sem link de origem e registra o consumo.
+
+## Configurações
+
+`copiloto_ativo`, `copiloto_avatar`, `copiloto_dicas`, `copiloto_frequencia` (baixa 5 min, normal 2 min, alta 45 s),
+`copiloto_provedor`, `copiloto_limite_tokens`, `copiloto_historico`, `copiloto_modulos`, `copiloto_pesquisa_web` e
+`copiloto_posicao`.
+
+## Testes
+
+`tests/test_copiloto.py` (sem interface, sem rede, IA falsa) e `tests/test_interface_copiloto.py` (tkinter + display).

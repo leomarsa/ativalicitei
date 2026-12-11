@@ -22,6 +22,7 @@ import dashboard  # noqa: E402
 import despesas  # noqa: E402
 import logistica  # noqa: E402
 import radar  # noqa: E402
+import copiloto  # noqa: E402
 import cotacoes  # noqa: E402
 import database  # noqa: E402
 import estilo as E  # noqa: E402
@@ -32,7 +33,7 @@ import mapa_cotacao_ui as MCU  # noqa: E402
 import relatorios  # noqa: E402
 from calculos import ErroValor, ZERO, de_db, fmt_moeda, fmt_pct, fmt_qtd, para_campo, resumir_licitacao  # noqa: E402
 
-VERSAO = "3.0"
+VERSAO = "3.1"
 LOG = os.path.join(BASE_DIR, "database", "erros.log")
 
 # Ícones (fonte Segoe MDL2 Assets do Windows; símbolos simples como alternativa)
@@ -119,6 +120,7 @@ class App(tk.Tk):
         self.carregar_licitacoes(int(database.obter_config("licitacao_ativa") or 0) or None)
         self.protocol("WM_DELETE_WINDOW", self.sair)
         self.after(400, self._ajustar_divisao)
+        self.copiloto = copiloto.Copiloto(self)  # v3.1: assistente contextual com avatar flutuante
         self.abrir_dashboard()  # v2.4: o Dashboard é a tela inicial
         self.after(1500, self._iniciar_worker_se_configurado)
 
@@ -197,6 +199,7 @@ class App(tk.Tk):
         cfg = tk.Menu(m, tearoff=0)
         cfg.add_command(label="Geral e Inteligência Artificial (provedores)…", command=self.configuracoes)
         cfg.add_command(label="Dashboard (tela inicial)…", command=self.configurar_dashboard)
+        cfg.add_command(label="Copiloto IA…", command=lambda: self.copiloto.configurar())
         cfg.add_command(label="WhatsApp Connect (Evolution API)…", command=self.abrir_whatsapp)
         cfg.add_command(label="Automações e Worker…", command=self.abrir_automacoes)
         cfg.add_command(label="Agente de IA…", command=self.abrir_agente)
@@ -368,6 +371,8 @@ class App(tk.Tk):
             chave = "automacoes"
         for k, b in self.nav.items():
             b["pintar"](LATERAL_ATIVO if k == chave else LATERAL)
+        if getattr(self, "copiloto", None) is not None:
+            self.copiloto.contexto_mudou(chave)
 
     def _popup(self, menu):
         x, y = self._ultimo_nav_xy[0]
@@ -550,6 +555,8 @@ class App(tk.Tk):
         self.preencher_tabela(manter)
         self.atualizar_cards()
         self.atualizar_status()
+        if getattr(self, "copiloto", None) is not None:
+            self.copiloto.contexto_mudou()
 
     def _filtrado(self, it, r):
         busca = self.var_busca.get().strip().lower()
@@ -651,6 +658,8 @@ class App(tk.Tk):
             return
         self._selecao_atual = novo
         self.painel.carregar(novo)
+        if getattr(self, "copiloto", None) is not None:
+            self.copiloto.contexto_mudou()
 
     def _confirmar_descarte(self) -> bool:
         """Se houver alterações não salvas no painel, pergunta o que fazer. True = pode prosseguir."""

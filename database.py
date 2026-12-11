@@ -1030,6 +1030,29 @@ MIGRACOES[16] = """
     CREATE INDEX IF NOT EXISTS ix_pedidos_cotacao_lic ON pedidos_cotacao(licitacao_id);
 """
 
+# v17 - Copiloto AtivaLICITEI: histórico local das conversas (opcional) e consumo de IA do Copiloto
+MIGRACOES[17] = """
+    CREATE TABLE IF NOT EXISTS copiloto_mensagens (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        modulo         TEXT NOT NULL DEFAULT '',
+        licitacao_id   INTEGER,
+        item_id        INTEGER,
+        papel          TEXT NOT NULL CHECK (papel IN ('usuario', 'copiloto')),
+        texto          TEXT NOT NULL DEFAULT '',
+        origem         TEXT NOT NULL DEFAULT '',     -- local | ia:<provedor> | acao:<nome>
+        tokens         INTEGER NOT NULL DEFAULT 0,
+        criado_em      TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+    );
+    CREATE INDEX IF NOT EXISTS ix_copiloto_mensagens_data ON copiloto_mensagens(criado_em);
+    CREATE TABLE IF NOT EXISTS copiloto_consumo (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        provedor       TEXT NOT NULL DEFAULT '',
+        modelo         TEXT NOT NULL DEFAULT '',
+        tokens         INTEGER NOT NULL DEFAULT 0,
+        criado_em      TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+    );
+"""
+
 VERSAO_ATUAL = max(MIGRACOES)
 
 CONFIG_PADRAO = {

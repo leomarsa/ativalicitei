@@ -246,11 +246,33 @@ Galeria reconstruída a partir dos arquivos PNG da pasta oficial `telas/`. Inclu
 
 ![Historico](telas/v27_9_historico.png)
 
-### 08 — Copiloto AtivaLICITEI (proposta visual)
+### 08 — Copiloto AtivaLICITEI (versão 3.1)
 
-Assistente contextual flutuante com avatar, sugestões para cotações, comparação e pesquisa de fornecedores e análise de itens. Mockup de referência para implementação; não representa uma funcionalidade já entregue.
+**Avatar flutuante acima do rodapé com dica contextual**
 
-![Copiloto AtivaLICITEI com avatar flutuante](telas/Copiloto%20AtivaLICITEI%20no%20painel%20de%20cota%C3%A7%C3%B5es.png)
+![Avatar do Copiloto com dica](telas/v31_01_avatar_balao.png)
+
+**Painel integrado: contexto do item, ponto de atenção e ações rápidas**
+
+![Painel do Copiloto](telas/v31_02_painel_copiloto.png)
+
+**Comparação de fornecedores (custo total, frete, garantia, prazo e atendimento ao edital)**
+
+![Comparar fornecedores](telas/v31_03_comparar_fornecedores.png)
+
+**Resposta da IA separando dados confirmados, hipóteses, recomendações e pendências**
+
+![Resposta da IA](telas/v31_04_resposta_ia.png)
+
+**Análise financeira com os números do motor Python (margens de 10, 20 e 30 %)**
+
+![Análise financeira](telas/v31_05_analise_financeira.png)
+
+**Configurações do Copiloto**
+
+![Configurações do Copiloto](telas/v31_06_configuracoes.png)
+
+Mockup original de referência: [Copiloto AtivaLICITEI no painel de cotações](telas/Copiloto%20AtivaLICITEI%20no%20painel%20de%20cota%C3%A7%C3%B5es.png).
 
 ## Instalação (Windows)
 
@@ -307,6 +329,12 @@ C:\AtivaLICITEI\
 ├── radar_itens.py     Radar Licitei: monitoramento por itens (produtos, correspondência, cache e pesquisa)
 ├── mapa_cotacao.py    Mapa de cotação v3.0: idênticos, edição rápida, progresso, referências e pedidos (sem interface)
 ├── mapa_cotacao_ui.py Mapa de cotação v3.0: edição na tabela, dicas, preços de referência e pedido de cotação
+├── copiloto.py        Copiloto v3.1: avatar flutuante, balão de dicas, painel integrado e configurações
+├── copiloto_contexto.py  contexto do módulo/item atual e dados mínimos enviados à IA (sem interface)
+├── copiloto_acoes.py  ações permitidas do Copiloto (lista fechada), comparação e busca de fornecedores
+├── copiloto_dicas.py  dicas proativas por verificações locais e determinísticas (sem IA)
+├── copiloto_dados.py  configurações, histórico local e consumo do Copiloto (SQLite)
+├── copiloto_ia.py     perguntas à IA com alternância de provedores e pesquisa web opcional (Claude)
 ├── whatsapp_api.py    cliente da Evolution API v2 (validação de URL, erros, envio de texto/PDF, webhook)
 ├── whatsapp_dados.py  configuração, números autorizados, fila de envio com deduplicação e histórico
 ├── whatsapp_webhook.py  receptor do webhook (token) e consulta periódica de mensagens
@@ -439,6 +467,33 @@ Cores: verde (margem desejada), amarelo (aceitável), laranja (abaixo da mínima
 - Todos os provedores recebem as mesmas instruções e os mesmos dados. As chaves ficam protegidas pelo Windows (DPAPI) em `%APPDATA%\AtivaLICITEI`; as variáveis `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY` e `OPENAI_API_KEY` têm prioridade. Nomes de fornecedores, CNPJ, órgão, endereços completos, placas e observações não são enviados. Números são sempre do Python; valor em R$ citado pela IA que não exista nos cálculos é sinalizado. A chamada roda em segundo plano.
 
 Nenhum lance é enviado automaticamente. A participação e cada lance exigem validação humana.
+
+## Copiloto AtivaLICITEI (versão 3.1)
+
+Assistente contextual com o avatar oficial (`assets\copiloto_ia.png`). Guia: [docs/COPILOTO.md](docs/COPILOTO.md).
+
+- **Avatar flutuante** no canto inferior direito, acima do rodapé. Clique abre ou fecha o painel; arraste para
+  reposicionar (a posição fica salva); botão direito: abrir, minimizar, voltar à posição padrão, ocultar e configurar.
+- **Painel integrado** à janela principal (sem janela externa): contexto em uso, ponto de atenção, ações rápidas,
+  conversa e campo “Pergunte ao Copiloto…”. O contexto acompanha o módulo, a licitação e o item selecionado.
+- **Dicas proativas locais** (sem IA): item sem cotação ou com uma só, garantia não informada, especificação não
+  comprovada, cotação vencida, prazo do fornecedor maior que o do edital, frete ou instalação não calculados,
+  possível custo duplicado, margem abaixo da mínima, lance abaixo do equilíbrio e edital perto do prazo. A frequência
+  é configurável e a mesma dica não se repete.
+- **Ações permitidas** (lista fechada): comparar fornecedores (preço × quantidade + frete quando informado; frete
+  desconhecido nunca vira zero), buscar fornecedores (histórico do sistema, vencedores de compras públicas pelo
+  código CATMAT/CATSER na API oficial do Compras.gov.br e, se habilitado, pesquisa web pelo Claude com fontes, links
+  e data), informações faltantes, perguntas comerciais, análise financeira (motor Python: custo completo,
+  equilíbrio, lance mínimo, margens de 10/20/30 %, desconto máximo, lucro e pendências), preços de referência,
+  preparar pedido de cotação (só abre o diálogo existente; o envio exige confirmação), analisar item e analisar
+  edital (IA, citando página quando o PDF baixado tiver o trecho).
+- **IA**: usa os provedores configurados com alternância automática e as mesmas autorizações (nuvem, modelos pagos,
+  limites de tokens e gastos), com provedor preferencial e limite mensal próprio do Copiloto. Envia só o necessário
+  (sem chaves, CNPJ ou contatos de fornecedores). Documentos e mensagens são tratados como dados. A IA interpreta
+  os números do motor Python, não altera registros, não envia mensagens e não dá lances.
+- **Configurações** (*Configurações › Copiloto IA* ou ⚙ no painel): ativar, mostrar avatar, dicas automáticas e
+  frequência, provedor preferencial, limite de consumo, histórico local (com limpeza), pesquisa web e módulos.
+- Banco: migração **17** (tabelas `copiloto_mensagens` e `copiloto_consumo`). Nenhum dado existente é alterado.
 
 ## Mapa de cotação inteligente (versão 3.0)
 
@@ -666,7 +721,7 @@ Para rodar os testes: `.venv\Scripts\python.exe -m unittest discover -s tests`
 
 ## Banco de dados
 
-O banco fica em `database\ativalicitei.db` e tem as tabelas `licitacoes`, `itens`, `fornecedores`, `cotacoes`, `custos`, `precificacao` `configuracoes`, `tipos_despesa`, `despesas` (lançamentos da composição), `premissas_licitacao`, `analises` (histórico de pareceres), `uso_ia` (tokens consumidos), `empresa`, `locais_saida`, `veiculos`, `destinos`, `trajetos`, `alternativas_execucao`, `provedores_ia` e, desde a versão 7, `radar_licitacoes`, `radar_itens`, `radar_documentos`, `radar_favoritos`, `radar_consultas`, `radar_configuracoes`, `radar_logs`, `ibge_estados` e `ibge_municipios` e, desde a versão 8, `prazos`, `alertas`, `dashboard_config`, `dashboard_cache` e `dashboard_insights`. Na versão 9 a tabela `provedores_ia` aceita o tipo `anthropic` e ganhou `limite_custo_mes`; na 10, `radar_consultas` ganhou `chave` (filtros normalizados) e `duracao_ms`, `radar_licitacoes` ganhou `detalhes_em`, e foram criados índices para o cache. Na versão 11 vieram as tabelas do WhatsApp (`whatsapp_config`, `whatsapp_instancias`, `whatsapp_autorizados`, `whatsapp_mensagens`, `whatsapp_eventos`); na 12, as das automações (`automacao_config`, `automacao_monitores`, `automacao_execucoes`, `automacao_vistos`, `automacao_notificacoes`, `travas`, `worker_estado`, `worker_eventos`); na 13, `agente_confirmacoes`, `agente_interacoes` e `radar_pontuacoes`. O banco passa a usar o modo WAL (acesso simultâneo do programa e do Worker). Na versão 14 (cadastro de automações) as tabelas existentes foram ampliadas em vez de duplicadas: `automacao_monitores` ganhou descrição, categoria, prioridade, operador, regra de exclusão, regiões, situações, sigilosas, mínimo de itens, prazo mínimo, horários e modo de envio, fuso, tipos de notificação e ações; `automacao_vistos` ganhou classificação, oportunidade e contagem de alterações; `automacao_execucoes` ganhou fonte, descartados, análises IA e falhas; e foram criadas `automacao_fila_alertas` (envios agrupados) e `automacao_entregas` (o que cada destinatário já recebeu, sem repetição). Na versão 15 (monitoramento por itens) foram criadas `radar_produtos` (produtos e serviços monitorados) e `radar_itens_match` (itens compatíveis por contratação e produto); `radar_licitacoes` ganhou `itens_em`, `itens_completos` e `itens_ref` (validade do cache dos itens); `automacao_monitores` ganhou `produtos` e `modo_pesquisa`; e `automacao_vistos` ganhou `itens` (assinatura dos itens já avisados). Versão atual do esquema: 15. Ele usa chaves estrangeiras e consultas parametrizadas.
+O banco fica em `database\ativalicitei.db` e tem as tabelas `licitacoes`, `itens`, `fornecedores`, `cotacoes`, `custos`, `precificacao` `configuracoes`, `tipos_despesa`, `despesas` (lançamentos da composição), `premissas_licitacao`, `analises` (histórico de pareceres), `uso_ia` (tokens consumidos), `empresa`, `locais_saida`, `veiculos`, `destinos`, `trajetos`, `alternativas_execucao`, `provedores_ia` e, desde a versão 7, `radar_licitacoes`, `radar_itens`, `radar_documentos`, `radar_favoritos`, `radar_consultas`, `radar_configuracoes`, `radar_logs`, `ibge_estados` e `ibge_municipios` e, desde a versão 8, `prazos`, `alertas`, `dashboard_config`, `dashboard_cache` e `dashboard_insights`. Na versão 9 a tabela `provedores_ia` aceita o tipo `anthropic` e ganhou `limite_custo_mes`; na 10, `radar_consultas` ganhou `chave` (filtros normalizados) e `duracao_ms`, `radar_licitacoes` ganhou `detalhes_em`, e foram criados índices para o cache. Na versão 11 vieram as tabelas do WhatsApp (`whatsapp_config`, `whatsapp_instancias`, `whatsapp_autorizados`, `whatsapp_mensagens`, `whatsapp_eventos`); na 12, as das automações (`automacao_config`, `automacao_monitores`, `automacao_execucoes`, `automacao_vistos`, `automacao_notificacoes`, `travas`, `worker_estado`, `worker_eventos`); na 13, `agente_confirmacoes`, `agente_interacoes` e `radar_pontuacoes`. O banco passa a usar o modo WAL (acesso simultâneo do programa e do Worker). Na versão 14 (cadastro de automações) as tabelas existentes foram ampliadas em vez de duplicadas: `automacao_monitores` ganhou descrição, categoria, prioridade, operador, regra de exclusão, regiões, situações, sigilosas, mínimo de itens, prazo mínimo, horários e modo de envio, fuso, tipos de notificação e ações; `automacao_vistos` ganhou classificação, oportunidade e contagem de alterações; `automacao_execucoes` ganhou fonte, descartados, análises IA e falhas; e foram criadas `automacao_fila_alertas` (envios agrupados) e `automacao_entregas` (o que cada destinatário já recebeu, sem repetição). Na versão 15 (monitoramento por itens) foram criadas `radar_produtos` (produtos e serviços monitorados) e `radar_itens_match` (itens compatíveis por contratação e produto); `radar_licitacoes` ganhou `itens_em`, `itens_completos` e `itens_ref` (validade do cache dos itens); `automacao_monitores` ganhou `produtos` e `modo_pesquisa`; e `automacao_vistos` ganhou `itens` (assinatura dos itens já avisados). Na versão 16 (mapa de cotação inteligente) `cotacoes` ganhou `data_cotacao`, `validade_ate` e `frete_valor`, `itens` ganhou `codigo_catalogo` e foram criadas `referencias_preco` e `pedidos_cotacao`; na 17 (Copiloto), `copiloto_mensagens` e `copiloto_consumo`. Versão atual do esquema: 17. Ele usa chaves estrangeiras e consultas parametrizadas.
 
 Os valores são gravados como texto decimal exato. `NULL` significa "não informado".
 

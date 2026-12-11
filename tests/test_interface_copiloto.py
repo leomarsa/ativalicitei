@@ -1,0 +1,151 @@
+"""Interface do Copiloto v3.1: avatar acima do rodapé, painel integrado à janela, contexto do item selecionado,
+ação local (comparar fornecedores), pergunta à IA com executar falso em thread, ação de tela que só abre o diálogo
+existente e configurações. Nenhuma chamada real de IA ou rede. Exige tkinter e display."""
+
+import os
+import sys
+import time
+import unittest
+from decimal import Decimal as D
+from types import SimpleNamespace as NS
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(AQUI))
+sys.path.insert(0, AQUI)
+
+from apoio_automacao import BaseBanco  # noqa: E402
+
+try:
+    import tkinter as tk
+    _r = tk.Tk()
+    _r.destroy()
+    TEM_TK = True
+except Exception:  # noqa: BLE001
+    TEM_TK = False
+
+
+@unittest.skipUnless(TEM_TK, "tkinter/display indisponível")
+class TestCopilotoUI(BaseBanco):
+    def setUp(self):
+        super().setUp()
+        import dashboard_api
+        import estilo as E
+        import webbrowser
+        import cotacoes
+        import database
+        import licitacoes
+        import ia_provedores as IP
+        import mapa_cotacao as MC
+        self.E, self.IP = E, IP
+        self._orig = (E.erro, E.info, E.confirmar, dashboard_api._get_json, webbrowser.open, IP.executar)
+        self.msgs = []
+        E.erro = lambda *a, **k: self.msgs.append(("erro", a[1] if len(a) > 1 else k))
+        E.info = lambda *a, **k: self.msgs.append(("info", a[1] if len(a) > 1 else k))
+        E.confirmar = lambda *a, **k: True
+
+        def sem_rede(*a, **k):
+            raise RuntimeError("rede bloqueada no teste")
+        dashboard_api._get_json = sem_rede
+        webbrowser.open = lambda *a, **k: None
+        self.chamadas_ia = []
+
+        def executar(payload, instr, esquema, validar, lic, prog, **kw):
+            self.chamadas_ia.append(payload)
+            d = {"resposta": "Resposta simulada.", "confirmados": [], "hipoteses": [], "recomendacoes": [],
+                 "pendencias": [], "fontes": []}
+            return NS(dados=d, provedor="IA de teste", modelo="simulado", uso={"total": 50})
+        IP.executar = executar
+        self.lid = licitacoes.salvar({"numero": "PE 21/2026", "orgao": "Órgão", "status": "Em cotação"})
+        self.iid = cotacoes.salvar_item(self.lid, {"numero_item": "01", "descricao": "PAINEL INTERATIVO 65",
+                                                   "quantidade": D("20"), "valor_max_unit": D("14800")})
+        MC.salvar_cotacao_rapida(self.iid, 1, fornecedor="Distribuidora Alfa", preco=D("11900"))
+        database.salvar_config("licitacao_ativa", self.lid)
+        import main
+        self.app = main.App()
+        self.app.geometry("1366x728+0+0")
+        self.app.deiconify()
+        self.girar()
+
+    def tearDown(self):
+        import dashboard_api
+        import webbrowser
+        E = self.E
+        E.erro, E.info, E.confirmar, dashboard_api._get_json, webbrowser.open, self.IP.executar = self._orig
+        try:
+            self.app.destroy()
+        except tk.TclError:
+            pass
+        super().tearDown()
+
+    def girar(self, n=6):
+        for _ in range(n):
+            self.app.update()
+            time.sleep(0.05)
+
+    def texto(self):
+        return self.app.copiloto.painel.txt.get("1.0", "end")
+
+    def test_avatar_painel_contexto_e_acoes(self):
+        app = self.app
+        cop = app.copiloto
+        app.abrir_licitacao(self.lid)
+        app._mostrar_mapa()
+        app.tv.selection_set(str(self.iid))
+        self.girar()
+        app._selecionou()
+        self.girar()
+        self.assertTrue(cop.avatar.winfo_ismapped())
+        # acima do rodapé, no canto direito
+        self.assertLessEqual(cop.avatar.winfo_y() + cop.avatar.winfo_height(), app.winfo_height() - 28)
+        self.assertGreater(cop.avatar.winfo_x(), app.winfo_width() // 2)
+        self.assertIn("Item 01", cop.ctx.resumo())
+        cop.abrir()
+        self.girar()
+        self.assertTrue(cop.painel.winfo_ismapped())
+        self.assertEqual(cop.painel.winfo_toplevel(), app)              # integrado, sem janela externa
+        self.assertIn("Item 01", cop.painel.lb_ctx.cget("text"))
+        cop.executar("comparar_fornecedores")
+        self.girar()
+        self.assertIn("Distribuidora Alfa", self.texto())
+        cop.enviar("Qual o principal risco deste item?")
+        for _ in range(40):
+            self.girar(1)
+            if "Resposta simulada" in self.texto():
+                break
+        self.assertIn("Resposta simulada", self.texto())
+        self.assertEqual(len(self.chamadas_ia), 1)
+        # ação de tela só oferece/abre o diálogo existente
+        aberto = []
+        app.pedido_cotacao = lambda somente_sel=False: aberto.append(somente_sel)
+        cop.enviar("prepare o pedido de cotação")
+        self.girar()
+        self.assertEqual(aberto, [])                                     # pede confirmação antes
+        cop.executar("preparar_pedido")
+        self.assertEqual(aberto, [True])
+        cop.minimizar()
+        self.girar()
+        self.assertFalse(cop.painel.winfo_ismapped())
+        self.assertTrue(cop.avatar.winfo_ismapped())
+
+    def test_modulo_desativado_e_configuracao(self):
+        import copiloto
+        import copiloto_dados as CD
+        cop = self.app.copiloto
+        d = copiloto.DialogoConfigCopiloto(self.app)
+        d.vm["dashboard"].set(False)
+        d.var_lim.set("abc")
+        d._salvar()
+        self.assertTrue(self.msgs and self.msgs[-1][0] == "erro")
+        d.var_lim.set("5000")
+        d._salvar()
+        self.assertEqual(CD.limite_tokens(), 5000)
+        self.app.abrir_dashboard()
+        self.girar()
+        self.assertFalse(cop.avatar.winfo_ismapped())
+        self.app._mostrar_mapa()
+        self.girar()
+        self.assertTrue(cop.avatar.winfo_ismapped())
+
+
+if __name__ == "__main__":
+    unittest.main()

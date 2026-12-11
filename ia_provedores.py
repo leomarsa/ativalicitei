@@ -636,8 +636,9 @@ def chamar(p: Provedor, payload, instrucoes, esquema, validar_fn=None):
     return dados, uso
 
 
-def executar(payload, instrucoes, esquema, validar_fn=None, lic_id=None, progresso=None) -> Resultado:
-    """Percorre os provedores na ordem até obter uma resposta válida."""
+def executar(payload, instrucoes, esquema, validar_fn=None, lic_id=None, progresso=None, preferido=None) -> Resultado:
+    """Percorre os provedores na ordem até obter uma resposta válida. preferido = id do provedor a tentar primeiro
+    (as mesmas regras de elegibilidade e autorização valem para ele)."""
     tentativas = []
     agora = datetime.now()
 
@@ -648,7 +649,10 @@ def executar(payload, instrucoes, esquema, validar_fn=None, lic_id=None, progres
             except Exception:  # noqa: BLE001
                 pass
 
-    for p in ordenados():
+    fila = ordenados()
+    if preferido:
+        fila.sort(key=lambda x: x.id != int(preferido))
+    for p in fila:
         motivo = elegibilidade(p, agora)
         if motivo:
             if p.ativo:
