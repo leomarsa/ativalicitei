@@ -205,3 +205,92 @@ class TestInterfaceItens(BaseBanco):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(TEM_TK and TEM_REQUESTS, "tkinter/display ou requests indisponível")
+class TestCopiarParaCotacao(TestInterfaceItens):
+    """Fluxo "Copiar para cotação" e lista de favoritas (pedido do Leomar em 11/12/2026)."""
+
+    # reaproveita só o setUp/tearDown da classe acima (sem repetir os testes dela)
+    test_aba_cadastra_so_no_salvar_e_grava_estrategia = None
+    test_validacao_impede_nome_repetido = None
+    test_testar_busca_mostra_itens_sem_gravar = None
+    test_busca_por_itens_filtra_compativeis_e_detalhes_destacam = None
+    test_cadastro_de_automacao_seleciona_produtos = None
+
+    def _reg(self, n=1, objeto="Aquisição de equipamentos"):
+        reg = super()._reg(n, objeto)
+        import database
+        con = database.conexao()
+        with con:      # detalhes já consultados: nenhuma chamada ao PNCP
+            con.execute("UPDATE radar_licitacoes SET detalhes_em = datetime('now','localtime') WHERE numero_controle=?",
+                        (reg["numero_controle"],))
+        return self.RD.obter_licitacao(reg["numero_controle"])
+
+    def _painel(self):
+        import radar
+        criadas = []
+
+        class App:
+            def licitacao_importada(self, lid):
+                criadas.append(lid)
+        painel = radar.PainelRadar(self.root, App())
+        painel.pack(fill="both", expand=True)
+        self.girar()
+        return painel, criadas
+
+    def _tela(self, painel, nc):
+        self.RD.salvar_itens(nc, [{"numero_item": n, "descricao": f"Lousa interativa {n}", "quantidade": "2",
+                                   "valor_unitario": "100", "valor_total": "200", "unidade": "UN"}
+                                  for n in (1, 2, 3)])
+        painel.mostrar_importacao(nc)
+        self.girar()
+        return painel.importacao
+
+    def test_clique_na_linha_marca_e_regra_e_perguntada(self):
+        painel, criadas = self._painel()
+        reg = self._reg()
+        t = self._tela(painel, reg["numero_controle"])
+        t.criar()                                               # nada marcado: orienta, não cria
+        self.assertTrue(any("Nenhum item marcado" in m for _, m in self.msgs))
+        self.assertEqual(criadas, [])
+        t.tv.update()
+        bbox = t.tv.bbox("2", "desc")
+        ev = type("Ev", (), {"x": bbox[0] + 5, "y": bbox[1] + 5})()
+        t._clique(ev)                                           # clique na descrição marca o item
+        self.assertEqual(t.sel, {2})
+        perguntas = []
+        t.escolher_regra = lambda: perguntas.append(1) or "item"
+        t.criar()
+        self.assertEqual(perguntas, [1])                        # regra não identificada: perguntada, não bloqueia
+        self.assertEqual(len(criadas), 1)
+        import database
+        n = database.conexao().execute("SELECT COUNT(*) FROM itens WHERE licitacao_id = ?", (criadas[0],)).fetchone()[0]
+        self.assertEqual(n, 1)
+
+    def test_cancelar_regra_nao_cria(self):
+        painel, criadas = self._painel()
+        t = self._tela(painel, self._reg()["numero_controle"])
+        t.v_todos.set(True)
+        t._todos()
+        t.escolher_regra = lambda: None
+        t.criar()
+        self.assertEqual(criadas, [])
+
+    def test_lista_e_filtro_de_favoritas(self):
+        painel, _ = self._painel()
+        a, b = self._reg(1), self._reg(2, "Outro objeto")
+        self.RD.alternar_favorito(b["numero_controle"])
+        busca = painel.busca
+        busca.mostrar_favoritas()
+        self.assertEqual(busca.tv.get_children(), (b["numero_controle"],))
+        self.assertIn("(1)", busca.bt_favs.cget("text"))
+        busca.registros = [a, b]
+        busca.v_so_favs.set(True)
+        busca._aplicar_texto()
+        self.assertEqual(busca.tv.get_children(), (b["numero_controle"],))
+        painel.mostrar_detalhes(a["numero_controle"])
+        self.girar()
+        painel.detalhes.alternar_favorito()
+        self.assertIn(a["numero_controle"], self.RD.favoritos())
+        self.assertIn("Favorita", painel.detalhes.bt_fav.cget("text"))

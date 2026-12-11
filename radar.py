@@ -260,7 +260,8 @@ class TelaBusca(ttk.Frame):
                  font=(E.FONTE, 11), bg=E.FUNDO, fg=E.TEXTO_SUAVE).grid(row=1, column=0, sticky="w")
         bt = ttk.Frame(topo)
         bt.grid(row=0, column=1, rowspan=2, sticky="e")
-        ttk.Button(bt, text="Favoritas", command=self.mostrar_favoritas).pack(side="left", padx=(0, 8))
+        self.bt_favs = ttk.Button(bt, text="★ Favoritas", command=self.mostrar_favoritas)
+        self.bt_favs.pack(side="left", padx=(0, 8))
         ttk.Button(bt, text="⚙ Configurações do radar", command=lambda: DialogoConfigRadar(self)).pack(side="left")
         self.banner = tk.Label(self, text="", bg=AMARELO_CLARO, fg=E.TEXTO, font=E.F_NEGRITO, anchor="w", padx=12,
                                pady=6)
@@ -357,6 +358,9 @@ class TelaBusca(ttk.Frame):
             cards.columnconfigure(i, weight=1, uniform="c")
             self.cards[k] = cartao(cards, t, ic, cor, fundo)
             self.cards[k]["frame"].grid(row=0, column=i, sticky="nsew", padx=(0 if i == 0 else 7, 0 if i == 3 else 7))
+        for w in [self.cards["fav"]["frame"]] + list(self.cards["fav"]["frame"].winfo_children()):
+            w.configure(cursor="hand2")
+            w.bind("<Button-1>", lambda e: self.mostrar_favoritas())
 
         # ---- tabela
         caixa = ttk.Frame(self)
@@ -367,7 +371,7 @@ class TelaBusca(ttk.Frame):
         busca.grid(row=0, column=0, sticky="ew", pady=(0, 6))
         ttk.Label(busca, text="Filtrar resultados:").pack(side="left")
         self.v_texto = tk.StringVar()
-        en = ttk.Entry(busca, textvariable=self.v_texto, width=30)
+        en = ttk.Entry(busca, textvariable=self.v_texto, width=22)
         en.pack(side="left", padx=8)
         self.v_texto.trace_add("write", lambda *a: self._aplicar_texto())
         self.lb_contagem = ttk.Label(busca, text="", style="Suave.TLabel")
@@ -377,6 +381,9 @@ class TelaBusca(ttk.Frame):
         self.bt_itens.pack(side="right")
         self.v_so_itens = tk.BooleanVar(value=True)
         ttk.Checkbutton(busca, text="Somente com itens compatíveis", variable=self.v_so_itens,
+                        command=self._aplicar_texto).pack(side="right", padx=(0, 10))
+        self.v_so_favs = tk.BooleanVar(value=False)
+        ttk.Checkbutton(busca, text="★ Somente favoritas", variable=self.v_so_favs,
                         command=self._aplicar_texto).pack(side="right", padx=(0, 10))
 
         quadro, self.tv = E.tabela_com_rolagem(caixa, self.COLUNAS, alturas=10)
@@ -404,7 +411,7 @@ class TelaBusca(ttk.Frame):
         acoes = ttk.Frame(rod)
         acoes.grid(row=0, column=2, sticky="e")
         ttk.Button(acoes, text="⧉  Visualizar edital", command=self.visualizar).pack(side="left", padx=(0, 8))
-        ttk.Button(acoes, text="⭳  Importar licitação", command=self.importar).pack(side="left", padx=(0, 8))
+        ttk.Button(acoes, text="⭳  Copiar para cotação", command=self.importar).pack(side="left", padx=(0, 8))
         ttk.Button(acoes, text="✦  Analisar com IA", style="Accent.TButton", command=self.analisar).pack(side="left")
 
     def _placeholder(self, entry, var, texto):
@@ -431,7 +438,7 @@ class TelaBusca(ttk.Frame):
     def modo_copia(self, ativo):
         if ativo:
             self.banner.configure(text="Nova licitação · Copiar do Radar Licitei: pesquise, selecione a licitação e "
-                                       "clique em “Importar licitação”.")
+                                       "clique em “Copiar para cotação”.")
             self.banner.grid(row=1, column=0, sticky="ew", pady=(8, 0))
         else:
             self.banner.grid_remove()
@@ -936,6 +943,8 @@ class TelaBusca(ttk.Frame):
         lista = self.registros
         if self.achados is not None and self.v_so_itens.get():
             lista = [r for r in lista if r["numero_controle"] in self.achados]
+        if self.v_so_favs.get():
+            lista = [r for r in lista if r["numero_controle"] in self.favs]
         if t:
             lista = [r for r in lista if all(p in R.sem_acentos(" ".join(str(r.get(c) or "") for c in (
                 "objeto", "orgao", "municipio", "modalidade", "numero_compra", "numero_controle", "unidade")))
@@ -992,6 +1001,7 @@ class TelaBusca(ttk.Frame):
         self.cards["valor"]["sub"].configure(text=f"{fmt_moeda(total)}" + (f" · {sem_valor} sem valor (sigiloso)"
                                                                             if sem_valor else ""))
         self.cards["fav"]["valor"].configure(text=str(len(self.favs)))
+        self.bt_favs.configure(text=f"★ Favoritas ({len(self.favs)})")
         self.cards["fav"]["sub"].configure(text=f"{sum(1 for r in regs if r['numero_controle'] in self.favs)} "
                                                 "nesta consulta")
 
@@ -1014,6 +1024,7 @@ class TelaBusca(ttk.Frame):
         reg = next((r for r in self.registros if r["numero_controle"] == iid), {})
         m = tk.Menu(self, tearoff=0)
         m.add_command(label="Visualizar detalhes", command=self.visualizar)
+        m.add_command(label="Copiar para cotação…", command=self.importar)
         m.add_command(label="Abrir portal oficial (PNCP)", command=lambda: abrir_link(R.link_portal(reg)))
         if reg.get("link_origem"):
             m.add_command(label="Abrir sistema de origem", command=lambda: abrir_link(reg["link_origem"]))
@@ -1024,11 +1035,14 @@ class TelaBusca(ttk.Frame):
         m.tk_popup(e.x_root, e.y_root)
 
     def mostrar_favoritas(self):
+        """Lista TODAS as licitações favoritas guardadas (independe da última busca)."""
         self.achados = None
+        self.v_so_favs.set(False)
         self.registros = D.lista_favoritos()
         self._origem(True, None, len(self.registros))
-        self.lb_fonte.configure(text="Exibindo as licitações favoritas (dados do cache local; use “Atualizar "
-                                     "resultados” para consultar novamente).")
+        self.lb_fonte.configure(text="Exibindo as licitações favoritas (cache local). Selecione uma e clique em "
+                                     "“Copiar para cotação”." if self.registros else
+                                "Nenhuma favorita ainda: clique na ☆ da primeira coluna para favoritar.")
         self.pagina = 1
         self.atualizar_tabela()
 
@@ -1300,7 +1314,10 @@ class TelaDetalhes(ttk.Frame):
         ttk.Button(ac, text="←  Voltar ao radar", command=self.painel.mostrar_busca).pack(side="left", padx=(0, 8))
         ttk.Button(ac, text="⧉  Abrir portal oficial", command=lambda: abrir_link(R.link_portal(self.reg))).pack(
             side="left", padx=(0, 8))
-        ttk.Button(ac, text="⭳  Importar para cotação", command=lambda: self.painel.mostrar_importacao(self.nc)).pack(
+        self.bt_fav = ttk.Button(ac, text="", command=self.alternar_favorito)
+        self.bt_fav.pack(side="left", padx=(0, 8))
+        self._rotulo_fav()
+        ttk.Button(ac, text="⭳  Copiar para cotação", command=lambda: self.painel.mostrar_importacao(self.nc)).pack(
             side="left", padx=(0, 8))
         self.bt_ia = ttk.Button(ac, text="✦  Analisar com IA", style="Accent.TButton", command=self.analisar)
         self.bt_ia.pack(side="left")
@@ -1375,6 +1392,13 @@ class TelaDetalhes(ttk.Frame):
         self.nb.tab(1, text=f"☰  Itens ({len(self.itens)})" + (f" · ✔ {comp}" if comp else ""))
         tot = R.total_itens(self.itens)
         self.lb_total_itens.configure(text=f"Total   {fmt_moeda(tot)}" if tot is not None else "Total   —")
+
+    def _rotulo_fav(self):
+        self.bt_fav.configure(text="★  Favorita" if self.nc in D.favoritos() else "☆  Favoritar")
+
+    def alternar_favorito(self):
+        D.alternar_favorito(self.nc)
+        self._rotulo_fav()
 
     def importar_itens(self, compativeis: bool):
         """Leva para a tela de criação com os itens pré-selecionados (nada é criado sem a sua confirmação)."""
@@ -1647,8 +1671,10 @@ class TelaImportacao(ttk.Frame):
                  f"Fonte: {r.get('fonte') or '—'}" + (f"   ·   ID Compras.gov.br: {r['id_compras']}"
                                                        if r.get("id_compras") else "") +
                  f"\nObjeto: {(r.get('objeto') or '')[:260]}")
-        tk.Label(cab, text=dados, font=E.F_NORMAL, bg=E.BRANCO, fg=E.TEXTO, justify="left", wraplength=1300).grid(
-            row=1, column=0, columnspan=2, sticky="w", padx=16, pady=(4, 6))
+        lb_dados = tk.Label(cab, text=dados, font=E.F_NORMAL, bg=E.BRANCO, fg=E.TEXTO, justify="left", anchor="w",
+                            wraplength=1000)
+        lb_dados.grid(row=1, column=0, columnspan=2, sticky="ew", padx=16, pady=(4, 6))
+        cab.bind("<Configure>", lambda e: lb_dados.configure(wraplength=max(400, e.width - 40)))
         regra = tk.Frame(cab, bg=E.BRANCO)
         regra.grid(row=2, column=0, columnspan=2, sticky="ew", padx=16, pady=(0, 10))
         tk.Label(regra, text="Regra de disputa:", font=E.F_NEGRITO, bg=E.BRANCO, fg=E.TEXTO).pack(side="left")
@@ -1656,7 +1682,7 @@ class TelaImportacao(ttk.Frame):
         cb.pack(side="left", padx=8)
         cb.bind("<<ComboboxSelected>>", lambda e: self._regra_alterada())
         self.lb_regra = tk.Label(regra, text="", font=E.F_PEQUENA, bg=E.BRANCO, fg=E.TEXTO_SUAVE, justify="left",
-                                 wraplength=900)
+                                 wraplength=640)
         self.lb_regra.pack(side="left", padx=8)
 
         # ---- cartões dinâmicos
@@ -1682,8 +1708,8 @@ class TelaImportacao(ttk.Frame):
         barra.grid(row=0, column=0, sticky="ew", pady=(0, 4))
         self.ck_todos = ttk.Checkbutton(barra, text="Selecionar todos", variable=self.v_todos, command=self._todos)
         self.ck_todos.pack(side="left")
-        ttk.Label(barra, text="Clique na caixa para marcar · duplo clique na coluna Lote para informar o lote/grupo",
-                  style="Suave.TLabel").pack(side="right")
+        ttk.Label(barra, text="Clique na linha para marcar ou desmarcar o item · duplo clique na coluna Lote para "
+                              "informar o lote/grupo", style="Suave.TLabel").pack(side="right")
         q, self.tv = E.tabela_com_rolagem(caixa, (
             ("ck", "☐", 40, "center"), ("item", "Item", 56, "center"), ("lote", "Lote", 60, "center"),
             ("desc", "Descrição", 460, "w"), ("un", "Unidade", 80, "center"), ("qtd", "Quantidade", 90, "e"),
@@ -1693,6 +1719,7 @@ class TelaImportacao(ttk.Frame):
         self.tv.tag_configure("marcado", background="#E7F6EE")
         q.grid(row=1, column=0, sticky="nsew")
         self.tv.bind("<Button-1>", self._clique)
+        self.tv.heading("ck", command=lambda: (self.v_todos.set(not self.v_todos.get()), self._todos()))
         self.tv.bind("<space>", lambda e: [self._alternar(int(i)) for i in self.tv.selection()])
         self.tv.bind("<Double-1>", self._duplo)
 
@@ -1700,7 +1727,7 @@ class TelaImportacao(ttk.Frame):
         rod.grid(row=4, column=0, sticky="ew", pady=(10, 4))
         rod.columnconfigure(0, weight=1)
         self.lb_msg = tk.Label(rod, text="", bg=E.FUNDO, fg=E.LARANJA, font=E.F_NEGRITO, anchor="w", justify="left",
-                               wraplength=900)
+                               wraplength=560)
         self.lb_msg.grid(row=0, column=0, sticky="w")
         ac = ttk.Frame(rod)
         ac.grid(row=0, column=1, sticky="e")
@@ -1778,8 +1805,8 @@ class TelaImportacao(ttk.Frame):
             "lote": "Itens do mesmo lote são disputados juntos: ao marcar um item, todos os itens obrigatórios do lote "
                     "são marcados. Informe o lote de cada item (duplo clique na coluna Lote) conforme o edital.",
             "global": "A proposta exige a totalidade da contratação: todos os itens ficam selecionados.",
-            "": "Regra não identificada nos dados oficiais. Confira no edital se a disputa é por item, por lote ou "
-                "por valor global e informe a regra antes de criar a licitação.",
+            "": "Não informada nos dados oficiais: confira no edital. Se não escolher aqui, ela será perguntada ao "
+                "criar a licitação.",
         }
         self.lb_regra.configure(text=textos[regra], fg=E.LARANJA if regra == "" else E.TEXTO_SUAVE)
         if regra == "global":
@@ -1814,16 +1841,26 @@ class TelaImportacao(ttk.Frame):
         self.cards["nao"]["sub"].configure(text=fmt_moeda(t.valor_nao_selecionado))
         self.cards["pct"]["valor"].configure(text=fmt_pct(t.percentual))
         self.cards["pct"]["sub"].configure(text="do valor estimado do edital")
-        erros = D.validar_selecao(self.itens, self.sel, self._codigo_regra()) if self.sel else []
-        texto = msg or ("\n".join(erros) if erros else "")
-        self.lb_msg.configure(text=texto, fg=E.LARANJA if texto else E.TEXTO_SUAVE)
+        regra = self._codigo_regra()
+        erros = [x for x in D.validar_selecao(self.itens, self.sel, regra) if regra or "regra" not in x] \
+            if self.sel else []
+        if msg or erros:
+            self.lb_msg.configure(text=msg or "\n".join(erros), fg=E.LARANJA)
+        elif not self.sel:
+            self.lb_msg.configure(text="Marque os itens (clique na linha ou em “Selecionar todos”) e depois clique "
+                                       "em “Criar Licitação e Cotar”.", fg=E.TEXTO_SUAVE)
+        else:
+            self.lb_msg.configure(text=f"{len(self.sel)} item(ns) marcado(s). Clique em “Criar Licitação e Cotar”."
+                                  + ("" if regra else " A regra de disputa será confirmada em seguida."),
+                                  fg=E.POSITIVO)
 
     def _alternar(self, numero):
         self.sel, msg = D.alternar_item(self.itens, self.sel, numero, self._codigo_regra())
         self._redesenhar(msg)
 
     def _clique(self, e):
-        if self.tv.identify_region(e.x, e.y) == "cell" and self.tv.identify_column(e.x) == "#1":
+        """Clique em qualquer coluna da linha marca/desmarca o item (a coluna Lote fica para o duplo clique)."""
+        if self.tv.identify_region(e.x, e.y) == "cell" and self.tv.identify_column(e.x) != "#3":
             iid = self.tv.identify_row(e.y)
             if iid:
                 self._alternar(int(iid))
@@ -1848,8 +1885,25 @@ class TelaImportacao(ttk.Frame):
         self.sel = D.selecionar_todos(self.itens, self.v_todos.get())
         self._redesenhar()
 
+    def escolher_regra(self):
+        """Pergunta a regra de disputa quando os dados oficiais não a informam (o usuário confere no edital)."""
+        dlg = DialogoRegra(self)
+        self.wait_window(dlg)
+        return dlg.escolha
+
     def criar(self):
+        if not self.sel:
+            E.info(self, "Nenhum item marcado.\n\nClique nas linhas dos itens em que vai participar (ou em "
+                         "“Selecionar todos”) e depois em “Criar Licitação e Cotar”.", "Copiar para cotação")
+            return
         regra = self._codigo_regra()
+        if regra == "":
+            escolha = self.escolher_regra()
+            if not escolha:
+                return
+            self.regra.set(D.NOME_REGRA[escolha])
+            self._regra_alterada()
+            regra = escolha
         erros = D.validar_selecao(self.itens, self.sel, regra)
         if erros:
             E.erro(self, "\n\n".join(erros), "Criar Licitação e Cotar")
@@ -1875,6 +1929,36 @@ class TelaImportacao(ttk.Frame):
             E.erro(self, f"A licitação não foi criada (nenhum dado foi gravado):\n{exc}", "Criar Licitação e Cotar")
             return
         self.painel.licitacao_criada(lid)
+
+
+class DialogoRegra(E.Dialogo):
+    """Escolha da regra de disputa conferida no edital (nada é presumido pelo sistema)."""
+
+    def __init__(self, master):
+        super().__init__(master, "Regra de disputa", 620, 330)
+        self.escolha = None
+        corpo = ttk.Frame(self, padding=18)
+        corpo.pack(fill="both", expand=True)
+        tk.Label(corpo, text="Como é a disputa desta licitação?", font=(E.FONTE, 13, "bold"), bg=E.FUNDO,
+                 fg=E.TEXTO).pack(anchor="w")
+        tk.Label(corpo, text="Os dados oficiais não informam a regra. Confira no edital e escolha:", bg=E.FUNDO,
+                 fg=E.TEXTO_SUAVE, font=E.F_NORMAL).pack(anchor="w", pady=(2, 10))
+        self.v = tk.StringVar(value="")
+        for cod, txt in (("item", "Por item — cada item é disputado separadamente (marque só os que quiser)"),
+                         ("lote", "Por lote / grupo — os itens do mesmo lote vão juntos (informe o lote de cada item)"),
+                         ("global", "Por valor global — a proposta inclui todos os itens")):
+            ttk.Radiobutton(corpo, text=txt, value=cod, variable=self.v).pack(anchor="w", pady=3)
+        bt = ttk.Frame(corpo)
+        bt.pack(side="bottom", fill="x", pady=(12, 0))
+        ttk.Button(bt, text="Confirmar", style="Accent.TButton", command=self._ok).pack(side="right")
+        ttk.Button(bt, text="Cancelar", command=self.destroy).pack(side="right", padx=8)
+        self.mostrar()
+
+    def _ok(self):
+        if not self.v.get():
+            return
+        self.escolha = self.v.get()
+        self.destroy()
 
 
 # ==========================================================================
