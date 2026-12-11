@@ -6,11 +6,31 @@ WHATSAPP_URL = "https://wa.me/5565996760062"
 EMAIL = "leomarsa@gmail.com"
 GITHUB = "https://github.com/leomarsa/ativalicitei"
 PIX = EMAIL
+PIX_TIPO = "E-mail"
+PIX_BENEFICIARIO = DESENVOLVEDOR
 SITE = GITHUB
 SITE_CURTO = "github.com/leomarsa/ativalicitei"
+DOCUMENTACAO = f"{GITHUB}/tree/main/docs"
+VERSOES = f"{GITHUB}/blob/main/CHANGELOG.md"
+LICENCA = "MIT"
 ANO = 2026
 COPYRIGHT = f"© {ANO} {DESENVOLVEDOR}"
 CURTO = COPYRIGHT
+
+DESCRICAO = ("Sistema inteligente de gestão, monitoramento, cotações e análise estratégica "
+             "de licitações públicas.")
+SELO = "Gratuito • Código aberto • Licença MIT"
+APOIO_TITULO = "Apoie o AtivaLICITEI"
+APOIO_MENSAGEM = (
+    "O AtivaLICITEI é um projeto gratuito e de código aberto, desenvolvido para facilitar a participação "
+    "de empresas em licitações públicas.\n\n"
+    "Se este sistema ajuda sua empresa, considere contribuir voluntariamente com sua manutenção, evolução "
+    "e desenvolvimento de novas funcionalidades.")
+APOIO_CHAMADA = "Apoie com qualquer valor via PIX."
+APOIO_RODAPE = "Contribuição voluntária • O sistema continua gratuito."
+APOIO_TOOLTIP = "Ajude a manter o AtivaLICITEI gratuito"
+AGRADECIMENTO = "Chave PIX copiada. Muito obrigado pelo seu apoio ao AtivaLICITEI!"
+COMPARTILHADO = "Endereço do projeto copiado. Obrigado por divulgar o AtivaLICITEI!"
 
 
 def abrir_site():
@@ -25,7 +45,17 @@ def abrir_whatsapp():
 
 def abrir_email():
     import webbrowser
-    webbrowser.open(f"mailto:{EMAIL}")
+    webbrowser.open(f"mailto:{EMAIL}?subject=AtivaLICITEI")
+
+
+def abrir_documentacao():
+    import webbrowser
+    webbrowser.open(DOCUMENTACAO)
+
+
+def abrir_versoes():
+    import webbrowser
+    webbrowser.open(VERSOES)
 
 
 def propriedades_excel(wb, titulo=""):

@@ -74,6 +74,10 @@ def _estilos(widget):
     st.configure("Claro.TButton", background=BRANCO, foreground=TEXTO, bordercolor="#CBD5E1", padding=(12, 7),
                  font=(FONTE, 10))
     st.map("Claro.TButton", background=[("active", "#F1F5F9")])
+    # botão discreto "♡ Apoie o projeto": contorno e texto azul-marinho, sem cor chamativa
+    st.configure("Apoio.TButton", background=BRANCO, foreground="#102B49", bordercolor="#102B49", padding=(12, 7),
+                 font=(FONTE, 10, "bold"), lightcolor=BRANCO, darkcolor=BRANCO)
+    st.map("Apoio.TButton", background=[("active", "#EEF3F8")])
     st.configure("Mini.TButton", background=BRANCO, foreground=TEXTO, bordercolor="#CBD5E1", padding=(6, 2),
                  font=(FONTE, 9))
     st.map("Mini.TButton", background=[("active", "#F1F5F9")])
@@ -305,9 +309,12 @@ class PainelDashboard(tk.Frame):
         self.lb_saudacao.grid(row=1, column=0, sticky="w")
         bt = tk.Frame(topo, bg=FUNDO)
         bt.grid(row=0, column=1, rowspan=2, sticky="e")
-        self.bt_apoie = ttk.Button(bt, text="♡  Apoie o projeto", style="Claro.TButton",
-                                  command=lambda: self.app.sobre())
+        self.bt_apoie = ttk.Button(bt, text="♡  Apoie o projeto", style="Apoio.TButton",
+                                  command=lambda: self.app.sobre(apoio=True))
         self.bt_apoie.pack(side="left", padx=(0, 8))
+        import creditos
+        import sobre_ui
+        self.dica_apoie = sobre_ui.Dica(self.bt_apoie, creditos.APOIO_TOOLTIP)
         self.bt_sino = ttk.Button(bt, text="🔔 0", style="Claro.TButton", command=self.ver_alertas, width=6)
         self.bt_sino.pack(side="left", padx=(0, 8))
         ttk.Button(bt, text="⚙", style="Claro.TButton", width=3, command=self.configurar).pack(side="left", padx=(0, 8))

@@ -33,7 +33,7 @@ import mapa_cotacao_ui as MCU  # noqa: E402
 import relatorios  # noqa: E402
 from calculos import ErroValor, ZERO, de_db, fmt_moeda, fmt_pct, fmt_qtd, para_campo, resumir_licitacao  # noqa: E402
 
-VERSAO = "3.2"
+VERSAO = "3.3"
 LOG = os.path.join(BASE_DIR, "database", "erros.log")
 
 # Ícones (fonte Segoe MDL2 Assets do Windows; símbolos simples como alternativa)
@@ -219,7 +219,7 @@ class App(tk.Tk):
         cfg.add_command(label="Veículos…", command=self.veiculos)
         cfg.add_separator()
         cfg.add_command(label="Sobre o AtivaLICITEI", command=self.sobre)
-        cfg.add_command(label="Apoie o projeto…", command=self.sobre)
+        cfg.add_command(label="Apoie o projeto…", command=lambda: self.sobre(apoio=True))
         m.add_cascade(label="Configurações", menu=cfg)
         self.config(menu=m)
         desp = tk.Menu(m, tearoff=0)
@@ -1299,8 +1299,10 @@ class App(tk.Tk):
         caminho = database.fazer_backup(destino)
         E.info(self, f"Backup gerado com sucesso:\n{caminho}", "Backup")
 
-    def sobre(self):
-        DialogoSobre(self)
+    def sobre(self, apoio: bool = False):
+        """Janela Sobre (instância única); apoio=True destaca o card "Apoie o AtivaLICITEI"."""
+        import sobre_ui
+        return sobre_ui.abrir(self, VERSAO, apoio=apoio)
 
     def sair_confirmando(self):
         """Botão Sair (menu lateral / Arquivo): pede confirmação. O Worker, se ativo, é um processo independente e
@@ -1370,8 +1372,12 @@ class RodapeGlobal(tk.Frame):
         self.bind("<Configure>", lambda e: self._ajustar())
 
     def abrir_site(self):
-        import webbrowser
-        webbrowser.open(self.SITE)
+        """O crédito do rodapé abre a janela Sobre (que tem os links do GitHub e contatos)."""
+        app = self.winfo_toplevel()
+        if hasattr(app, "sobre"):
+            app.sobre()
+        else:
+            creditos.abrir_site()
 
     def _dica(self, _=None):
         """Mostra o texto completo (caminho do banco inteiro) quando ele foi abreviado."""
@@ -1559,90 +1565,6 @@ def main():
             sys.exit(1)
     app.mainloop()
 
-
-class DialogoSobre(E.Dialogo):
-    """Apresentação institucional e apoio voluntário ao projeto."""
-
-    def __init__(self, master):
-        super().__init__(master, "Sobre o AtivaLICITEI · Apoie o projeto", 720, 520)
-        self.minsize(590, 430)
-        st = database.estatisticas()
-        self.configure(bg=E.BRANCO)
-        c = tk.Frame(self, bg=E.BRANCO, padx=22, pady=18)
-        c.pack(fill="both", expand=True)
-        rodape = tk.Frame(c, bg=E.BRANCO)
-        rodape.pack(side="bottom", fill="x", pady=(10, 0))
-        ttk.Button(rodape, text="Fechar", style="Accent.TButton", command=self.destroy).pack(side="right")
-        tk.Label(rodape, text="Contribuição voluntária · O sistema continua gratuito",
-                 bg=E.BRANCO, fg=E.TEXTO_SUAVE, font=E.F_PEQUENA).pack(side="left")
-        topo = tk.Frame(c, bg=E.BRANCO)
-        topo.pack(fill="x")
-        self._imagens = []
-
-        def imagem(pai, arquivo, limite):
-            try:
-                img = tk.PhotoImage(master=self, file=os.path.join(database.ASSETS_DIR, arquivo))
-                fator = max(1, (img.width() + limite - 1) // limite,
-                            (img.height() + limite - 1) // limite)
-                img = img.subsample(fator, fator) if fator > 1 else img
-                self._imagens.append(img)
-                return tk.Label(pai, image=img, bg=E.BRANCO)
-            except (tk.TclError, OSError):
-                return None
-
-        avatar = imagem(topo, "copiloto_ia.png", 96)
-        if avatar is not None:
-            avatar.pack(side="right")
-        marca = imagem(topo, "logo_original.png", 280)
-        if marca is not None:
-            marca.pack(side="left")
-        else:
-            tk.Label(topo, text="AtivaLICITEI", bg=E.BRANCO, fg="#102B49",
-                     font=(E.FONTE, 24, "bold")).pack(side="left")
-        tk.Label(c, text=f"AtivaLICITEI {VERSAO} · Gratuito · Código aberto · Licença MIT",
-                 bg=E.BRANCO, fg="#102B49", font=(E.FONTE, 13, "bold")).pack(anchor="w", pady=(4, 0))
-        tk.Label(c, text="Gestão de licitações, cotações e inteligência artificial",
-                 bg=E.BRANCO, fg=E.TEXTO_SUAVE, font=E.F_PEQUENA).pack(anchor="w")
-        ttk.Separator(c).pack(fill="x", pady=10)
-        paineis = tk.Frame(c, bg=E.BRANCO)
-        paineis.pack(fill="x")
-        paineis.columnconfigure(0, weight=1, uniform="sobre")
-        paineis.columnconfigure(1, weight=1, uniform="sobre")
-        dev = tk.Frame(paineis, bg="#F5F7FA", padx=12, pady=12, highlightthickness=1, highlightbackground="#DCE4EC")
-        dev.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
-        apoio = tk.Frame(paineis, bg="#EAF7F1", padx=12, pady=12, highlightthickness=1, highlightbackground="#B7DBCD")
-        apoio.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
-        tk.Label(dev, text="Desenvolvido por", bg="#F5F7FA", fg=E.TEXTO_SUAVE, font=E.F_PEQUENA).pack(anchor="w")
-        tk.Label(dev, text=creditos.DESENVOLVEDOR, bg="#F5F7FA", fg="#102B49",
-                 font=E.F_NEGRITO, wraplength=265, justify="left").pack(anchor="w", pady=(2, 8))
-        for texto, acao in ((f"WhatsApp: {creditos.WHATSAPP}", creditos.abrir_whatsapp),
-                            (f"E-mail: {creditos.EMAIL}", creditos.abrir_email),
-                            ("Acessar GitHub e documentação", creditos.abrir_site)):
-            ttk.Button(dev, text=texto, command=acao).pack(fill="x", pady=3)
-        tk.Label(apoio, text="♡  Apoie o projeto", bg="#EAF7F1", fg="#087F5B",
-                 font=(E.FONTE, 15, "bold")).pack(anchor="w")
-        tk.Label(apoio, text="Sua contribuição ajuda a manter o\nAtivaLICITEI gratuito e em evolução.",
-                 bg="#EAF7F1", fg="#102B49", justify="left", font=E.F_PEQUENA).pack(anchor="w", pady=(4, 8))
-        tk.Label(apoio, text="Apoie com qualquer valor via PIX", bg="#EAF7F1", fg="#087F5B",
-                 font=E.F_NEGRITO).pack(anchor="w")
-        tk.Label(apoio, text=creditos.PIX, bg="#EAF7F1", fg="#102B49",
-                 font=(E.FONTE, 12, "bold")).pack(anchor="w", pady=4)
-
-        def copiar_pix():
-            self.clipboard_clear()
-            self.clipboard_append(creditos.PIX)
-            aviso.configure(text="Chave PIX copiada.")
-
-        ttk.Button(apoio, text="Copiar chave PIX", style="Accent.TButton", command=copiar_pix).pack(fill="x", pady=4)
-        aviso = tk.Label(apoio, text="", bg="#EAF7F1", fg="#087F5B", font=E.F_PEQUENA)
-        aviso.pack(anchor="w")
-        ttk.Separator(c).pack(fill="x", pady=10)
-        tk.Label(c, text=f"Banco de dados: {st['caminho']} (estrutura v{st['versao']})",
-                 bg=E.BRANCO, fg=E.TEXTO_SUAVE, font=E.F_PEQUENA, wraplength=640,
-                 justify="left").pack(anchor="w")
-        tk.Label(c, text=creditos.COPYRIGHT, bg=E.BRANCO,
-                 fg=E.TEXTO_SUAVE, font=E.F_PEQUENA).pack(anchor="w", pady=3)
-        self.mostrar()
 
 if __name__ == "__main__":
     main()

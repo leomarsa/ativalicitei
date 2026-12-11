@@ -64,6 +64,20 @@ Galeria reconstruída a partir dos arquivos PNG da pasta oficial `telas/`. Inclu
 
 ![Rodapé institucional](telas/v28_18_rodape_dica.png)
 
+### 01.1 — Sobre e Apoio ao Projeto (versão 3.3)
+
+**Botão ♡ Apoie o projeto no Dashboard, com dica**
+
+![Apoie o projeto no Dashboard](telas/dashboard_apoie_projeto.png)
+
+**Sobre o AtivaLICITEI**
+
+![Sobre o AtivaLICITEI](telas/sobre_ativalicitei.png)
+
+**Apoie o AtivaLICITEI — chave PIX copiada**
+
+![Apoie o AtivaLICITEI](telas/apoie_projeto.png)
+
 ### 02 — Radar Licitei e monitoramento por itens
 
 **Monitoramento de itens — referência visual**
@@ -334,7 +348,8 @@ C:\AtivaLICITEI\
 ├── relatorio_estrategico.py  Relatório Estratégico de Lances em PDF e Excel
 ├── estilo.py          cores, fontes e componentes visuais
 ├── radar_api.py       Radar Licitei: cliente HTTP (requests), paginação e normalização PNCP / Compras.gov.br / IBGE
-├── creditos.py        informações do desenvolvedor e apoio ao projeto
+├── creditos.py        informações do desenvolvedor, contatos, PIX, licença e textos de apoio (fonte única)
+├── sobre_ui.py        janela "Sobre o AtivaLICITEI" com o card "Apoie o AtivaLICITEI"
 ├── radar_dados.py     Radar Licitei: cache local, favoritos, consultas, logs, seleção de itens e cópia para cotação
 ├── radar_ia.py        Radar Licitei: "Analisar Edital com IA" (texto dos documentos + provedores existentes)
 ├── radar.py           Radar Licitei: telas de busca, detalhes, importação e configurações
@@ -782,7 +797,16 @@ O AtivaLICITEI é gratuito. Se desejar contribuir com sua continuidade, apoie o 
 
 Contribuição voluntária, sem obrigação de pagamento.
 
-No Dashboard, clique em **♡ Apoie o projeto** para abrir a janela Sobre, acessar os contatos e copiar a chave PIX.
+No Dashboard, clique em **♡ Apoie o projeto** para abrir a janela Sobre já com o card de apoio em destaque. A mesma
+janela abre em *Configurações › Sobre o AtivaLICITEI* e ao clicar em "Desenvolvido por Leomar Soares de Almeida", no
+centro do rodapé.
+
+A janela Sobre (versão 3.3) mostra a logomarca, o avatar do Copiloto, a versão atual, a licença MIT, a versão da
+estrutura do banco de dados e os botões WhatsApp, E-mail, GitHub, Documentação e Versões disponíveis. O card
+**Apoie o AtivaLICITEI** traz o beneficiário, o tipo de chave e os botões **Copiar chave PIX** e **Compartilhar
+projeto** (copia o endereço do repositório), com confirmação visual. Funciona sem internet, abre uma única vez e fecha
+com Fechar, ✕ ou ESC. Nenhuma função depende de contribuição e não há avisos automáticos. Os dados ficam centralizados
+em `creditos.py`. O histórico de versões está no [CHANGELOG](CHANGELOG.md).
 
 ## Licença
 

@@ -1,0 +1,41 @@
+# Histórico de versões — AtivaLICITEI
+
+Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
+(`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
+
+## 3.3 — Sobre e Apoio ao Projeto (2026-12-11)
+- Nova janela **Sobre o AtivaLICITEI** (`sobre_ui.py`): logomarca oficial, avatar do Copiloto, versão atual, licença
+  MIT, versão da estrutura do banco e botões WhatsApp, E-mail, GitHub, Documentação e Versões disponíveis.
+- Card **Apoie o AtivaLICITEI**: beneficiário, tipo de chave, chave PIX, **Copiar chave PIX** com confirmação e
+  agradecimento, **Compartilhar projeto** (copia o endereço do repositório). Contribuição sempre voluntária.
+- Dashboard: botão discreto **♡ Apoie o projeto** com a dica "Ajude a manter o AtivaLICITEI gratuito"; abre a janela
+  Sobre com o card de apoio em destaque. Sem avisos automáticos.
+- Rodapé: "Desenvolvido por Leomar Soares de Almeida" abre a janela Sobre.
+- Janela de instância única, funciona offline, fecha com Fechar, ✕ ou ESC e rola em telas pequenas.
+- Contatos, PIX, licença e textos centralizados em `creditos.py`.
+
+## 3.2 — Segurança e Credenciais (2026-12-11) · esquema 18
+- Cofre central (`credenciais.py`): chaves de API cifradas no SQLite com AES-256-GCM e chave mestra aleatória
+  protegida pela DPAPI do Windows; migração verificada do Gerenciador de Credenciais; tela
+  *Configurações › Segurança e Credenciais*; exportação protegida por senha.
+
+## 3.1 — Copiloto AtivaLICITEI (2026-12-11) · esquema 17
+- Assistente contextual com avatar flutuante, painel integrado, dicas locais e apoio às cotações.
+
+## 3.0 — Mapa de cotação inteligente (2026-12-11) · esquema 16
+- Edição rápida no mapa, replicação entre itens idênticos, referências de preço do Compras.gov.br e pedidos de cotação.
+
+## 2.9 — Monitoramento por itens (2026-12-10) · esquema 15
+- Produtos e serviços monitorados nos itens das contratações; 2.9.1: copiar para cotação e favoritas.
+
+## 2.8 — Cadastro de automações (2026-12-10) · esquema 14
+- Central de Automações, modelos, alertas agrupados, menu lateral e rodapé padronizados.
+
+## 2.7 — WhatsApp Connect, Worker e Agente de IA (2026-12-10) · esquema 13
+- Evolution API, Radar Automático, Worker em segundo plano e agente pelo WhatsApp.
+
+## 2.6 — Cache inteligente do Radar (2026-12-10) · esquema 10
+## 2.5 — Provedor Claude — Anthropic (2026-12-10) · esquema 9
+## 2.4 — Dashboard (2026-12-10) · esquema 8
+## 2.3 — Radar Licitei (2026-12-10) · esquema 7
+## 2.2 — Base de conhecimento da IA e análise complementar · esquema 6
