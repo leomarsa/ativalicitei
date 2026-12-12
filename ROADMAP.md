@@ -25,3 +25,8 @@
 
 - [x] Simular falhas no Radar, Dashboard e Copiloto na regressão isolada.
 - [ ] Homologar consultas às APIs reais em ambiente com acesso externo.
+
+## Configurações
+
+- [x] Compactar o diálogo e manter Salvar acessível em todas as abas.
+- [x] Manter Configurações ativa no menu lateral enquanto o diálogo estiver aberto.

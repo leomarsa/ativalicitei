@@ -1261,9 +1261,9 @@ class App(tk.Tk):
             DialogoPercentuais(self, aplicar_em=self.lic_id, ao_salvar=self._apos_config)
 
     def configuracoes(self):
+        janela = DialogoPercentuais(self, ao_salvar=self._apos_config)
         self._marcar_nav("config")
-        DialogoPercentuais(self, ao_salvar=self._apos_config)
-        self.after(300, lambda: self._marcar_nav("cotacoes"))
+        janela.bind("<Destroy>", lambda e: self._marcar_nav("cotacoes") if e.widget is janela else None)
 
     def seguranca_credenciais(self):
         import credenciais_ui
@@ -1477,7 +1477,9 @@ class DialogoPercentuais(E.Dialogo):
 
     def __init__(self, master, aplicar_em=None, ao_salvar=None):
         titulo = "Aplicar percentuais a todos os itens" if aplicar_em else "Configurações"
-        super().__init__(master, titulo, 620 if aplicar_em else 1240, 420 if aplicar_em else 780)
+        super().__init__(master, titulo, 620 if aplicar_em else 960, 420 if aplicar_em else 620)
+        self.columnconfigure(0, weight=1)
+        self.rowconfigure(1, weight=1)
         self.aplicar_em, self.ao_salvar = aplicar_em, ao_salvar
         self.aba_ia = None
         self.v = {k: tk.StringVar() for k in ("impostos_padrao", "margem_padrao", "margem_minima_padrao", "empresa",
@@ -1485,17 +1487,24 @@ class DialogoPercentuais(E.Dialogo):
                                                "margem_minima_referencia")}
         if aplicar_em:
             corpo = ttk.Frame(self, padding=18)
-            corpo.pack(fill="both", expand=True)
+            corpo.grid(row=1, column=0, sticky="nsew")
         else:
+            ttk.Label(self, text=titulo, style="Titulo.TLabel").grid(
+                row=0, column=0, sticky="w", padx=16, pady=(12, 8))
             nb = ttk.Notebook(self)
-            nb.pack(fill="both", expand=True, padx=12, pady=(12, 0))
-            q = E.QuadroRolavel(nb)
-            nb.add(q, text="  Geral  ")
-            corpo = q.interior
-            self.aba_ia = analise_ia.AbaConfigIA(nb)
-            nb.add(self.aba_ia, text="  Inteligência Artificial  ")
-            import credenciais_ui   # v3.2
-            nb.add(credenciais_ui.AbaCredenciais(nb), text="  Segurança e Credenciais  ")
+            nb.grid(row=1, column=0, sticky="nsew", padx=16)
+            geral = E.QuadroRolavel(nb, horizontal=False)
+            ia = E.QuadroRolavel(nb)
+            seguranca = E.QuadroRolavel(nb)
+            nb.add(geral, text="Geral")
+            nb.add(ia, text="Inteligência Artificial")
+            nb.add(seguranca, text="Segurança e Credenciais")
+            corpo = geral.interior
+            self.aba_ia = analise_ia.AbaConfigIA(ia.interior)
+            self.aba_ia.pack(fill="x")
+            import credenciais_ui
+            aba_credenciais = credenciais_ui.AbaCredenciais(seguranca.interior)
+            aba_credenciais.pack(fill="x")
         corpo.columnconfigure(1, weight=1)
         ttk.Label(corpo, text=titulo if aplicar_em else "Percentuais padrão e empresa",
                   style="Titulo.TLabel").grid(row=0, column=0, columnspan=2, sticky="w")
@@ -1505,7 +1514,8 @@ class DialogoPercentuais(E.Dialogo):
         else:
             texto = ("Percentuais padrão usados ao cadastrar novos itens (deixe em branco para não preencher).\n"
                      "Eles não alteram itens já cadastrados.")
-        ttk.Label(corpo, text=texto, style="Suave.TLabel").grid(row=1, column=0, columnspan=2, sticky="w", pady=(4, 12))
+        ttk.Label(corpo, text=texto, style="Suave.TLabel", wraplength=720, justify="left").grid(
+            row=1, column=0, columnspan=2, sticky="w", pady=(4, 12))
         E.campo(corpo, 2, 0, "Impostos sobre faturamento (%)", self.v["impostos_padrao"], 12, sticky="w")
         E.campo(corpo, 3, 0, "Margem de lucro desejada (%)", self.v["margem_padrao"], 12, sticky="w")
         E.campo(corpo, 4, 0, "Margem mínima aceitável (%)", self.v["margem_minima_padrao"], 12, sticky="w")
@@ -1513,10 +1523,9 @@ class DialogoPercentuais(E.Dialogo):
             E.campo(corpo, 5, 0, "Empresa (relatórios)", self.v["empresa"], 36)
             ttk.Label(corpo, text="Estratégia de lances (administrador)", style="Titulo.TLabel").grid(
                 row=6, column=0, columnspan=2, sticky="w", pady=(18, 0))
-            ttk.Label(corpo, style="Suave.TLabel", wraplength=1100, justify="left", text=(
-                "Margens sobre a receita usadas no relatório estratégico: lance ideal, lance competitivo e a margem "
-                "mínima de referência que define o LANCE MÍNIMO AUTORIZADO (nenhum item fica abaixo dela; se a "
-                "margem mínima do item for maior, vale a do item). Deixe em branco para não usar.")).grid(
+            ttk.Label(corpo, style="Suave.TLabel", wraplength=720, justify="left", text=(
+                "A margem de referência define o lance mínimo autorizado. Se a margem mínima do item for maior, "
+                "ela prevalece. Deixe em branco para não usar.")).grid(
                 row=7, column=0, columnspan=2, sticky="w", pady=(4, 8))
             E.campo(corpo, 8, 0, "Margem do lance ideal (%)", self.v["lance_margem_ideal"], 12, sticky="w")
             E.campo(corpo, 9, 0, "Margem do lance competitivo (%)", self.v["lance_margem_competitivo"], 12, sticky="w")
@@ -1525,11 +1534,36 @@ class DialogoPercentuais(E.Dialogo):
             for k in self.v:
                 val = database.obter_config(k)
                 self.v[k].set(val if k == "empresa" else para_campo(de_db(val)))
-        bt = ttk.Frame(self, padding=(18, 10, 18, 14))
-        bt.pack(fill="x")
-        ttk.Button(bt, text="Aplicar" if aplicar_em else "Salvar", style="Accent.TButton",
-                   command=self.salvar).pack(side="right", padx=4)
-        ttk.Button(bt, text="Cancelar", command=self.destroy).pack(side="right", padx=4)
+        ttk.Separator(self).grid(row=2, column=0, sticky="ew", padx=16, pady=(8, 0))
+        bt = ttk.Frame(self, padding=(16, 8, 16, 12))
+        bt.grid(row=3, column=0, sticky="ew")
+        ttk.Button(bt, text="Cancelar" if aplicar_em else "Fechar", command=self.destroy).pack(side="right")
+        self.bt_salvar = ttk.Button(bt, text="Aplicar" if aplicar_em else "Salvar",
+                                    style="Accent.TButton", command=self.salvar)
+        self.bt_salvar.pack(side="right", padx=8)
+        if not aplicar_em:
+            aviso = ttk.Label(bt, style="Suave.TLabel", wraplength=360, justify="left")
+            aviso.pack(side="left", fill="x", expand=True)
+            acoes = {
+                str(geral): (self.salvar, ""),
+                str(ia): (self.aba_ia.salvar, "As ações dos provedores são gravadas na hora."),
+                str(seguranca): (aba_credenciais.carregar, "As ações de credenciais são gravadas na hora."),
+            }
+
+            def atualizar_rodape(_=None):
+                _, mensagem = acoes[nb.select()]
+                aviso.configure(text=mensagem)
+
+            def salvar_aba(_=None):
+                gravar, mensagem = acoes[nb.select()]
+                gravar()
+                if mensagem:
+                    aviso.configure(text="Alterações desta aba já gravadas.")
+                return "break"
+
+            self.bt_salvar.configure(command=salvar_aba)
+            nb.bind("<<NotebookTabChanged>>", atualizar_rodape)
+            self.bind("<Control-s>", salvar_aba)
         self.mostrar()
 
     def salvar(self):
@@ -1573,12 +1607,6 @@ class DialogoPercentuais(E.Dialogo):
                                              vals["margem_minima_padrao"])
             E.info(self, f"Percentuais aplicados em {n} itens.")
         else:
-            if self.aba_ia is not None:
-                try:
-                    self.aba_ia.salvar()
-                except ValueError as exc:
-                    E.erro(self, f"Inteligência Artificial: {exc}")
-                    return
             for k, d in vals.items():
                 database.salvar_config(k, "" if d is None else str(d))
             database.salvar_config("empresa", self.v["empresa"].get().strip() or "Ativa Soluções Tech")

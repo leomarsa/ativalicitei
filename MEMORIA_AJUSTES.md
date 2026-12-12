@@ -57,3 +57,10 @@ Dashboard: indicadores com larguras equivalentes (diferença máxima de 1 px), a
 - Inventário confirmado com `importlib.metadata` e `pip check`. Nenhuma dependência adicional nesta entrega.
 - Consulte `docs/FASE_01_CONECTIVIDADE.md` para os cenários de Radar, Dashboard e Copiloto.
 - Regressão isolada: 492 aprovados e 15 integrações externas ignoradas.
+
+## Configurações adaptativas — 2026-12-12
+
+- Rodapé em linha fixa da grade do diálogo. A área central recebe a expansão e as abas têm rolagem.
+- Salvar e Ctrl+S atuam sobre a aba em exibição. Provedores de IA e credenciais preservam a persistência imediata das operações.
+- A navegação retorna ao módulo anterior quando Configurações é fechada.
+- Teste de interface em área útil simulada de 854 × 448, com verificação da gravação da aba Geral e preservação de campos enquanto se consultam as demais abas.

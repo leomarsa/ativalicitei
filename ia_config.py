@@ -35,19 +35,16 @@ class AbaConfigIA(ttk.Frame):
         self.columnconfigure(0, weight=1)
         ttk.Label(self, text="Provedores de IA com alternância automática", style="Titulo.TLabel").grid(
             row=0, column=0, sticky="w")
-        ttk.Label(self, style="Suave.TLabel", wraplength=1000, justify="left", text=(
-            "A análise usa o primeiro provedor disponível: gratuitos e locais primeiro, na ordem abaixo; pagos só por "
-            "último e somente com autorização. Se um falhar (créditos esgotados, limite, modelo indisponível, erro ou "
-            "tempo esgotado) o próximo é usado. Se nenhum responder, o relatório sai só com os cálculos do sistema, "
-            "marcado como “Parecer de IA indisponível”. Todos recebem as mesmas instruções (base de conhecimento "
-            "permanente + regras fixas de segurança) e os mesmos dados.")).grid(
+        ttk.Label(self, style="Suave.TLabel", wraplength=580, justify="left", text=(
+            "O sistema tenta os provedores na ordem da lista. Modelos pagos exigem autorização prévia.")).grid(
             row=1, column=0, sticky="w", pady=(2, 8))
         self.nuvem = tk.BooleanVar(value=IP.nuvem_autorizada())
-        ttk.Checkbutton(self, variable=self.nuvem, command=self._nuvem, text=(
-            "Autorizo enviar os dados da análise para provedores de IA em NUVEM (Gemini, Groq, OpenRouter, OpenAI, Claude).\n"
-            "Não são enviados nomes/CNPJ de fornecedores, órgão, endereços completos, placas ou observações livres.")).grid(row=2, column=0, sticky="w")
-        ttk.Label(self, style="Suave.TLabel", text="Sem esta autorização, apenas o Ollama (IA local no seu computador) "
-                  "pode ser usado.").grid(row=3, column=0, sticky="w", pady=(0, 6))
+        ttk.Checkbutton(self, variable=self.nuvem, command=self._nuvem,
+                        text="Autorizar envio de dados da análise para IA em nuvem").grid(row=2, column=0, sticky="w")
+        ttk.Label(self, style="Suave.TLabel", wraplength=580, justify="left", text=(
+            "Sem autorização, apenas o Ollama local pode ser usado. Nomes, CNPJ de fornecedores, órgão, "
+            "endereços completos, placas e observações livres ficam fora do envio.")).grid(
+            row=3, column=0, sticky="w", pady=(2, 6))
         q, self.tv = E.tabela_com_rolagem(self, self.COLS, 6)
         q.grid(row=4, column=0, sticky="nsew")
         self.tv.bind("<Double-1>", lambda e: self.editar())
@@ -61,18 +58,20 @@ class AbaConfigIA(ttk.Frame):
         ttk.Button(b, text="Ativar / desativar", command=self._alternar).pack(side="left", padx=6)
         self.bt_testar = ttk.Button(b, text="Testar conexão", command=self._testar)
         self.bt_testar.pack(side="left")
-        ttk.Button(b, text="Liberar pausa", command=self._liberar).pack(side="left", padx=6)
-        ttk.Button(b, text="Base de conhecimento…", command=lambda: DialogoBaseConhecimento(self)).pack(side="left")
-        self.lb_teste = ttk.Label(b, text="", wraplength=420)
-        self.lb_teste.pack(side="left", padx=8)
+        ferramentas = ttk.Frame(self)
+        ferramentas.grid(row=6, column=0, sticky="ew")
+        ttk.Button(ferramentas, text="Liberar pausa", command=self._liberar).pack(side="left")
+        ttk.Button(ferramentas, text="Base de conhecimento…",
+                   command=lambda: DialogoBaseConhecimento(self)).pack(side="left", padx=6)
+        self.lb_teste = ttk.Label(self, text="", wraplength=580)
+        self.lb_teste.grid(row=7, column=0, sticky="w")
         self.lb_uso = ttk.Label(self, text="", style="Suave.TLabel")
-        self.lb_uso.grid(row=6, column=0, sticky="w", pady=(8, 2))
-        ttk.Label(self, text="Registro de chamadas (provedor, modelo, tokens, custo estimado, tempo e motivo da troca)",
-                  font=E.F_NEGRITO).grid(row=7, column=0, sticky="w")
+        self.lb_uso.grid(row=8, column=0, sticky="w", pady=(8, 2))
+        ttk.Label(self, text="Histórico de chamadas", font=E.F_NEGRITO).grid(row=9, column=0, sticky="w")
         q2, self.tv_log = E.tabela_com_rolagem(self, self.COLS_LOG, 6)
-        q2.grid(row=8, column=0, sticky="nsew")
+        q2.grid(row=10, column=0, sticky="nsew")
         self.tv_log.tag_configure("falha", foreground=E.NEGATIVO)
-        self.rowconfigure(8, weight=1)
+        self.rowconfigure(10, weight=1)
         self.atualizar()
 
     def atualizar(self):

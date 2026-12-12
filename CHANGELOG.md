@@ -75,3 +75,9 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
 
 - O Dashboard diferencia tempo limite de falha de conexão e mantém as retentativas existentes para falhas temporárias.
 - Novos testes do cliente externo cobrem tempo limite e interrupção imediata em falhas TLS.
+
+## Configurações adaptativas — 2026-12-12
+
+- Diálogo menor com abas roláveis e rodapé fixo para salvar ou fechar.
+- Salvar na aba Geral persiste seus campos. IA e Segurança confirmam as operações gravadas pelas próprias ações.
+- O menu lateral destaca Configurações até o fechamento do diálogo.
