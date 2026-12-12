@@ -102,3 +102,7 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
 - Nova aba Emitente em Configurações, com o cadastro único já usado pela Logística.
 - Busca de CNPJ pela BrasilAPI e endereço por CEP pelo ViaCEP. Campos podem ser revisados antes da gravação.
 - Copiloto e análise de licitações passam a receber dados do emitente de acordo com o provedor e as permissões.
+
+## Organização do Dashboard — 2026-12-12
+
+- Dashboard: clima, hora local e câmbio aparecem abaixo dos indicadores principais.

@@ -353,7 +353,7 @@ class PainelDashboard(tk.Frame):
     def _montar_faixa(self):
         f = caixa(self.corpo)
         self.faixa = f
-        f.grid(row=9, column=0, columnspan=3, sticky="ew", pady=(8, 0))
+        f.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(8, 0))
         self.blocos = {}
 
         def bloco(chave):
@@ -639,7 +639,7 @@ class PainelDashboard(tk.Frame):
     def _montar_etapas(self):
         f = caixa(self.corpo, padx=8, pady=6)
         self.box_etapas = f
-        f.grid(row=3, column=0, sticky="nsew", pady=(8, 0), padx=(0, 4))
+        f.grid(row=4, column=0, sticky="nsew", pady=(8, 0), padx=(0, 4))
         titulo_secao(f, "Licitações por etapa", "▮▮").pack(anchor="w")
         self.cv_etapas = tk.Canvas(f, bg=BRANCO, highlightthickness=0, height=100, width=180)
         self.cv_etapas.pack(fill="both", expand=True, pady=(4, 0))
@@ -699,7 +699,7 @@ class PainelDashboard(tk.Frame):
     def _montar_prazos(self):
         f = caixa(self.corpo, padx=8, pady=6)
         self.box_prazos = f
-        f.grid(row=3, column=1, sticky="nsew", pady=(8, 0), padx=4)
+        f.grid(row=4, column=1, sticky="nsew", pady=(8, 0), padx=4)
         cab = tk.Frame(f, bg=BRANCO)
         cab.pack(fill="x")
         titulo_secao(cab, "Próximos prazos", "▦").pack(side="left")
@@ -780,7 +780,7 @@ class PainelDashboard(tk.Frame):
     def _montar_radar(self):
         f = caixa(self.corpo, padx=8, pady=6)
         self.box_radar = f
-        f.grid(row=3, column=2, sticky="nsew", pady=(8, 0), padx=(4, 0))
+        f.grid(row=4, column=2, sticky="nsew", pady=(8, 0), padx=(4, 0))
         titulo_secao(f, "Radar Licitei", "◎").pack(anchor="w")
         self.radar_linhas = {}
         metricas = tk.Frame(f,bg=BRANCO)
@@ -893,7 +893,7 @@ class PainelDashboard(tk.Frame):
 
     def _montar_ranking(self):
         painel = caixa(self.corpo, padx=12, pady=10)
-        painel.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(8, 0))
+        painel.grid(row=3, column=0, columnspan=3, sticky="ew", pady=(8, 0))
         titulo_secao(painel, "Panorama de oportunidades").pack(anchor="w")
         filtros = tk.Frame(painel, bg=BRANCO)
         filtros.pack(fill="x", pady=(6, 4))
@@ -934,7 +934,7 @@ class PainelDashboard(tk.Frame):
         for i, card in enumerate(self.cards.values()):
             card["frame"].grid_configure(row=i // colunas, column=i % colunas)
         for i, quadro in enumerate((self.box_etapas, self.box_prazos, self.box_radar)):
-            quadro.grid_configure(row=3 + i if compacto else 3, column=0 if compacto else i,
+            quadro.grid_configure(row=4 + i if compacto else 4, column=0 if compacto else i,
                                   columnspan=3 if compacto else 1, padx=0 if compacto else 4)
         if not D.ligado("mostrar_etapas"):
             self.box_etapas.grid_remove()

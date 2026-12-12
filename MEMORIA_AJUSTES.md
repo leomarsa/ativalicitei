@@ -88,3 +88,7 @@ Dashboard: indicadores com larguras equivalentes (diferença máxima de 1 px), a
 - A busca de CNPJ usa timeout, valida dígitos verificadores no formato numérico ou alfanumérico e aproveita apenas campos comerciais. Só preenche o formulário. O ViaCEP continua atendendo a busca de endereço, com número confirmado pelo usuário.
 - Para o contexto estruturado do emitente, provedores externos recebem município e UF por padrão. O cadastro completo é disponibilizado ao provedor de loopback ou a um provedor externo com as autorizações geral e específica.
 - Referências técnicas: Manual do CNPJ alfanumérico da Receita Federal, documentação da BrasilAPI e integração ViaCEP existente. Serviços externos foram simulados na validação automatizada.
+
+## Ordenação do Dashboard — 2026-12-12
+
+- A faixa de clima, hora local e câmbio passou para a segunda linha do Dashboard. O panorama e os painéis operacionais ocupam as linhas seguintes, com o empilhamento compacto preservado.

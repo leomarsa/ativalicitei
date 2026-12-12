@@ -48,3 +48,7 @@
 - [x] Centralizar o cadastro de identificação, contato e endereço da empresa em Configurações.
 - [x] Preencher o formulário por CNPJ e CEP, com revisão manual antes de salvar.
 - [x] Disponibilizar o contexto do emitente à IA conforme o tipo de provedor e as autorizações.
+
+### Ordenação do Dashboard
+
+- A faixa de clima, hora local e câmbio fica na segunda linha de widgets do Dashboard.
