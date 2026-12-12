@@ -76,3 +76,6 @@ Dashboard: indicadores com larguras equivalentes (diferença máxima de 1 px), a
 - O Dashboard abre o diálogo dedicado de contribuição. Os botões e links institucionais ficam na janela Sobre.
 - O ReportLab existente monta o QR Code a partir do BR Code estático com CRC-16. A chave e o beneficiário vêm de creditos.py. O campo cidade usa CUIABA.
 - O payload foi comparado com o vetor estático do manual do Banco Central. O teste de interface verifica o atalho, a chave e o QR Code em tela.
+
+- O convite da tela Apoie foi centralizado em creditos.py. A altura acompanha o tamanho do texto e o diálogo usa a área útil do monitor.
+- O QR Code e a chave ficaram visíveis a 100%, 125% e 150% de escala em um teste de geometria com área útil simulada de 1366 × 728.

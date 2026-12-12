@@ -92,3 +92,5 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
 
 - O atalho Apoie abre uma janela compacta com QR Code Pix, beneficiário e chave selecionável.
 - O QR Code é gerado localmente, com valor livre e a chave Pix já cadastrada.
+
+- A tela Apoie traz um convite breve à contribuição, com informação sobre gratuidade, finalidade e valor livre.

@@ -137,15 +137,21 @@ class DialogoApoio(E.Dialogo):
     def __init__(self, master):
         from reportlab.graphics.barcode.qrencoder import QRCode, QRErrorCorrectLevel
 
-        super().__init__(master, creditos.APOIO_TITULO, 390, 388)
+        super().__init__(master, creditos.APOIO_TITULO, 560, 480)
         self.configure(bg=BRANCO)
         corpo = E.QuadroRolavel(self, fundo=BRANCO, horizontal=False)
         corpo.pack(fill="both", expand=True)
         painel = corpo.interior
         tk.Label(painel, text=creditos.APOIO_TITULO, bg=BRANCO, fg=AZUL,
                  font=(E.FONTE, 15, "bold")).pack(pady=(8, 4))
-        tk.Label(painel, text="Contribuição voluntária via Pix", bg=BRANCO, fg=SUAVE,
-                 font=E.F_NORMAL).pack()
+        convite = tk.Label(painel, text=creditos.APOIO_CONVITE, bg=BRANCO, fg=E.TEXTO,
+                           font=E.F_NORMAL, justify="center", wraplength=480)
+        convite.pack(padx=10, pady=(2, 6))
+        def ajustar_convite(evento):
+            largura = max(120, min(480, evento.width - 24))
+            if int(convite.cget("wraplength")) != largura:
+                convite.configure(wraplength=largura)
+        painel.bind("<Configure>", ajustar_convite, add="+")
         qr = QRCode(None, QRErrorCorrectLevel.M)
         qr.addData(pix_copia_e_cola(creditos.PIX, creditos.PIX_BENEFICIARIO, creditos.PIX_CIDADE))
         qr.make()
@@ -165,6 +171,8 @@ class DialogoApoio(E.Dialogo):
         self.var_pix = tk.StringVar(self, value=creditos.PIX)
         self.chave_pix = ttk.Entry(painel, textvariable=self.var_pix, state="readonly", justify="center", width=30)
         self.chave_pix.pack(pady=(0, 10))
+        self.update_idletasks()
+        self._dimensoes = (560, painel.winfo_reqheight() + 12)
         self.mostrar()
 
     def destroy(self):

@@ -40,3 +40,4 @@
 ## Apoie o projeto
 
 - [x] Separar a contribuição Pix da janela Sobre e exibir QR Code e chave em uma tela compacta.
+- [x] Explicar como o apoio voluntário contribui com a manutenção e o desenvolvimento do projeto.
