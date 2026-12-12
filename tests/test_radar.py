@@ -158,6 +158,16 @@ class TestClienteHTTP(unittest.TestCase):
             c2.get_json("https://x")
         self.assertIn("tempo esgotado", str(ctx.exception))
 
+    def test_falha_de_certificado_https_nao_repete(self):
+        import requests
+        c, esperas = cliente(lambda u, p: requests.exceptions.SSLError("falha TLS"))
+        with self.assertRaises(R.ErroAPI) as ctx:
+            c.get_json("https://x")
+        self.assertIn("certificado HTTPS", str(ctx.exception))
+        self.assertFalse(ctx.exception.repetivel)
+        self.assertEqual(c.requisicoes, 1)
+        self.assertEqual(esperas, [])
+
     def test_429_respeita_retry_after(self):
         seq = [Resp(429, cabecalhos={"Retry-After": "7"}), Resp(200, {"ok": True})]
         c, esperas = cliente(lambda u, p: seq.pop(0))

@@ -64,3 +64,9 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
 ## 2.3 — Radar Licitei (2026-12-10) · esquema 7
 ## 2.2 — Base de conhecimento da IA e análise complementar · esquema 6
 
+## Preparação do roadmap — 2026-12-12
+
+- Inventário das dependências, backup completo e verificação de integridade do SQLite.
+- Comparação da cópia local com a main e preparação da branch de desenvolvimento.
+- Registro técnico da Fase 00 em `docs/FASE_00_AUDITORIA.md`.
+- Radar: falhas de validação do certificado HTTPS são informadas sem retentativa. A correção foi validada com uma falha TLS simulada.

@@ -184,6 +184,10 @@ class ClienteHTTP:
                 r = self.sessao.get(url, params=params, timeout=self.timeout, stream=stream)
             except self._excecoes_rede() as exc:
                 ms = int((time.monotonic() - t0) * 1000)
+                if requests is not None and isinstance(exc, requests.exceptions.SSLError):
+                    mensagem = "Falha na validação do certificado HTTPS da API."
+                    self._log("erro", origem, mensagem, url, None, ms)
+                    raise ErroAPI(mensagem, url=url, repetivel=False) from None
                 tipo = "tempo esgotado" if "imeout" in type(exc).__name__ else "falha de conexão"
                 ultimo = ErroAPI(f"{tipo} ({type(exc).__name__})", None, url, True)
                 self._log("aviso", origem, f"{tipo} — tentativa {tentativa + 1}", url, None, ms)

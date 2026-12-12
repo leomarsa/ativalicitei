@@ -10,3 +10,13 @@
 - [x] Padronizar Dashboard, menu, iconografia e janela Sobre.
 - [x] Remover inclusão manual de licitações da interface.
 - [ ] Certificação visual em monitores 4K e múltiplos monitores.
+
+## Estabilidade e evolução
+
+- [x] Fase 00 — auditoria, backup, conferência de sincronização e regressão isolada.
+- [ ] Fase 01 — estabilizar conectividade, diagnóstico e respostas a indisponibilidade.
+- [ ] Fase 02 — otimizar paginação, filtros, resultados parciais e cache do Radar.
+- [ ] Fase 03 — avaliar processamento e análise de dados com os fluxos reais de exportação.
+- [ ] Fase 04 — validar extração de editais com amostras controladas.
+- [ ] Fase 05 — validar alertas e correspondência inteligente no Radar.
+- [ ] Fase 06 — homologar no Windows e publicar os commits validados.

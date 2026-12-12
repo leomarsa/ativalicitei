@@ -41,3 +41,12 @@ Dashboard e menu: `ui_icons.py` ícones próprios lineares via Tk Canvas e Pillo
 
 Padronização global: estilos TTK comuns em `responsive_layout.py`; `estilo.QuadroRolavel` com rolagem horizontal/vertical condicional e eventos de roda isolados; `painel_ui` com grids bidirecionais. Formulários de licitação, provedor IA, despesas, empresa/logística, configurações Dashboard/Radar, item e Copiloto recebem rolagem. WhatsApp, Automações, Agente e Histórico testados em viewport 1090×584. Radar importação, análise IA e janelas financeiras compactados. Inclusão manual retirada de todas as entradas da interface: `App.nova_licitacao` abre Radar em modo cópia; diálogos de edição exigem ID. Funções de persistência preservadas.
 Dashboard: indicadores com larguras equivalentes (diferença máxima de 1 px), altura uniforme; três blocos operacionais alinhados, Radar em matriz 2×2 e recentes em linha própria. Sobre 700×465, sem avatares redundantes, ações essenciais e PIX mantidos. Regressão global 499 testes, 484 aprovados, 15 ignorados, zero falhas; após os últimos ajustes, Dashboard 34 e Sobre 8 aprovados. Backup local em backups/ui_global_20261211_204213 e backups/sobre_clean. Não houve certificação física de todos os DPIs/monitores.
+
+## Fase 00 — preparação do roadmap (2026-12-12)
+
+- Backup completo em `C:\workspace\AtivaLICITEI_fase00_20261212_054853`. SQLite com integridade confirmada e esquema 18.
+- A cópia oficial não tem metadados Git. Conferir as divergências locais antes de publicar na branch `dev/roadmap-estabilidade`.
+- Inventário e decisões de dependências em `docs/FASE_00_AUDITORIA.md`.
+- A regressão de referência aprovou 489 dos 504 casos descobertos, com 15 ignorados.
+- Na Fase 01, o cliente do Radar passou a encerrar falhas TLS sem repetir a requisição. Os 12 testes direcionados do cliente HTTP passaram.
+- Após a correção do Radar, a regressão isolada aprovou 490 dos 505 casos descobertos, com 15 integrações externas ignoradas.
