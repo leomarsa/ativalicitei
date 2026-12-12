@@ -179,7 +179,11 @@ cd ativalicitei
 .\iniciar.bat
 ```
 
-O instalador cria o ambiente virtual, instala as dependências e executa os testes. O Worker (Radar Automático, fila do WhatsApp e agente) é iniciado em *Automações › Worker* ou pelo `iniciar_worker.bat`; veja [docs/EVOLUTION_E_WORKER.md](docs/EVOLUTION_E_WORKER.md). O SQLite é inicializado na primeira execução, sem licitações, itens, fornecedores, cotações ou credenciais de API cadastradas. Apenas a estrutura e os parâmetros técnicos de referência são criados. A internet é necessária para consultas governamentais, rotas e serviços de IA em nuvem; as funções locais de cálculo permanecem disponíveis offline.
+O instalador prepara o ambiente virtual, instala as dependências de aplicação e teste, verifica conflitos com `pip check` e executa a regressão isolada. Inclui APScheduler, OpenPyXL, HTTPX, Tenacity, Pytest, BeautifulSoup, Pandas, PyMuPDF e RapidFuzz. A presença dos pacotes no ambiente permite sua adoção pelos módulos conforme o roadmap.
+
+O PyMuPDF é obtido pelo pip e conserva sua licença própria, nas opções AGPL ou comercial. Consulte a [documentação de licenciamento do PyMuPDF](https://pymupdf.readthedocs.io/en/latest/about.html#license-and-copyright).
+
+O Worker (Radar Automático, fila do WhatsApp e agente) é iniciado em *Automações › Worker* ou pelo `iniciar_worker.bat`; veja [docs/EVOLUTION_E_WORKER.md](docs/EVOLUTION_E_WORKER.md). O SQLite é inicializado na primeira execução, sem licitações, itens, fornecedores, cotações ou credenciais de API cadastradas. Apenas a estrutura e os parâmetros técnicos de referência são criados. A internet é necessária para consultas governamentais, rotas e serviços de IA em nuvem; as funções locais de cálculo permanecem disponíveis offline.
 
 Para atualizar uma instalação clonada, faça backup dos dados antes de executar `git pull --ff-only` e novamente `instalar.bat`.
 

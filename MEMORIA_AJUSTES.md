@@ -113,3 +113,8 @@ Dashboard: indicadores com larguras equivalentes (diferença máxima de 1 px), a
 - Instaladas em C:\workspace\AtivaLICITEI_bibliotecas_piloto\site_analise: beautifulsoup4 4.15.0, pandas 3.1.2, PyMuPDF 1.28.2 e RapidFuzz 3.14.7. Execução com o Python 3.14.4 do ambiente virtual existente e PYTHONPATH limitado ao processo de avaliação.
 - Amostras verificaram leitura de HTML, gravação e reabertura de Excel com agrupamento, extração de texto de PDF e correspondência de descrições. O pip check passou no aplicativo e no piloto.
 - Regressão do aplicativo: 497 testes aprovados e 15 integrações externas ignoradas. Instalação piloto não altera as etapas de homologação do roadmap.
+
+## Dependências do instalador — 2026-12-12
+
+- `instalar.bat` instala os manifestos de aplicação e de desenvolvimento numa única operação, reaproveita uma .venv válida e valida conflitos com pip check.
+- O instalador preserva a separação entre disponibilidade das bibliotecas e sua ativação nos módulos. O PyMuPDF é baixado pelo pip, com o licenciamento da dependência indicado no README.

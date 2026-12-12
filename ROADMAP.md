@@ -65,3 +65,7 @@
 ### Bibliotecas de análise em avaliação
 
 - [x] Instalar BeautifulSoup, Pandas, PyMuPDF e RapidFuzz em ambiente isolado e verificar compatibilidade com Python 3.14 no Windows.
+
+### Instalador Windows
+
+- [x] Incluir as nove bibliotecas no instalador oficial de dependências.

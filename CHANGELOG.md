@@ -118,3 +118,8 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
 ## Bibliotecas de análise em avaliação — 2026-12-12
 
 - BeautifulSoup, Pandas, PyMuPDF e RapidFuzz disponíveis no piloto local. A instalação e os testes de amostra foram concluídos, sem alterar o manifesto do aplicativo.
+
+## Dependências do instalador — 2026-12-12
+
+- Instalador Windows inclui HTTPX, Tenacity, BeautifulSoup, Pandas, PyMuPDF e RapidFuzz, além de APScheduler, OpenPyXL e Pytest.
+- A instalação valida conflitos de dependências antes da regressão.
