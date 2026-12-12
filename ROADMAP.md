@@ -52,3 +52,7 @@
 ### Ordenação do Dashboard
 
 - A faixa de clima, hora local e câmbio fica na segunda linha de widgets do Dashboard.
+
+### Bibliotecas de desenvolvimento
+
+- [x] Implantar Pytest como executor opcional da suíte isolada.

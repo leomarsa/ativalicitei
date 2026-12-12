@@ -92,3 +92,12 @@ Dashboard: indicadores com larguras equivalentes (diferença máxima de 1 px), a
 ## Ordenação do Dashboard — 2026-12-12
 
 - A faixa de clima, hora local e câmbio passou para a segunda linha do Dashboard. O panorama e os painéis operacionais ocupam as linhas seguintes, com o empilhamento compacto preservado.
+
+## Validação com Pytest — 2026-12-12
+
+- Pytest 9.2.0 instalado na .venv, com dependências declaradas em requirements-dev.txt. O manifesto de produção permanece separado.
+- O parâmetro --pytest do executor isolado usa SQLite temporário, cofre simulado, rede externa bloqueada e carregamento automático de plugins desativado. Sem parâmetro, usa unittest.
+
+- Pytest usa captura no nível do Python para evitar a incompatibilidade da captura por descritores com Tkinter no Windows.
+- HTTPX 0.29.0 e Tenacity 9.2.1 foram instalados em uma pasta temporária de avaliação. O piloto com respostas simuladas conferiu Retry-After em HTTP 429, recuperação de HTTP 503, ausência de repetição em HTTP 400 e classificação do timeout de leitura.
+- A migração do cliente de produção continua pendente de homologação da conectividade real e dos cenários de cancelamento, TLS e download em fluxo.

@@ -15,3 +15,20 @@ O teste funcional executou uma tarefa pelo agendador APScheduler do Worker e ger
 HTTPX e Tenacity permanecem em avaliação. Os casos desta fase foram atendidos com Requests e a política de retentativas existente. A próxima avaliação de dependências segue o roadmap, com processamento de dados na Fase 03, leitura de editais na Fase 04 e correspondência do Radar na Fase 05.
 
 A regressão isolada aprovou 492 dos 507 casos descobertos, com 15 testes de integração externa ignorados. As variáveis de proxy foram removidas apenas do processo de teste para evitar interferência do proxy SOCKS na inicialização do SDK da Anthropic.
+
+## Executor de desenvolvimento
+
+Instalação opcional no ambiente virtual existente:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\validar.bat --pytest
+```
+
+A suíte usa isolamento do banco, do cofre e da rede. As variáveis de integração externa, proxy e plugins adicionais são descartadas no processo de teste. `validar.bat` continua executando a mesma suíte com unittest por padrão.
+
+O Pytest roda com captura no nível do Python para preservar os descritores usados pelo Tcl/Tk no Windows. [Registro da incompatibilidade](https://github.com/pytest-dev/pytest/issues/10364)
+
+## Piloto de transporte e retentativas
+
+HTTPX 0.29.0 e Tenacity 9.2.1 foram avaliados em instalação temporária, isolada das dependências do aplicativo. O piloto com respostas simuladas respeitou Retry-After de sete segundos em HTTP 429, recuperou de HTTP 503, encerrou em HTTP 400 e distinguiu timeout de leitura. A decisão sobre o transporte do aplicativo depende da homologação das APIs reais e da comparação de cancelamento, TLS e downloads em fluxo. [Transportes do HTTPX](https://www.python-httpx.org/advanced/transports/)

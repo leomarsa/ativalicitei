@@ -106,3 +106,7 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
 ## Organização do Dashboard — 2026-12-12
 
 - Dashboard: clima, hora local e câmbio aparecem abaixo dos indicadores principais.
+
+## Validação com Pytest — 2026-12-12
+
+- Pytest é uma dependência de desenvolvimento. Execute `validar.bat --pytest` para usar a suíte existente com o isolamento do aplicativo.
