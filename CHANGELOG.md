@@ -114,3 +114,7 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
 ## Homologação do transporte — 2026-12-12
 
 - Piloto HTTPX e Tenacity ampliado com verificação TLS, download em fluxo e cancelamento antes da próxima tentativa.
+
+## Bibliotecas de análise em avaliação — 2026-12-12
+
+- BeautifulSoup, Pandas, PyMuPDF e RapidFuzz disponíveis no piloto local. A instalação e os testes de amostra foram concluídos, sem alterar o manifesto do aplicativo.

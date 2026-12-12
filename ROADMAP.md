@@ -61,3 +61,7 @@
 
 - [x] Validar TLS, download em fluxo e cancelamento de retentativa em servidor local.
 - [ ] Repetir a homologação das APIs públicas a partir de uma rede com acesso aos serviços.
+
+### Bibliotecas de análise em avaliação
+
+- [x] Instalar BeautifulSoup, Pandas, PyMuPDF e RapidFuzz em ambiente isolado e verificar compatibilidade com Python 3.14 no Windows.

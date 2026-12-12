@@ -40,3 +40,14 @@ O teste com servidor HTTPS de loopback confirmou que o HTTPX rejeita um certific
 No piloto de retentativa, o primeiro HTTP 503 foi seguido de um sinal de cancelamento durante a espera. A verificação do sinal imediatamente antes da tentativa impediu uma segunda chamada ao servidor.
 
 A sondagem pública, sem credenciais, terminou em timeout de leitura para IBGE, PNCP, Compras.gov.br, Open-Meteo, PTAX e AwesomeAPI neste ambiente. Foi feita uma chamada por fonte, com seis segundos de limite de leitura. O resultado registra a limitação do ambiente de homologação e não determina o estado desses serviços. Requests permanece no aplicativo.
+
+## Preparação das bibliotecas de análise
+
+| Biblioteca | Versão instalada no piloto | Verificação local |
+| --- | --- | --- |
+| BeautifulSoup | 4.15.0 | Leitura de tabela HTML |
+| Pandas | 3.1.2 | Gravação, reabertura e agrupamento de dados em Excel |
+| PyMuPDF | 1.28.2 | Extração de texto de PDF |
+| RapidFuzz | 3.14.7 | Correspondência por similaridade |
+
+O piloto usa o Python 3.14.4 do projeto com um diretório separado de dependências. O PyMuPDF permanece em avaliação até revisar as opções AGPL e comercial antes de eventual distribuição. [Licenciamento do PyMuPDF](https://pymupdf.readthedocs.io/en/latest/about.html#license-and-copyright)

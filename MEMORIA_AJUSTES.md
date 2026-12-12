@@ -107,3 +107,9 @@ Dashboard: indicadores com larguras equivalentes (diferença máxima de 1 px), a
 - Uma chamada pública a cada fonte (IBGE, PNCP, Compras.gov.br, Open-Meteo, PTAX e AwesomeAPI) terminou em timeout de leitura no ambiente atual. O limite de leitura do diagnóstico foi de seis segundos. A homologação das APIs segue pendente.
 - O piloto local recusou o certificado HTTPS sem confiança e concluiu um download HTTPS de 1 MiB com o certificado de teste confiável. Fechou também uma leitura parcial.
 - No teste com Tenacity, uma verificação do sinal de cancelamento antes da solicitação impediu uma segunda chamada após o primeiro HTTP 503. Nenhuma dependência de produção foi alterada.
+
+## Bibliotecas de análise — instalação piloto (2026-12-12)
+
+- Instaladas em C:\workspace\AtivaLICITEI_bibliotecas_piloto\site_analise: beautifulsoup4 4.15.0, pandas 3.1.2, PyMuPDF 1.28.2 e RapidFuzz 3.14.7. Execução com o Python 3.14.4 do ambiente virtual existente e PYTHONPATH limitado ao processo de avaliação.
+- Amostras verificaram leitura de HTML, gravação e reabertura de Excel com agrupamento, extração de texto de PDF e correspondência de descrições. O pip check passou no aplicativo e no piloto.
+- Regressão do aplicativo: 497 testes aprovados e 15 integrações externas ignoradas. Instalação piloto não altera as etapas de homologação do roadmap.
