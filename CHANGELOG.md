@@ -81,3 +81,9 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
 - Diálogo menor com abas roláveis e rodapé fixo para salvar ou fechar.
 - Salvar na aba Geral persiste seus campos. IA e Segurança confirmam as operações gravadas pelas próprias ações.
 - O menu lateral destaca Configurações até o fechamento do diálogo.
+
+## Panorama do Dashboard — 2026-12-12
+
+- Indicadores operacionais no topo com grade responsiva.
+- Top 10 por UF e modalidade, com seletor de fonte, recorte e aviso de resultado parcial.
+- Resumo da base SQLite no Dashboard. Clima, relógio e câmbio movidos para a área inferior.

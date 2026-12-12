@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -501,6 +502,21 @@ def coletar(resumo_func: Callable = None, agora: datetime = None, dias_encerrado
 # Radar Licitei (somente o cache local: nenhuma consulta às APIs aqui)
 # ==========================================================================
 
+def ranking_licitacoes(registros, campo):
+    """Até dez grupos, por quantidade decrescente e nome como desempate."""
+    categorias = {}
+    contagem = Counter()
+    for registro in registros:
+        rotulo = " ".join((registro.get(campo) or "").split()) or "Não informado"
+        if campo == "uf" and rotulo != "Não informado":
+            rotulo = rotulo.upper()
+        chave = rotulo.casefold()
+        categorias.setdefault(chave, rotulo)
+        contagem[chave] += 1
+    ordem = sorted(contagem, key=lambda chave: (-contagem[chave], chave))
+    return [(categorias[chave], contagem[chave]) for chave in ordem[:10]]
+
+
 def resumo_radar(agora: datetime = None) -> dict:
     import radar_api as R
     import radar_dados as RD
@@ -538,7 +554,8 @@ def resumo_radar(agora: datetime = None) -> dict:
     res.update(novas=len(novas), compativeis=len(compat), avaliadas=avaliadas,
                favoritos=len([r for r in abertas if r["numero_controle"] in favs]),
                encerrando=len(encerrando), abertas=len([r for r in abertas if r["numero_controle"] in da_consulta]),
-               registros_compat=compat, registros_encerrando=encerrando, fontes=status_fontes(ult))
+               registros_compat=compat, registros_encerrando=encerrando, fontes=status_fontes(ult),
+               registros_consulta=[r for r in regs if r["numero_controle"] in da_consulta])
     return res
 
 

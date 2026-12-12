@@ -45,6 +45,11 @@ CORES_NIVEL = {"critico": CRITICO, "atencao": ALERTA, "info": "#2563EB"}
 INDISPONIVEL = "Dado indisponível"
 
 
+def _ajustar_wrap(rotulo, largura):
+    if int(rotulo.cget("wraplength")) != largura:
+        rotulo.configure(wraplength=largura)
+
+
 def moeda_curta(v) -> str:
     if v is None:
         return INDISPONIVEL
@@ -222,7 +227,7 @@ class PainelDashboard(tk.Frame):
         self.corpo = tk.Frame(self.canvas, bg=FUNDO, padx=10, pady=8)
         self._janela = self.canvas.create_window(0, 0, window=self.corpo, anchor="nw")
         self.corpo.bind("<Configure>", self._ajustar_rolagem)
-        self.canvas.bind("<Configure>", self._ajustar_rolagem)
+        self.canvas.bind("<Configure>", self._ajustar_largura)
         self.bind_all("<MouseWheel>", self._roda, add="+")
         self.bind_all("<Button-4>", lambda e: self._rolar(-1), add="+")
         self.bind_all("<Button-5>", lambda e: self._rolar(1), add="+")
@@ -236,16 +241,23 @@ class PainelDashboard(tk.Frame):
         self._montar_etapas()
         self._montar_prazos()
         self._montar_radar()
+        self._montar_ranking()
         self._montar_recentes()
         self._montar_alertas()
         self._montar_insights()
         self._montar_rodape()
+        self.bind("<Configure>", lambda e: self._distribuir_widgets(self.winfo_width()))
         self.aplicar_configuracao()
 
     # ---------------------------------------------------------------- rolagem / temporizadores
     def _ajustar_rolagem(self, _=None):
-        self.canvas.itemconfigure(self._janela, width=max(self.canvas.winfo_width(), 720))
-        self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+        regiao = self.canvas.bbox("all")
+        if regiao and self.canvas.cget("scrollregion") != " ".join(map(str, regiao)):
+            self.canvas.configure(scrollregion=regiao)
+
+    def _ajustar_largura(self, evento):
+        self.canvas.itemconfigure(self._janela, width=evento.width)
+        self._ajustar_rolagem()
 
     def _visivel(self):
         try:
@@ -313,12 +325,12 @@ class PainelDashboard(tk.Frame):
         topo = tk.Frame(self.corpo, bg=FUNDO)
         topo.grid(row=0, column=0, columnspan=3, sticky="ew")
         topo.columnconfigure(0, weight=1)
-        tk.Label(topo, text="Visão geral", bg=FUNDO, fg=TEXTO, font=(FONTE, 17, "bold")).grid(row=0, column=0, sticky="w")
+        tk.Label(topo, text="Painel de licitações", bg=FUNDO, fg=TEXTO, font=(FONTE, 17, "bold")).grid(row=0, column=0, sticky="w")
         self.lb_saudacao = tk.Label(topo, text="", bg=FUNDO, fg=AZUL, font=(FONTE, 9), anchor="w", justify="left")
         self.lb_saudacao.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(3,0))
-        self.lb_saudacao.bind("<Configure>", lambda e: self.lb_saudacao.configure(wraplength=max(100,e.width-8)))
+        self.lb_saudacao.bind("<Configure>", lambda e: _ajustar_wrap(self.lb_saudacao, max(100, e.width - 8)))
         bt = tk.Frame(topo, bg=FUNDO)
-        bt.grid(row=0, column=1, sticky="e", padx=(0,48))
+        bt.grid(row=2, column=0, sticky="w", pady=(8, 0))
         self.bt_apoie = UI.botao(ttk.Button(bt, style="Apoio.TButton", command=lambda: self.app.sobre(apoio=True)), "apoio", TEXTO, "Apoie o projeto")
         self.bt_apoie.pack(side="left", padx=(0, 5))
         import creditos
@@ -341,7 +353,7 @@ class PainelDashboard(tk.Frame):
     def _montar_faixa(self):
         f = caixa(self.corpo)
         self.faixa = f
-        f.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(6, 0))
+        f.grid(row=9, column=0, columnspan=3, sticky="ew", pady=(8, 0))
         self.blocos = {}
 
         def bloco(chave):
@@ -362,7 +374,7 @@ class PainelDashboard(tk.Frame):
 
             def quebrar(e, labels=(tit, sub, rod), extra=extra):
                 for w in labels:
-                    w.configure(wraplength=max(120, e.width - 52 - extra))
+                    _ajustar_wrap(w, max(120, e.width - 52 - extra))
             b.bind("<Configure>", quebrar)
             return b
 
@@ -572,15 +584,14 @@ class PainelDashboard(tk.Frame):
     # ---------------------------------------------------------------- cards
     def _montar_cards(self):
         f = tk.Frame(self.corpo, bg=FUNDO)
-        f.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(8, 0))
+        f.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(8, 0))
+        self.faixa_cards = f
         self.cards = {}
         defs = (("analise", "Licitações em análise", "⚖"), ("valor", "Valor estimado em análise", "◈"),
                 ("enviadas", "Propostas enviadas", "➤"), ("lucro", "Lucro projetado", "▲"))
         for i, (k, tit, ic) in enumerate(defs):
-            f.columnconfigure(i*2, weight=1, uniform="card")
-            if i < 3: f.columnconfigure(i*2+1, minsize=8)
             c = caixa(f, padx=12, pady=9)
-            c.grid(row=0, column=i*2, sticky="nsew")
+            c.grid(row=0, column=i, sticky="nsew", padx=4, pady=3)
             icl = UI.icone(c, {"analise":"licitacoes", "valor":"valor", "enviadas":"enviadas", "lucro":"lucro"}[k], VERDE, VERDE_CLARO, 21)
             icl.grid(row=0, column=0, sticky="nw", padx=(0, 6))
             t = tk.Label(c, text=tit, bg=BRANCO, fg=TEXTO, font=(FONTE, 10), anchor="w", justify="left")
@@ -590,8 +601,7 @@ class PainelDashboard(tk.Frame):
             s = tk.Label(c, text="", bg=BRANCO, fg=SUAVE, font=(FONTE, 8), anchor="w", justify="left", wraplength=220)
             s.grid(row=2, column=0, columnspan=2, sticky="nw", pady=(2,0))
             c.columnconfigure(1, weight=1)
-            c.bind("<Configure>", lambda e, t=t, s=s: (t.configure(wraplength=max(90, e.width-56)), s.configure(wraplength=max(100, e.width-28))))
-            self.cards[k] = {"valor": v, "sub": s}
+            self.cards[k] = {"valor": v, "sub": s, "titulo": t, "frame": c}
             clicavel((c, icl, t, v, s), lambda k=k: self._abrir_card(k))
 
     def _abrir_card(self, k):
@@ -652,7 +662,9 @@ class PainelDashboard(tk.Frame):
             return
         larg = max(cv.winfo_width(), 180)
         alt_linha = 22
-        cv.configure(height=len(linhas) * alt_linha + 4)
+        altura = len(linhas) * alt_linha + 4
+        if int(cv.cget("height")) != altura:
+            cv.configure(height=altura)
         rot_w = 150 if larg > 360 else 118
         maximo = max(n for _, n in linhas)
         x0, x1 = rot_w + 8, larg - 34
@@ -686,6 +698,7 @@ class PainelDashboard(tk.Frame):
 
     def _montar_prazos(self):
         f = caixa(self.corpo, padx=8, pady=6)
+        self.box_prazos = f
         f.grid(row=3, column=1, sticky="nsew", pady=(8, 0), padx=4)
         cab = tk.Frame(f, bg=BRANCO)
         cab.pack(fill="x")
@@ -727,7 +740,9 @@ class PainelDashboard(tk.Frame):
         livres = [c for c in cols if c not in self.LARG_PRAZO]
         sobra = max(90 * len(livres), largura - fixas - 4)
         for c in cols:
-            self.tv_prazos.column(c, width=self.LARG_PRAZO.get(c) or sobra // len(livres), stretch=False)
+            largura_coluna = self.LARG_PRAZO.get(c) or sobra // len(livres)
+            if self.tv_prazos.column(c, 'width') != largura_coluna or self.tv_prazos.column(c, 'stretch'):
+                self.tv_prazos.column(c, width=largura_coluna, stretch=False)
 
     def _mostrar_prazos(self):
         tv = self.tv_prazos
@@ -764,6 +779,7 @@ class PainelDashboard(tk.Frame):
     # ---------------------------------------------------------------- Radar
     def _montar_radar(self):
         f = caixa(self.corpo, padx=8, pady=6)
+        self.box_radar = f
         f.grid(row=3, column=2, sticky="nsew", pady=(8, 0), padx=(4, 0))
         titulo_secao(f, "Radar Licitei", "◎").pack(anchor="w")
         self.radar_linhas = {}
@@ -790,7 +806,7 @@ class PainelDashboard(tk.Frame):
         ttk.Button(acoes,text="Explorar Radar",style="Verde.TButton",command=lambda:self.app.abrir_radar()).pack(side="left",fill="x",expand=True)
         self.bt_sync=ttk.Button(acoes,text="Sincronizar",style="Mini.TButton",command=lambda:self.sincronizar_radar(manual=True))
         self.bt_sync.pack(side="right",padx=(4,0))
-        f.bind("<Configure>", lambda e: [w.configure(wraplength=max(150, e.width - 40))
+        f.bind("<Configure>", lambda e: [_ajustar_wrap(w, max(150, e.width - 40))
                                          for w in (self.lb_radar_sync, self.lb_radar_fontes)])
 
     def _mostrar_radar(self):
@@ -875,9 +891,98 @@ class PainelDashboard(tk.Frame):
                 ("prazo", "Próximo prazo", 110, "center"), ("etapa", "Etapa", 140, "center"),
                 ("acoes", "Ações", 60, "center"))
 
+    def _montar_ranking(self):
+        painel = caixa(self.corpo, padx=12, pady=10)
+        painel.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(8, 0))
+        titulo_secao(painel, "Panorama de oportunidades").pack(anchor="w")
+        filtros = tk.Frame(painel, bg=BRANCO)
+        filtros.pack(fill="x", pady=(6, 4))
+        self.fonte_ranking = tk.StringVar(self, value="radar")
+        for valor, nome in (("radar", "Última busca do Radar"), ("carteira", "Carteira local")):
+            ttk.Radiobutton(filtros, text=nome, value=valor, variable=self.fonte_ranking,
+                            command=self._mostrar_ranking).pack(side="left", padx=(0, 12))
+        self.lb_recorte = tk.Label(painel, bg=BRANCO, fg=SUAVE, justify="left", anchor="w")
+        self.lb_recorte.pack(fill="x")
+        self.lb_recorte.bind("<Configure>", lambda e: _ajustar_wrap(self.lb_recorte, max(120, e.width)))
+        self.grade_ranking = tk.Frame(painel, bg=BRANCO)
+        self.grade_ranking.pack(fill="x", pady=(7, 0))
+        self.quadros_ranking = []
+        for titulo, icone in (("Top 10 por estado", "radar"), ("Top 10 por categoria · modalidade", "licitacoes")):
+            quadro = caixa(self.grade_ranking, padx=10, pady=7)
+            titulo_secao(quadro, titulo, icone).pack(anchor="w")
+            lista = tk.Frame(quadro, bg=BRANCO)
+            lista.pack(fill="x", pady=(3, 0))
+            self.quadros_ranking.append((quadro, lista))
+        self.lb_sistema = tk.Label(painel, bg=BRANCO, fg=SUAVE, justify="left", anchor="w")
+        self.lb_sistema.pack(fill="x", pady=(8, 0))
+        self.lb_sistema.bind("<Configure>", lambda e: _ajustar_wrap(self.lb_sistema, max(120, e.width)))
+        self._distribuir_widgets(self.canvas.winfo_width())
+
+    def _distribuir_widgets(self, largura):
+        compacto = largura < 780
+        colunas = 2 if compacto else 4
+        largura_card = max(120, (largura - 44) // colunas)
+        for card in self.cards.values():
+            _ajustar_wrap(card["titulo"], largura_card - 56)
+            _ajustar_wrap(card["sub"], largura_card - 28)
+        if getattr(self, "_widgets_compactos", None) == compacto:
+            return
+        self._widgets_compactos = compacto
+        for coluna in range(4):
+            self.faixa_cards.columnconfigure(coluna, weight=int(coluna < colunas),
+                                             uniform="card" if coluna < colunas else "")
+        for i, card in enumerate(self.cards.values()):
+            card["frame"].grid_configure(row=i // colunas, column=i % colunas)
+        for i, quadro in enumerate((self.box_etapas, self.box_prazos, self.box_radar)):
+            quadro.grid_configure(row=3 + i if compacto else 3, column=0 if compacto else i,
+                                  columnspan=3 if compacto else 1, padx=0 if compacto else 4)
+        if not D.ligado("mostrar_etapas"):
+            self.box_etapas.grid_remove()
+        for i, (quadro, _) in enumerate(self.quadros_ranking):
+            ativo = i == 0 or not compacto
+            self.grade_ranking.columnconfigure(i, weight=int(ativo), uniform="ranking" if ativo else "")
+            quadro.grid(row=i if compacto else 0, column=0 if compacto else i, sticky="nsew", padx=4, pady=3)
+
+    def _mostrar_ranking(self):
+        if self.painel is None:
+            return
+        if self.fonte_ranking.get() == "carteira":
+            regs = [d["lic"] for d in self.painel.licitacoes]
+            recorte = "Licitações copiadas para o sistema"
+        else:
+            radar = self.painel.radar
+            regs = radar.get("registros_consulta", [])
+            consulta = radar.get("consulta") or {}
+            recorte = "Resultado da última busca" if consulta else "Nenhuma busca no Radar disponível"
+            data = D._dt(consulta.get("concluida_em"))
+            if data:
+                recorte += f" de {data:%d/%m às %H:%M}"
+            if consulta.get("status") in ("incompleta", "cancelada"):
+                recorte += " · resultado parcial"
+        self.lb_recorte.configure(text=f"{recorte} · {len(regs)} registro(s)")
+        for campo, (_, lista) in zip(("uf", "modalidade"), self.quadros_ranking):
+            for widget in lista.winfo_children():
+                widget.destroy()
+            ranking = D.ranking_licitacoes(regs, campo)
+            if not ranking:
+                tk.Label(lista, text="Sem registros para exibir", bg=BRANCO, fg=SUAVE).pack(anchor="w")
+                continue
+            maximo = ranking[0][1]
+            for nome, total in ranking:
+                linha = tk.Frame(lista, bg=BRANCO)
+                linha.pack(fill="x", pady=2)
+                rotulo = tk.Label(linha, text=nome, bg=BRANCO, fg=TEXTO, anchor="w", justify="left", font=(FONTE, 9))
+                rotulo.pack(side="left", fill="x", expand=True)
+                linha.bind("<Configure>", lambda e, r=rotulo: _ajustar_wrap(r, max(100, e.width - 110)))
+                tk.Label(linha, text=str(total), bg=BRANCO, fg=TEXTO, width=5, anchor="e",
+                         font=(FONTE, 9, "bold")).pack(side="right")
+                barra = tk.Canvas(linha, width=55, height=5, bg=BORDA, highlightthickness=0)
+                barra.pack(side="right", padx=(4, 0))
+                barra.create_rectangle(0, 0, round(55 * total / maximo), 5, fill=VERDE, width=0)
+
     def _montar_recentes(self):
         f = caixa(self.corpo, padx=8, pady=6)
-        f.grid(row=4, column=0, columnspan=3, sticky="nsew", pady=(8, 0))
+        f.grid(row=7, column=0, columnspan=3, sticky="nsew", pady=(8, 0))
         cab = tk.Frame(f, bg=BRANCO)
         cab.pack(fill="x")
         titulo_secao(cab, "Minhas licitações recentes", "≋").pack(side="left")
@@ -923,7 +1028,9 @@ class PainelDashboard(tk.Frame):
         livres = [c for c in cols if c in ("objeto", "orgao")]
         sobra = max(140 * len(livres), largura - fixas - 4)
         for c in cols:
-            self.tv_rec.column(c, width=sobra // len(livres) if c in livres else larg[c], stretch=False)
+            largura_coluna = sobra // len(livres) if c in livres else larg[c]
+            if self.tv_rec.column(c, 'width') != largura_coluna or self.tv_rec.column(c, 'stretch'):
+                self.tv_rec.column(c, width=largura_coluna, stretch=False)
 
     def _mostrar_recentes(self):
         tv = self.tv_rec
@@ -1012,7 +1119,7 @@ class PainelDashboard(tk.Frame):
     def _montar_alertas(self):
         f = caixa(self.corpo, padx=8, pady=6)
         self.box_alertas = f
-        f.grid(row=5, column=2, sticky="nsew", pady=(6, 0), padx=(6, 0))
+        f.grid(row=8, column=2, sticky="nsew", pady=(6, 0), padx=(6, 0))
         cab = tk.Frame(f, bg=BRANCO)
         cab.pack(fill="x")
         titulo_secao(cab, "Central de alertas", "!", ALERTA).pack(side="left")
@@ -1080,7 +1187,7 @@ class PainelDashboard(tk.Frame):
     def _montar_insights(self):
         f = caixa(self.corpo, padx=8, pady=6)
         self.box_insights = f
-        f.grid(row=5, column=0, columnspan=2, sticky="new", pady=(6, 0), padx=(0, 6))
+        f.grid(row=8, column=0, columnspan=2, sticky="new", pady=(6, 0), padx=(0, 6))
         cab = tk.Frame(f, bg=BRANCO)
         cab.pack(fill="x")
         titulo_secao(cab, "Insights da IA", "✦").pack(side="left")
@@ -1090,7 +1197,7 @@ class PainelDashboard(tk.Frame):
         self.lb_insight.pack(fill="x", pady=(4, 0))
         self.lb_insight_rod = tk.Label(f, text="", bg=BRANCO, fg=SUAVE, font=(FONTE, 8), anchor="w", justify="left")
         self.lb_insight_rod.pack(fill="x", pady=(6, 0))
-        f.bind("<Configure>", lambda e: [w.configure(wraplength=max(300, e.width - 40))
+        f.bind("<Configure>", lambda e: [_ajustar_wrap(w, max(300, e.width - 40))
                                          for w in (self.lb_insight, self.lb_insight_rod)])
 
     def _mostrar_insights(self):
@@ -1142,14 +1249,14 @@ class PainelDashboard(tk.Frame):
     # ---------------------------------------------------------------- rodapé
     def _montar_rodape(self):
         f = tk.Frame(self.corpo, bg=FUNDO)
-        f.grid(row=6, column=0, columnspan=3, sticky="ew", pady=(10, 4))
+        f.grid(row=10, column=0, columnspan=3, sticky="ew", pady=(10, 4))
         self.lb_rodape = tk.Label(f, text="", bg=FUNDO, fg=SUAVE, font=(FONTE, 9, "italic"), anchor="w")
         self.lb_rodape.pack(side="left")
         ttk.Button(f, text="↻ Atualizar tudo", style="Mini.TButton", command=self.atualizar_tudo).pack(side="right")
         import creditos
         dev = tk.Label(self.corpo, text=f"{creditos.COPYRIGHT} · {creditos.SITE_CURTO}", bg=FUNDO, fg=SUAVE,
                        font=(FONTE, 8), cursor="hand2")
-        dev.grid(row=7, column=0, columnspan=3, pady=(2, 6))
+        dev.grid(row=11, column=0, columnspan=3, pady=(2, 6))
         dev.bind("<Button-1>", lambda e: creditos.abrir_site())
 
     # ---------------------------------------------------------------- ciclo de atualização
@@ -1197,6 +1304,11 @@ class PainelDashboard(tk.Frame):
         self._desenhar_etapas()
         self._mostrar_prazos()
         self._mostrar_radar()
+        self._mostrar_ranking()
+        sistema = database.estatisticas()
+        self.lb_sistema.configure(text=(
+            f"Base local SQLite · {sistema['licitacoes']} licitações · {sistema['itens']} itens · "
+            f"{sistema['fornecedores']} fornecedores · esquema {sistema['versao']}"))
         self._mostrar_recentes()
         self._mostrar_alertas()
         self.lb_rodape.configure(text=f"Indicadores atualizados às {self.painel.gerado_em:%H:%M:%S} · Fontes: banco local "

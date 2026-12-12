@@ -64,3 +64,9 @@ Dashboard: indicadores com larguras equivalentes (diferença máxima de 1 px), a
 - Salvar e Ctrl+S atuam sobre a aba em exibição. Provedores de IA e credenciais preservam a persistência imediata das operações.
 - A navegação retorna ao módulo anterior quando Configurações é fechada.
 - Teste de interface em área útil simulada de 854 × 448, com verificação da gravação da aba Geral e preservação de campos enquanto se consultam as demais abas.
+
+## Dashboard de licitações — 2026-12-12
+
+- Os rankings contabilizam os registros da última busca em cache ou as licitações da carteira local. Modalidade é o agrupamento de categoria disponível. Registros sem UF ou modalidade aparecem como Não informado.
+- Os indicadores, rankings e widgets operacionais reorganizam a grade conforme a largura. A visualização preserva as ações e os ciclos de atualização existentes.
+- O resumo do sistema exibe contagens de licitações, itens e fornecedores e a versão do esquema SQLite. A mudança usa o banco e o cache existentes, sem migração.

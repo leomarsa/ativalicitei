@@ -508,6 +508,16 @@ class TestInsights(BaseBanco):
 
 @unittest.skipUnless(TEM_TK, "tkinter/tela indisponível")
 class TestInterface(BaseBanco):
+    def test_ranking_limita_top_10_e_agrupa_rotulos(self):
+        registros = [{"uf": nome} for nome in ("mt", " MT ", "SP", "sp", None)]
+        registros += [{"uf": chr(65 + i)} for i in range(12)]
+        ranking = self.D.ranking_licitacoes(registros, "uf")
+        self.assertEqual(ranking[:2], [("MT", 2), ("SP", 2)])
+        self.assertEqual(len(ranking), 10)
+        self.assertEqual(self.D.ranking_licitacoes([{}, {"modalidade": "  Pregão   Eletrônico  "},
+                                                  {"modalidade": "pregão eletrônico"}], "modalidade"),
+                         [("Pregão Eletrônico", 2), ("Não informado", 1)])
+
     def test_painel_monta_e_cancela_temporizadores(self):
         import tkinter as tk
         import dashboard
@@ -540,6 +550,15 @@ class TestInterface(BaseBanco):
             for g in ("1366x768", "1920x1080", "2560x1440"):
                 raiz.geometry(g)
                 raiz.update()
+            raiz.geometry("740x620")
+            raiz.update()
+            self.assertTrue(p._widgets_compactos)
+            self.assertEqual(p.cards["lucro"]["frame"].grid_info()["row"], 1)
+            self.assertEqual(p.quadros_ranking[1][0].grid_info()["row"], 1)
+            p.fonte_ranking.set("carteira")
+            p._mostrar_ranking()
+            self.assertIn("1 registro", p.lb_recorte.cget("text"))
+            self.assertIn("SQLite", p.lb_sistema.cget("text"))
             p.destroy()
             self.assertEqual(p._timers, {})
         finally:

@@ -30,3 +30,9 @@
 
 - [x] Compactar o diálogo e manter Salvar acessível em todas as abas.
 - [x] Manter Configurações ativa no menu lateral enquanto o diálogo estiver aberto.
+
+## Dashboard de licitações
+
+- [x] Priorizar indicadores operacionais e rankings no início da tela.
+- [x] Exibir Top 10 por UF e modalidade com seleção entre Radar e carteira local.
+- [x] Reorganizar os widgets em janelas estreitas.
