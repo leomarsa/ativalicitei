@@ -20,3 +20,8 @@
 - [ ] Fase 04 — validar extração de editais com amostras controladas.
 - [ ] Fase 05 — validar alertas e correspondência inteligente no Radar.
 - [ ] Fase 06 — homologar no Windows e publicar os commits validados.
+
+### Validação de conectividade
+
+- [x] Simular falhas no Radar, Dashboard e Copiloto na regressão isolada.
+- [ ] Homologar consultas às APIs reais em ambiente com acesso externo.

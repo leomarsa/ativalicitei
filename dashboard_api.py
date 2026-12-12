@@ -101,7 +101,8 @@ def _get_json(url, params=None, cabecalhos=None, sessao=None, timeout=TIMEOUT, t
         except requests.exceptions.SSLError as exc:  # nunca desativar a verificação
             raise ErroFonte(f"certificado HTTPS inválido ({type(exc).__name__})") from None
         except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
-            ultimo = ErroFonte(f"sem conexão ({type(exc).__name__})")
+            motivo = "tempo limite esgotado" if isinstance(exc, requests.exceptions.Timeout) else "sem conexão"
+            ultimo = ErroFonte(f"{motivo} ({type(exc).__name__})")
             if n + 1 < tentativas:
                 dormir(2)
                 continue

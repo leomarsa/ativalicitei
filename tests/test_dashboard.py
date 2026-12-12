@@ -158,6 +158,22 @@ class TestFontesExternas(unittest.TestCase):
             A._get_json("https://x", sessao=s, dormir=dormidas.append)
         self.assertEqual(len(s.chamadas), 1)
 
+    def test_timeout_e_diferente_de_falta_de_conexao(self):
+        dormidas = []
+        s = Sessao({"x": requests.exceptions.ReadTimeout("lento")})
+        with self.assertRaisesRegex(A.ErroFonte, "tempo limite esgotado"):
+            A._get_json("https://x", sessao=s, dormir=dormidas.append)
+        self.assertEqual(len(s.chamadas), 2)
+        self.assertEqual(dormidas, [2])
+
+    def test_falha_tls_nao_repete(self):
+        dormidas = []
+        s = Sessao({"x": requests.exceptions.SSLError("TLS")})
+        with self.assertRaisesRegex(A.ErroFonte, "certificado HTTPS"):
+            A._get_json("https://x", sessao=s, dormir=dormidas.append)
+        self.assertEqual(len(s.chamadas), 1)
+        self.assertEqual(dormidas, [])
+
     def test_sem_conexao(self):
         s = Sessao({"x": requests.exceptions.ConnectionError("offline")})
         with self.assertRaises(A.ErroFonte) as cm:

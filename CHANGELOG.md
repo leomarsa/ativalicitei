@@ -70,3 +70,8 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
 - Comparação da cópia local com a main e preparação da branch de desenvolvimento.
 - Registro técnico da Fase 00 em `docs/FASE_00_AUDITORIA.md`.
 - Radar: falhas de validação do certificado HTTPS são informadas sem retentativa. A correção foi validada com uma falha TLS simulada.
+
+## Estabilidade do Dashboard — 2026-12-12
+
+- O Dashboard diferencia tempo limite de falha de conexão e mantém as retentativas existentes para falhas temporárias.
+- Novos testes do cliente externo cobrem tempo limite e interrupção imediata em falhas TLS.

@@ -50,3 +50,10 @@ Dashboard: indicadores com larguras equivalentes (diferença máxima de 1 px), a
 - A regressão de referência aprovou 489 dos 504 casos descobertos, com 15 ignorados.
 - Na Fase 01, o cliente do Radar passou a encerrar falhas TLS sem repetir a requisição. Os 12 testes direcionados do cliente HTTP passaram.
 - Após a correção do Radar, a regressão isolada aprovou 490 dos 505 casos descobertos, com 15 integrações externas ignoradas.
+
+## Fase 01 — validação de conectividade
+
+- Dashboard: diagnóstico de timeout distinto de falha de conexão, com testes para a retentativa temporária e a interrupção após falha TLS.
+- Inventário confirmado com `importlib.metadata` e `pip check`. Nenhuma dependência adicional nesta entrega.
+- Consulte `docs/FASE_01_CONECTIVIDADE.md` para os cenários de Radar, Dashboard e Copiloto.
+- Regressão isolada: 492 aprovados e 15 integrações externas ignoradas.
