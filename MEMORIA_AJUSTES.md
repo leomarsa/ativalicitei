@@ -101,3 +101,9 @@ Dashboard: indicadores com larguras equivalentes (diferença máxima de 1 px), a
 - Pytest usa captura no nível do Python para evitar a incompatibilidade da captura por descritores com Tkinter no Windows.
 - HTTPX 0.29.0 e Tenacity 9.2.1 foram instalados em uma pasta temporária de avaliação. O piloto com respostas simuladas conferiu Retry-After em HTTP 429, recuperação de HTTP 503, ausência de repetição em HTTP 400 e classificação do timeout de leitura.
 - A migração do cliente de produção continua pendente de homologação da conectividade real e dos cenários de cancelamento, TLS e download em fluxo.
+
+## Homologação do transporte — 2026-12-12
+
+- Uma chamada pública a cada fonte (IBGE, PNCP, Compras.gov.br, Open-Meteo, PTAX e AwesomeAPI) terminou em timeout de leitura no ambiente atual. O limite de leitura do diagnóstico foi de seis segundos. A homologação das APIs segue pendente.
+- O piloto local recusou o certificado HTTPS sem confiança e concluiu um download HTTPS de 1 MiB com o certificado de teste confiável. Fechou também uma leitura parcial.
+- No teste com Tenacity, uma verificação do sinal de cancelamento antes da solicitação impediu uma segunda chamada após o primeiro HTTP 503. Nenhuma dependência de produção foi alterada.

@@ -32,3 +32,11 @@ O Pytest roda com captura no nível do Python para preservar os descritores usad
 ## Piloto de transporte e retentativas
 
 HTTPX 0.29.0 e Tenacity 9.2.1 foram avaliados em instalação temporária, isolada das dependências do aplicativo. O piloto com respostas simuladas respeitou Retry-After de sete segundos em HTTP 429, recuperou de HTTP 503, encerrou em HTTP 400 e distinguiu timeout de leitura. A decisão sobre o transporte do aplicativo depende da homologação das APIs reais e da comparação de cancelamento, TLS e downloads em fluxo. [Transportes do HTTPX](https://www.python-httpx.org/advanced/transports/)
+
+## Homologação de transporte
+
+O teste com servidor HTTPS de loopback confirmou que o HTTPX rejeita um certificado sem confiança e permite leitura em fluxo quando o certificado está explicitamente no conjunto de confiança. O download completo somou 1 MiB. A interrupção depois do primeiro bloco encerrou a resposta.
+
+No piloto de retentativa, o primeiro HTTP 503 foi seguido de um sinal de cancelamento durante a espera. A verificação do sinal imediatamente antes da tentativa impediu uma segunda chamada ao servidor.
+
+A sondagem pública, sem credenciais, terminou em timeout de leitura para IBGE, PNCP, Compras.gov.br, Open-Meteo, PTAX e AwesomeAPI neste ambiente. Foi feita uma chamada por fonte, com seis segundos de limite de leitura. O resultado registra a limitação do ambiente de homologação e não determina o estado desses serviços. Requests permanece no aplicativo.

@@ -56,3 +56,8 @@
 ### Bibliotecas de desenvolvimento
 
 - [x] Implantar Pytest como executor opcional da suíte isolada.
+
+### Piloto de conectividade
+
+- [x] Validar TLS, download em fluxo e cancelamento de retentativa em servidor local.
+- [ ] Repetir a homologação das APIs públicas a partir de uma rede com acesso aos serviços.

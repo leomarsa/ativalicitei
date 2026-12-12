@@ -110,3 +110,7 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
 ## Validação com Pytest — 2026-12-12
 
 - Pytest é uma dependência de desenvolvimento. Execute `validar.bat --pytest` para usar a suíte existente com o isolamento do aplicativo.
+
+## Homologação do transporte — 2026-12-12
+
+- Piloto HTTPX e Tenacity ampliado com verificação TLS, download em fluxo e cancelamento antes da próxima tentativa.
