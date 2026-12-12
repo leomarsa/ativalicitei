@@ -1482,7 +1482,7 @@ class DialogoPercentuais(E.Dialogo):
         self.rowconfigure(1, weight=1)
         self.aplicar_em, self.ao_salvar = aplicar_em, ao_salvar
         self.aba_ia = None
-        self.v = {k: tk.StringVar() for k in ("impostos_padrao", "margem_padrao", "margem_minima_padrao", "empresa",
+        self.v = {k: tk.StringVar() for k in ("impostos_padrao", "margem_padrao", "margem_minima_padrao",
                                                "lance_margem_ideal", "lance_margem_competitivo",
                                                "margem_minima_referencia")}
         if aplicar_em:
@@ -1494,9 +1494,13 @@ class DialogoPercentuais(E.Dialogo):
             nb = ttk.Notebook(self)
             nb.grid(row=1, column=0, sticky="nsew", padx=16)
             geral = E.QuadroRolavel(nb, horizontal=False)
+            emitente = E.QuadroRolavel(nb)
             ia = E.QuadroRolavel(nb)
             seguranca = E.QuadroRolavel(nb)
             nb.add(geral, text="Geral")
+            nb.add(emitente, text="Emitente")
+            self.form_emitente = logistica.FormEmitente(emitente.interior)
+            self.form_emitente.pack(fill="x")
             nb.add(ia, text="Inteligência Artificial")
             nb.add(seguranca, text="Segurança e Credenciais")
             corpo = geral.interior
@@ -1506,7 +1510,7 @@ class DialogoPercentuais(E.Dialogo):
             aba_credenciais = credenciais_ui.AbaCredenciais(seguranca.interior)
             aba_credenciais.pack(fill="x")
         corpo.columnconfigure(1, weight=1)
-        ttk.Label(corpo, text=titulo if aplicar_em else "Percentuais padrão e empresa",
+        ttk.Label(corpo, text=titulo if aplicar_em else "Percentuais padrão",
                   style="Titulo.TLabel").grid(row=0, column=0, columnspan=2, sticky="w")
         if aplicar_em:
             texto = ("Os percentuais informados serão gravados em TODOS os itens da licitação ativa.\n"
@@ -1520,7 +1524,6 @@ class DialogoPercentuais(E.Dialogo):
         E.campo(corpo, 3, 0, "Margem de lucro desejada (%)", self.v["margem_padrao"], 12, sticky="w")
         E.campo(corpo, 4, 0, "Margem mínima aceitável (%)", self.v["margem_minima_padrao"], 12, sticky="w")
         if not aplicar_em:
-            E.campo(corpo, 5, 0, "Empresa (relatórios)", self.v["empresa"], 36)
             ttk.Label(corpo, text="Estratégia de lances (administrador)", style="Titulo.TLabel").grid(
                 row=6, column=0, columnspan=2, sticky="w", pady=(18, 0))
             ttk.Label(corpo, style="Suave.TLabel", wraplength=720, justify="left", text=(
@@ -1533,7 +1536,7 @@ class DialogoPercentuais(E.Dialogo):
                     sticky="w")
             for k in self.v:
                 val = database.obter_config(k)
-                self.v[k].set(val if k == "empresa" else para_campo(de_db(val)))
+                self.v[k].set(para_campo(de_db(val)))
         ttk.Separator(self).grid(row=2, column=0, sticky="ew", padx=16, pady=(8, 0))
         bt = ttk.Frame(self, padding=(16, 8, 16, 12))
         bt.grid(row=3, column=0, sticky="ew")
@@ -1546,6 +1549,7 @@ class DialogoPercentuais(E.Dialogo):
             aviso.pack(side="left", fill="x", expand=True)
             acoes = {
                 str(geral): (self.salvar, ""),
+                str(emitente): (self.form_emitente.salvar, ""),
                 str(ia): (self.aba_ia.salvar, "As ações dos provedores são gravadas na hora."),
                 str(seguranca): (aba_credenciais.carregar, "As ações de credenciais são gravadas na hora."),
             }
@@ -1555,9 +1559,12 @@ class DialogoPercentuais(E.Dialogo):
                 aviso.configure(text=mensagem)
 
             def salvar_aba(_=None):
-                gravar, mensagem = acoes[nb.select()]
-                gravar()
-                if mensagem:
+                aba_ativa = nb.select()
+                gravar, mensagem = acoes[aba_ativa]
+                resultado = gravar()
+                if aba_ativa == str(emitente) and resultado:
+                    aviso.configure(text="Dados do emitente salvos.")
+                elif mensagem:
                     aviso.configure(text="Alterações desta aba já gravadas.")
                 return "break"
 
@@ -1609,7 +1616,6 @@ class DialogoPercentuais(E.Dialogo):
         else:
             for k, d in vals.items():
                 database.salvar_config(k, "" if d is None else str(d))
-            database.salvar_config("empresa", self.v["empresa"].get().strip() or "Ativa Soluções Tech")
         self.destroy()
         if self.ao_salvar:
             self.ao_salvar()

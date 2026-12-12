@@ -42,3 +42,9 @@
 - [x] Separar a contribuição Pix da janela Sobre e exibir QR Code e chave em uma tela compacta.
 - [x] Explicar como o apoio voluntário contribui com a manutenção e o desenvolvimento do projeto.
 - [x] Unificar o cabeçalho de Sobre e Apoie com a logo oficial e o avatar do Copiloto.
+
+### Cadastro do emitente
+
+- [x] Centralizar o cadastro de identificação, contato e endereço da empresa em Configurações.
+- [x] Preencher o formulário por CNPJ e CEP, com revisão manual antes de salvar.
+- [x] Disponibilizar o contexto do emitente à IA conforme o tipo de provedor e as autorizações.

@@ -88,6 +88,55 @@ def _msg_http(codigo, detalhe):
 # CEP
 # ==========================================================================
 
+def normalizar_cnpj(valor):
+    """Valida os dígitos verificadores do CNPJ numérico ou alfanumérico."""
+    cnpj = re.sub(r"[./\s-]", "", str(valor or "")).upper()
+    if not re.fullmatch(r"[A-Z0-9]{12}[0-9]{2}", cnpj) or len(set(cnpj)) == 1:
+        raise ValueError("Informe um CNPJ válido com 14 caracteres.")
+    base = cnpj[:12]
+    for pesos in ((5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2), (6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2)):
+        resto = sum((ord(c) - 48) * peso for c, peso in zip(base, pesos)) % 11
+        base += str(11 - resto if resto >= 2 else 0)
+    if base != cnpj:
+        raise ValueError("Os dígitos verificadores do CNPJ não conferem.")
+    return cnpj
+
+
+def consultar_cnpj(valor):
+    """Busca pública na BrasilAPI, sem credenciais ou participação de provedores de IA."""
+    import requests
+
+    cnpj = normalizar_cnpj(valor)
+    try:
+        resposta = requests.get(f"https://brasilapi.com.br/api/cnpj/v1/{cnpj}", timeout=(4, 8),
+                                allow_redirects=False)
+    except requests.RequestException:
+        raise ErroRota("Sem conexão com a BrasilAPI. Você pode preencher o cadastro manualmente.") from None
+    if resposta.status_code == 404:
+        raise ErroRota("CNPJ não localizado na BrasilAPI. Confira o número ou preencha manualmente.")
+    if resposta.status_code == 429:
+        raise ErroRota("Limite de consultas atingido. Aguarde ou preencha manualmente.")
+    if resposta.status_code != 200:
+        raise ErroRota(f"Consulta de CNPJ indisponível (HTTP {resposta.status_code}). Preencha manualmente.")
+    try:
+        d = resposta.json()
+    except ValueError:
+        raise ErroRota("A BrasilAPI devolveu uma resposta inválida.") from None
+    if not isinstance(d, dict) or not str(d.get("razao_social") or "").strip():
+        raise ErroRota("A BrasilAPI não devolveu dados válidos para este CNPJ.")
+    try:
+        if normalizar_cnpj(d.get("cnpj")) != cnpj:
+            raise ValueError
+    except ValueError:
+        raise ErroRota("O CNPJ da resposta não corresponde à consulta.") from None
+    campos = ("razao_social", "nome_fantasia", "email", "logradouro", "numero", "complemento",
+              "bairro", "municipio", "uf", "cnae_fiscal")
+    dados = {k: str(d[k]).strip() for k in campos if isinstance(d.get(k), (str, int)) and str(d[k]).strip()}
+    dados.update(cnpj=cnpj, cep=formatar_cep(str(d.get("cep") or "")),
+                 telefone=str(d.get("ddd_telefone_1") or d.get("ddd_telefone_2") or "").strip())
+    return dados
+
+
 def limpar_cep(cep) -> str:
     return re.sub(r"\D", "", cep or "")
 

@@ -81,3 +81,10 @@ Dashboard: indicadores com larguras equivalentes (diferença máxima de 1 px), a
 - O QR Code e a chave ficaram visíveis a 100%, 125% e 150% de escala em um teste de geometria com área útil simulada de 1366 × 728.
 
 - Sobre e Apoie compartilham a faixa de marca. A logo e o avatar são carregados dos ativos locais e o título fica centralizado entre eles.
+
+## Cadastro do emitente — 2026-12-12
+
+- FormEmitente reutiliza o cadastro da empresa e o FormEndereco. Os campos complementares e a autorização ficam na tabela de configurações existente. A gravação mantém o nome usado nos relatórios sincronizado e não requer migração.
+- A busca de CNPJ usa timeout, valida dígitos verificadores no formato numérico ou alfanumérico e aproveita apenas campos comerciais. Só preenche o formulário. O ViaCEP continua atendendo a busca de endereço, com número confirmado pelo usuário.
+- Para o contexto estruturado do emitente, provedores externos recebem município e UF por padrão. O cadastro completo é disponibilizado ao provedor de loopback ou a um provedor externo com as autorizações geral e específica.
+- Referências técnicas: Manual do CNPJ alfanumérico da Receita Federal, documentação da BrasilAPI e integração ViaCEP existente. Serviços externos foram simulados na validação automatizada.
