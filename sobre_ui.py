@@ -72,6 +72,27 @@ def imagem(caminho: str, altura: int, fundo: str):
         return None
 
 
+def cabecalho_marca(pai, titulo, tamanho=12):
+    """Identidade visual em uma faixa compacta para os diálogos institucionais."""
+    faixa = tk.Frame(pai, bg=BRANCO, padx=8, pady=6)
+    faixa.pack(fill="x")
+    logo = imagem(os.path.join(database.ASSETS_DIR, "logo_original.png"), 34, BRANCO)
+    avatar = imagem(os.path.join(database.ASSETS_DIR, "copiloto_ia.png"), 38, BRANCO)
+    if logo is not None:
+        marca = tk.Label(faixa, image=logo, bg=BRANCO)
+        marca.image = logo
+        marca.pack(side="left", padx=(0, 10))
+    if avatar is not None:
+        copiloto = tk.Label(faixa, image=avatar, bg=BRANCO)
+        copiloto.image = avatar
+        copiloto.pack(side="right", padx=(10, 0))
+    rotulo = tk.Label(faixa, text=titulo, bg=BRANCO, fg=AZUL, font=(E.FONTE, tamanho, "bold"),
+                        justify="center", wraplength=260)
+    rotulo.pack(fill="x", expand=True)
+    ttk.Separator(pai).pack(fill="x", padx=8, pady=(0, 6))
+    return rotulo
+
+
 def botao(pai, texto, comando, fundo=AZUL, frente=BRANCO, hover=AZUL_HOVER, borda=None, **kw):
     """Botão plano colorido (tk.Button aceita foco por teclado e cores no Windows)."""
     b = tk.Button(pai, text=texto, command=comando, bg=fundo, fg=frente, activebackground=hover,
@@ -142,12 +163,13 @@ class DialogoApoio(E.Dialogo):
         corpo = E.QuadroRolavel(self, fundo=BRANCO, horizontal=False)
         corpo.pack(fill="both", expand=True)
         painel = corpo.interior
-        tk.Label(painel, text=creditos.APOIO_TITULO, bg=BRANCO, fg=AZUL,
-                 font=(E.FONTE, 15, "bold")).pack(pady=(8, 4))
+        cabecalho_marca(painel, creditos.APOIO_TITULO)
         convite = tk.Label(painel, text=creditos.APOIO_CONVITE, bg=BRANCO, fg=E.TEXTO,
                            font=E.F_NORMAL, justify="center", wraplength=480)
         convite.pack(padx=10, pady=(2, 6))
         def ajustar_convite(evento):
+            if evento.width <= 1:
+                return
             largura = max(120, min(480, evento.width - 24))
             if int(convite.cget("wraplength")) != largura:
                 convite.configure(wraplength=largura)
@@ -192,7 +214,6 @@ class DialogoSobre(E.Dialogo):
         self.versao = versao
         self.configure(bg=BRANCO)
         self.minsize(520, 360)
-        self._imagens = []
         self._aviso_id = None
         self.protocol("WM_DELETE_WINDOW", self.fechar)
         self.bind("<Escape>", lambda e: self.fechar())
@@ -238,17 +259,9 @@ class DialogoSobre(E.Dialogo):
         tk.Label(esq, text=creditos.APOIO_RODAPE, bg=BRANCO, fg=SUAVE, font=E.F_NORMAL).pack(side="left")
 
     def _identidade(self, pai):
-        topo = tk.Frame(pai, bg=BRANCO)
-        topo.pack(fill="x", pady=(2, 4))
-        logo = imagem(os.path.join(database.ASSETS_DIR, "logo_original.png"), 45, BRANCO)
-        if logo is not None:
-            self._imagens.append(logo)
-            tk.Label(topo, image=logo, bg=BRANCO).pack(side="left", padx=(0,14))
-        info = tk.Frame(topo, bg=BRANCO)
-        info.pack(side="left", fill="both", expand=True)
-        self.lb_versao = tk.Label(info, text=f"AtivaLICITEI {self.versao}", bg=BRANCO, fg=AZUL, font=(E.FONTE,16,"bold"))
-        self.lb_versao.pack(anchor="w")
-        tk.Label(info, text="Gestão de licitações e cotações públicas", bg=BRANCO, fg=SUAVE, font=E.F_PEQUENA).pack(anchor="w")
+        self.lb_versao = cabecalho_marca(pai, f"AtivaLICITEI {self.versao}", tamanho=11)
+        info = tk.Frame(pai, bg=BRANCO)
+        info.pack(fill="x", padx=8)
         tk.Label(info, text=creditos.SELO, bg=BRANCO, fg=PETROLEO, font=E.F_NEGRITO).pack(anchor="w", pady=(3,0))
         self.lb_banco = tk.Label(info, text=f"Banco de dados: versão {versao_banco()}", bg=BRANCO, fg=SUAVE, font=E.F_PEQUENA)
         self.lb_banco.pack(anchor="w")

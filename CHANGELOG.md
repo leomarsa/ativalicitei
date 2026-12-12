@@ -94,3 +94,5 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
 - O QR Code é gerado localmente, com valor livre e a chave Pix já cadastrada.
 
 - A tela Apoie traz um convite breve à contribuição, com informação sobre gratuidade, finalidade e valor livre.
+
+- Os diálogos Sobre e Apoie usam um cabeçalho compacto com a logo oficial e o avatar do Copiloto.

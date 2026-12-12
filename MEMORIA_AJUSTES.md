@@ -79,3 +79,5 @@ Dashboard: indicadores com larguras equivalentes (diferença máxima de 1 px), a
 
 - O convite da tela Apoie foi centralizado em creditos.py. A altura acompanha o tamanho do texto e o diálogo usa a área útil do monitor.
 - O QR Code e a chave ficaram visíveis a 100%, 125% e 150% de escala em um teste de geometria com área útil simulada de 1366 × 728.
+
+- Sobre e Apoie compartilham a faixa de marca. A logo e o avatar são carregados dos ativos locais e o título fica centralizado entre eles.
