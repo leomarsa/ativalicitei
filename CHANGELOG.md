@@ -87,3 +87,8 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
 - Indicadores operacionais no topo com grade responsiva.
 - Top 10 por UF e modalidade, com seletor de fonte, recorte e aviso de resultado parcial.
 - Resumo da base SQLite no Dashboard. Clima, relógio e câmbio movidos para a área inferior.
+
+## Tela Apoie — 2026-12-12
+
+- O atalho Apoie abre uma janela compacta com QR Code Pix, beneficiário e chave selecionável.
+- O QR Code é gerado localmente, com valor livre e a chave Pix já cadastrada.

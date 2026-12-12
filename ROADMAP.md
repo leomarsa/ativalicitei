@@ -36,3 +36,7 @@
 - [x] Priorizar indicadores operacionais e rankings no início da tela.
 - [x] Exibir Top 10 por UF e modalidade com seleção entre Radar e carteira local.
 - [x] Reorganizar os widgets em janelas estreitas.
+
+## Apoie o projeto
+
+- [x] Separar a contribuição Pix da janela Sobre e exibir QR Code e chave em uma tela compacta.

@@ -1337,7 +1337,7 @@ class App(tk.Tk):
         E.info(self, f"Backup gerado com sucesso:\n{caminho}", "Backup")
 
     def sobre(self, apoio: bool = False):
-        """Janela Sobre (instância única); apoio=True destaca o card "Apoie o AtivaLICITEI"."""
+        """Abre Sobre ou a tela dedicada de contribuição Pix."""
         import sobre_ui
         return sobre_ui.abrir(self, VERSAO, apoio=apoio)
 

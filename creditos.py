@@ -8,6 +8,7 @@ GITHUB = "https://github.com/leomarsa/ativalicitei"
 PIX = EMAIL
 PIX_TIPO = "E-mail"
 PIX_BENEFICIARIO = DESENVOLVEDOR
+PIX_CIDADE = "CUIABA"
 SITE = GITHUB
 SITE_CURTO = "github.com/leomarsa/ativalicitei"
 DOCUMENTACAO = f"{GITHUB}/tree/main/docs"
