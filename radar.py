@@ -392,8 +392,10 @@ class TelaBusca(ttk.Frame):
                                    state="disabled")
         self.bt_itens.pack(side="right")
         self.v_so_itens = tk.BooleanVar(value=True)
-        ttk.Checkbutton(busca, text="Somente com itens compatíveis", variable=self.v_so_itens,
-                        command=self._aplicar_texto).pack(side="right", padx=(0, 10))
+        self.cb_so_itens = ttk.Checkbutton(busca, text="Somente com itens compatíveis", variable=self.v_so_itens,
+                        command=self._aplicar_texto)
+        self.cb_so_itens.pack(side="right", padx=(0, 10))
+        self.cb_so_itens.configure(state="disabled")
         self.v_so_favs = tk.BooleanVar(value=False)
         ttk.Checkbutton(busca, text="★ Somente favoritas", variable=self.v_so_favs,
                         command=self._aplicar_texto).pack(side="right", padx=(0, 10))
@@ -597,6 +599,12 @@ class TelaBusca(ttk.Frame):
             self.registros = D.reavaliar(D.licitacoes_por_controle(self.ultima["controles"]), self.ultima["filtros"])
             self._mostrar_resultado(self.ultima["concluida_em"] or self.ultima["iniciada_em"], self.ultima["status"],
                                     cache=True)
+            if self.ultima["status"] == "incompleta" and D.config_cache().usar_anterior:
+                regs = D.resultados_locais_parciais(self.ultima["filtros"])
+                self.registros = list({r["numero_controle"]: r for r in self.registros + regs}.values())
+                self._origem(True, self.ultima["concluida_em"], len(self.registros))
+                self._status("Consulta incompleta — registros locais anteriores, sem confirmação de cobertura total.")
+                self.atualizar_tabela()
         else:
             emp = database.conexao().execute("SELECT uf, municipio FROM empresa WHERE id = 1").fetchone()
             if emp and emp["uf"] and self.estados:
@@ -687,6 +695,7 @@ class TelaBusca(ttk.Frame):
             self.buscar_itens(filtros, modo, forcar)
             return
         self.achados = self.res_itens = None
+        self.cb_so_itens.configure(state="disabled")
         self.bt_itens.configure(state="disabled", text="📦 Itens encontrados")
         cc = D.config_cache()
         self.barra.configure(value=0)
@@ -741,6 +750,9 @@ class TelaBusca(ttk.Frame):
             if anterior is not None:
                 # fonte indisponível: preserva o último resultado completo e acrescenta o que foi lido agora
                 controles = list(dict.fromkeys(anterior["controles"] + controles))
+            locais = D.resultados_locais_parciais(filtros) if status == "incompleta" and cc.usar_anterior and anterior is None else []
+            locais = [r for r in locais if r["numero_controle"] not in controles]
+            controles = list(dict.fromkeys(controles + [r["numero_controle"] for r in locais]))
             self.registros = D.reavaliar(D.licitacoes_por_controle(controles), filtros)
             decorrido = self._decorrido()
             self._fim_consulta()
@@ -755,6 +767,11 @@ class TelaBusca(ttk.Frame):
                 self._origem(True, anterior["concluida_em"], len(self.registros), anterior["vencido"])
                 self._status(f"Consulta parcial: uma fonte ficou indisponível. Exibindo o último resultado completo "
                              f"({data_br(anterior['concluida_em'])}) somado aos registros lidos agora.")
+            if locais:
+                self.lb_origem.configure(text="API PARCIAL + CACHE LOCAL", bg=AMARELO_CLARO, fg=E.TEXTO)
+                self._status("Consulta parcial: resultados oficiais e registros locais anteriores. Refine os filtros ou tente mais tarde.")
+            elif status == "incompleta" and not self.registros:
+                self._status("Consulta incompleta — nenhum resultado confirmado. Refine estado, modalidade ou tente mais tarde.")
             if res.avisos and (res.incompleta or res.cancelada):
                 E.info(self, "A consulta terminou com avisos:\n\n• " + "\n• ".join(res.avisos[:12]) +
                        ("\n\nOs resultados exibidos podem estar incompletos." if res.incompleta and anterior is None
@@ -810,6 +827,7 @@ class TelaBusca(ttk.Frame):
             decorrido = self._decorrido()
             self._fim_consulta()
             self.res_itens, self.achados = res, res.achados
+            self.cb_so_itens.configure(state="normal")
             self.registros = res.todas
             status = "cancelada" if res.cancelada else ("incompleta" if res.incompleta else "concluida")
             self._mostrar_resultado(datetime.now().strftime("%Y-%m-%d %H:%M:%S"), status)
@@ -895,6 +913,8 @@ class TelaBusca(ttk.Frame):
         self.lb_fonte.configure(text=f"Dados oficiais PNCP / Compras.gov.br · consulta de {data_br(quando)}"
                                      f"{' (cache local)' if cache else ''}{avisos}")
         self._origem(cache, quando, len(self.registros), vencido)
+        if status == "incompleta" and not cache:
+            self.lb_origem.configure(text="API PARCIAL", bg=AMARELO_CLARO, fg=E.TEXTO)
         self._status("" if not avisos else avisos.strip(" ·"))
         self.pagina = 1
         self.atualizar_tabela()
@@ -1174,33 +1194,37 @@ class TelaDetalhes(ttk.Frame):
         topo = ttk.Frame(self)
         topo.grid(row=0, column=0, sticky="ew")
         ttk.Button(topo, text="←", width=3, command=self.painel.mostrar_busca).grid(row=0, column=0, rowspan=2,
-                                                                                    padx=(0, 14), sticky="w")
-        tk.Label(topo, text="Detalhes da licitação", font=(E.FONTE, 22, "bold"), bg=E.FUNDO, fg=E.TEXTO).grid(
+                                                                                    padx=(0, 6), sticky="w")
+        tk.Label(topo, text="Detalhes da licitação", font=(E.FONTE, 16, "bold"), bg=E.FUNDO, fg=E.TEXTO).grid(
             row=0, column=1, sticky="w")
-        tk.Label(topo, text="Radar Licitei / Visualização do edital", font=(E.FONTE, 11), bg=E.FUNDO,
+        tk.Label(topo, text="Radar Licitei / Visualização do edital", font=E.F_PEQUENA, bg=E.FUNDO,
                  fg=E.TEXTO_SUAVE).grid(row=1, column=1, sticky="w")
 
         cab = tk.Frame(self, bg=E.BRANCO, highlightbackground=E.BORDA, highlightthickness=1)
-        cab.grid(row=1, column=0, sticky="ew", pady=(12, 10))
+        cab.grid(row=1, column=0, sticky="ew", pady=(4, 4))
         cab.columnconfigure(1, weight=1)
-        tk.Label(cab, text="⚖", font=(E.FONTE, 26), fg=E.POSITIVO, bg=VERDE_CLARO, width=3).grid(
-            row=0, column=0, rowspan=2, padx=16, pady=(14, 6), ipady=4, sticky="n")
+        tk.Label(cab, text="⚖", font=(E.FONTE, 16), fg=E.POSITIVO, bg=VERDE_CLARO, width=3).grid(
+            row=0, column=0, rowspan=2, padx=6, pady=(4, 2), ipady=1, sticky="n")
         linha = tk.Frame(cab, bg=E.BRANCO)
-        linha.grid(row=0, column=1, sticky="w", pady=(14, 0))
+        linha.grid(row=0, column=1, sticky="w", pady=(4, 0))
         tk.Label(linha, text=f"{r.get('modalidade') or 'Contratação'} — {D.numero_edital(r) if r else self.nc}",
-                 font=(E.FONTE, 18, "bold"), fg=E.TEXTO, bg=E.BRANCO).pack(side="left")
+                 font=(E.FONTE, 14, "bold"), fg=E.TEXTO, bg=E.BRANCO).pack(side="left")
         sit = R.classificar_situacao(r) if r else "—"
         cor = {R.ABERTA: (E.POSITIVO, VERDE_CLARO), R.ENCERRADA: (E.TEXTO_SUAVE, "#EEF1F4")}.get(
             sit, (E.NEGATIVO, E.FUNDO_NEGATIVO))
-        tk.Label(linha, text=f"  {sit}  ", font=E.F_NEGRITO, fg=cor[0], bg=cor[1]).pack(side="left", padx=12, ipady=2)
+        tk.Label(linha, text=f"  {sit}  ", font=E.F_NEGRITO, fg=cor[0], bg=cor[1]).pack(side="left", padx=6, ipady=0)
         obj = tk.Frame(cab, bg=E.BRANCO)
         obj.grid(row=1, column=1, sticky="ew", padx=(0, 16))
         tk.Label(obj, text="Objeto: ", font=E.F_NEGRITO, fg=E.TEXTO, bg=E.BRANCO).pack(side="left", anchor="n")
-        tk.Label(obj, text=(r.get("objeto") or "")[:400], font=E.F_NORMAL, fg=E.TEXTO, bg=E.BRANCO, wraplength=900,
-                 justify="left").pack(side="left", fill="x")
+        texto_obj = r.get("objeto") or "-"
+        resumo = texto_obj if len(texto_obj) <= 180 else texto_obj[:177].rsplit(" ", 1)[0] + "…"
+        lb_obj = tk.Label(obj, text=resumo, font=E.F_PEQUENA, fg=E.TEXTO, bg=E.BRANCO, justify="left", anchor="w")
+        lb_obj.pack(side="left", fill="x", expand=True)
+        obj.bind("<Configure>", lambda e: lb_obj.configure(wraplength=max(100, e.width - 65)))
+
 
         info = tk.Frame(cab, bg=E.BRANCO)
-        info.grid(row=2, column=0, columnspan=2, sticky="ew", padx=16, pady=(10, 14))
+        info.grid(row=2, column=0, columnspan=2, sticky="ew", padx=6, pady=(3, 4))
         blocos = (("🏛", "Órgão", r.get("orgao") or "—"),
                   ("⌖", "Local", f"{r.get('municipio') or '—'}/{r.get('uf') or '—'}"),
                   ("▭", "Fonte", r.get("fonte") or "—"),
@@ -1208,30 +1232,30 @@ class TelaDetalhes(ttk.Frame):
                    if r.get("data_encerramento") else "Não informado"))
         for i, (ic, tit, val) in enumerate(blocos):
             b = tk.Frame(info, bg=E.BRANCO)
-            b.grid(row=0, column=i, sticky="w", padx=(0, 26))
-            tk.Label(b, text=ic, font=(E.FONTE, 16), fg=E.TEXTO, bg=E.BRANCO).grid(row=0, column=0, rowspan=2, padx=(0, 8))
+            b.grid(row=0, column=i, sticky="w", padx=(0, 3))
+            tk.Label(b, text=ic, font=(E.FONTE, 12), fg=E.TEXTO, bg=E.BRANCO).grid(row=0, column=0, rowspan=2, padx=(0, 3))
             tk.Label(b, text=tit, font=E.F_NEGRITO, fg=E.TEXTO, bg=E.BRANCO).grid(row=0, column=1, sticky="w")
-            tk.Label(b, text=val[:46], font=E.F_NORMAL, fg=E.TEXTO, bg=E.BRANCO).grid(row=1, column=1, sticky="w")
+            tk.Label(b, text=val, font=E.F_PEQUENA, fg=E.TEXTO, bg=E.BRANCO, wraplength=180 if i == 0 else 120, justify="left").grid(row=1, column=1, sticky="w")
         info.columnconfigure(4, weight=1)
         vt = tk.Frame(info, bg=VERDE_CLARO)
         vt.grid(row=0, column=5, sticky="e")
         tk.Label(vt, text="Valor total estimado", font=E.F_NEGRITO, fg=E.TEXTO, bg=VERDE_CLARO).pack(
-            anchor="w", padx=16, pady=(8, 0))
+            anchor="w", padx=8, pady=(2, 0))
         self.lb_valor = tk.Label(vt, text=fmt_moeda(de_db(r.get("valor_estimado")), "Sigiloso / não informado"),
-                                 font=(E.FONTE, 18, "bold"), fg=E.TEXTO, bg=VERDE_CLARO)
-        self.lb_valor.pack(anchor="w", padx=16, pady=(0, 8))
+                                 font=(E.FONTE, 14, "bold"), fg=E.TEXTO, bg=VERDE_CLARO)
+        self.lb_valor.pack(anchor="w", padx=8, pady=(0, 2))
 
         # ---- abas
         st = ttk.Style(self)
-        st.configure("Radar.TNotebook.Tab", padding=(18, 8), font=(E.FONTE, 11))
+        st.configure("Radar.TNotebook.Tab", padding=(8, 3), font=(E.FONTE, 10))
         st.map("Radar.TNotebook.Tab", background=[("selected", E.VERDE_PETROLEO)],
                foreground=[("selected", E.BRANCO)])
         self.nb = ttk.Notebook(self, style="Radar.TNotebook")
         self.nb.grid(row=3, column=0, sticky="nsew")
-        self.ab_visao = ttk.Frame(self.nb, style="Branco.TFrame", padding=12)
-        self.ab_itens = ttk.Frame(self.nb, style="Branco.TFrame", padding=8)
-        self.ab_docs = ttk.Frame(self.nb, style="Branco.TFrame", padding=8)
-        self.ab_ia = ttk.Frame(self.nb, style="Branco.TFrame", padding=8)
+        self.ab_visao = ttk.Frame(self.nb, style="Branco.TFrame", padding=6)
+        self.ab_itens = ttk.Frame(self.nb, style="Branco.TFrame", padding=4)
+        self.ab_docs = ttk.Frame(self.nb, style="Branco.TFrame", padding=4)
+        self.ab_ia = ttk.Frame(self.nb, style="Branco.TFrame", padding=4)
         self.nb.add(self.ab_visao, text="ⓘ  Visão geral")
         self.nb.add(self.ab_itens, text="☰  Itens")
         self.nb.add(self.ab_docs, text="▤  Documentos")
@@ -1239,7 +1263,10 @@ class TelaDetalhes(ttk.Frame):
 
         # visão geral
         self.txt_visao = tk.Text(self.ab_visao, wrap="word", font=E.F_NORMAL, relief="flat", bg=E.BRANCO, height=10)
-        self.txt_visao.pack(fill="both", expand=True)
+        scroll_visao = ttk.Scrollbar(self.ab_visao, orient="vertical", command=self.txt_visao.yview)
+        self.txt_visao.configure(yscrollcommand=scroll_visao.set)
+        scroll_visao.pack(side="right", fill="y")
+        self.txt_visao.pack(side="left", fill="both", expand=True)
         self.txt_visao.tag_configure("k", font=E.F_NEGRITO, foreground=E.AZUL_PETROLEO)
 
         # itens
@@ -1247,17 +1274,18 @@ class TelaDetalhes(ttk.Frame):
         self.ab_itens.rowconfigure(0, weight=1)
         q, self.tv_itens = E.tabela_com_rolagem(self.ab_itens, (
             ("item", "Item", 56, "center"), ("lote", "Lote", 56, "center"), ("desc", "Descrição do produto ou serviço",
-                                                                             420, "w"),
+                                                                             340, "w"),
             ("un", "Unidade", 80, "center"), ("qtd", "Quantidade", 90, "e"), ("vu", "Valor unitário", 120, "e"),
             ("vt", "Valor total", 130, "e"), ("cat", "Catálogo", 90, "center"), ("crit", "Critério", 130, "w"),
             ("tipo", "Tipo", 80, "center"), ("prod", "Produto monitorado", 160, "w")), alturas=7)
         self.tv_itens.column("desc", stretch=True)
+        self.tv_itens.configure(displaycolumns=("item", "desc", "un", "qtd", "vu", "vt", "lote", "cat", "crit", "tipo", "prod"))
         self.tv_itens.tag_configure("compativel", background=E.FUNDO_POSITIVO, font=E.F_NEGRITO)
         q.grid(row=0, column=0, sticky="nsew")
         tot = tk.Frame(self.ab_itens, bg=VERDE_CLARO)
         tot.grid(row=1, column=0, sticky="ew", pady=(4, 0))
-        self.lb_total_itens = tk.Label(tot, text="", font=(E.FONTE, 13, "bold"), bg=VERDE_CLARO, fg=E.TEXTO)
-        self.lb_total_itens.pack(side="right", padx=16, pady=6)
+        self.lb_total_itens = tk.Label(tot, text="", font=(E.FONTE, 11, "bold"), bg=VERDE_CLARO, fg=E.TEXTO)
+        self.lb_total_itens.pack(side="right", padx=8, pady=2)
         tk.Label(tot, text="Valores estimados pelo órgão (teto de referência) — não são custos de aquisição.",
                  font=E.F_PEQUENA, bg=VERDE_CLARO, fg=E.TEXTO_SUAVE).pack(side="left", padx=12)
         bi = ttk.Frame(self.ab_itens, style="Branco.TFrame")
@@ -1305,32 +1333,30 @@ class TelaDetalhes(ttk.Frame):
 
         # ---- documentos disponíveis (faixa)
         faixa = tk.Frame(self, bg=E.BRANCO, highlightbackground=E.BORDA, highlightthickness=1)
-        faixa.grid(row=4, column=0, sticky="ew", pady=(10, 0))
+        faixa.grid(row=4, column=0, sticky="ew", pady=(3, 0))
         faixa.columnconfigure(1, weight=1)
-        tk.Label(faixa, text="Documentos disponíveis", font=(E.FONTE, 12, "bold"), bg=E.BRANCO, fg=E.TEXTO).grid(
-            row=0, column=0, columnspan=2, sticky="w", padx=16, pady=(8, 4))
         self.faixa_docs = tk.Frame(faixa, bg=E.BRANCO)
-        self.faixa_docs.grid(row=1, column=0, columnspan=2, sticky="w", padx=16, pady=(0, 10))
-        ttk.Button(faixa, text="⭳  Baixar anexos", style="Accent.TButton", command=self.baixar).grid(
-            row=0, column=2, rowspan=2, padx=16, pady=8, sticky="e")
+        self.faixa_docs.grid(row=0, column=0, sticky="w", padx=6, pady=2)
+        ttk.Button(faixa, text="Ver documentos", command=lambda: self.nb.select(self.ab_docs)).grid(row=0, column=1, sticky="e", padx=4)
+        ttk.Button(faixa, text="Baixar anexos", style="Accent.TButton", command=self.baixar).grid(row=0, column=2, padx=6, pady=2, sticky="e")
 
         # ---- rodapé
         rod = ttk.Frame(self)
-        rod.grid(row=5, column=0, sticky="ew", pady=(10, 4))
-        rod.columnconfigure(1, weight=1)
+        rod.grid(row=5, column=0, sticky="ew", pady=(3, 2))
+        rod.columnconfigure(0, weight=1)
         self.lb_status = tk.Label(rod, text="", bg=E.FUNDO, fg=E.TEXTO_SUAVE, font=(E.FONTE, 9, "italic"), anchor="w")
-        self.lb_status.grid(row=0, column=0, sticky="w")
+        self.lb_status.grid(row=1, column=0, sticky="ew")
         self.barra = ttk.Progressbar(rod, mode="indeterminate", length=160)
         ac = ttk.Frame(rod)
-        ac.grid(row=0, column=2, sticky="e")
-        ttk.Button(ac, text="←  Voltar ao radar", command=self.painel.mostrar_busca).pack(side="left", padx=(0, 8))
+        ac.grid(row=0, column=0, columnspan=2, sticky="w", padx=(0, 55))
+        ttk.Button(ac, text="←  Voltar ao radar", command=self.painel.mostrar_busca).pack(side="left", padx=(0, 4))
         ttk.Button(ac, text="⧉  Abrir portal oficial", command=lambda: abrir_link(R.link_portal(self.reg))).pack(
-            side="left", padx=(0, 8))
+            side="left", padx=(0, 4))
         self.bt_fav = ttk.Button(ac, text="", command=self.alternar_favorito)
-        self.bt_fav.pack(side="left", padx=(0, 8))
+        self.bt_fav.pack(side="left", padx=(0, 4))
         self._rotulo_fav()
         ttk.Button(ac, text="⭳  Copiar para cotação", command=lambda: self.painel.mostrar_importacao(self.nc)).pack(
-            side="left", padx=(0, 8))
+            side="left", padx=(0, 4))
         self.bt_ia = ttk.Button(ac, text="✦  Analisar com IA", style="Accent.TButton", command=self.analisar)
         self.bt_ia.pack(side="left")
 
@@ -1433,20 +1459,16 @@ class TelaDetalhes(ttk.Frame):
         self.nb.tab(2, text=f"▤  Documentos ({len(self.docs)})")
         for w in self.faixa_docs.winfo_children():
             w.destroy()
-        if not self.docs:
-            tk.Label(self.faixa_docs, text="Nenhum documento publicado no PNCP (ou ainda não carregado).",
-                     bg=E.BRANCO, fg=E.TEXTO_SUAVE).pack(side="left")
-        for d in self.docs[:5]:
-            ttk.Button(self.faixa_docs, text=("✔ " if d["arquivo_local"] else "📄 ") + d["titulo"][:34],
-                       command=lambda d=d: self._abrir_ou_baixar(d)).pack(side="left", padx=(0, 8))
-        if len(self.docs) > 5:
-            tk.Label(self.faixa_docs, text=f"+{len(self.docs) - 5} na aba Documentos", bg=E.BRANCO,
-                     fg=E.TEXTO_SUAVE).pack(side="left")
+        tk.Label(self.faixa_docs, text=f"Documentos disponíveis: {len(self.docs)}", font=E.F_NEGRITO,
+                 bg=E.BRANCO, fg=E.TEXTO).pack(side="left")
+        if self.docs:
+            d = self.docs[0]
+            ttk.Button(self.faixa_docs, text=d["titulo"][:34], command=lambda: self._abrir_ou_baixar(d)).pack(side="left", padx=4)
 
     def _ocupado(self, texto):
         self.lb_status.configure(text=texto)
         if texto:
-            self.barra.grid(row=0, column=1, sticky="w", padx=12)
+            self.barra.grid(row=1, column=1, sticky="e", padx=4)
             self.barra.start(12)
         else:
             self.barra.stop()
@@ -1666,18 +1688,18 @@ class TelaImportacao(ttk.Frame):
         topo.grid(row=0, column=0, sticky="ew")
         ttk.Button(topo, text="←", width=3, command=self.painel.mostrar_busca).grid(row=0, column=0, rowspan=2,
                                                                                     padx=(0, 14))
-        tk.Label(topo, text="Nova licitação — copiar do Radar", font=(E.FONTE, 22, "bold"), bg=E.FUNDO,
+        tk.Label(topo, text="Nova licitação — copiar do Radar", font=(E.FONTE, 16, "bold"), bg=E.FUNDO,
                  fg=E.TEXTO).grid(row=0, column=1, sticky="w")
         tk.Label(topo, text="Selecione os itens em que vai participar. Será criada uma cópia local independente, "
-                            "ligada à contratação oficial.", font=(E.FONTE, 11), bg=E.FUNDO,
+                            "ligada à contratação oficial.", font=E.F_PEQUENA, bg=E.FUNDO,
                  fg=E.TEXTO_SUAVE).grid(row=1, column=1, sticky="w")
 
         cab = tk.Frame(self, bg=E.BRANCO, highlightbackground=E.BORDA, highlightthickness=1)
-        cab.grid(row=1, column=0, sticky="ew", pady=(12, 8))
+        cab.grid(row=1, column=0, sticky="ew", pady=(4, 4))
         cab.columnconfigure(1, weight=1)
         tk.Label(cab, text=f"{r.get('modalidade') or ''} — {D.numero_edital(r) if r else self.nc}",
-                 font=(E.FONTE, 15, "bold"), bg=E.BRANCO, fg=E.TEXTO).grid(row=0, column=0, columnspan=2, sticky="w",
-                                                                            padx=16, pady=(10, 0))
+                 font=(E.FONTE, 13, "bold"), bg=E.BRANCO, fg=E.TEXTO).grid(row=0, column=0, columnspan=2, sticky="w",
+                                                                            padx=8, pady=(4, 0))
         dados = (f"Órgão: {r.get('orgao') or '—'}   ·   Local: {r.get('municipio') or '—'}/{r.get('uf') or '—'}   ·   "
                  f"Encerramento: {data_br(r.get('data_encerramento'))}\nNº de controle PNCP: {self.nc}   ·   "
                  f"Fonte: {r.get('fonte') or '—'}" + (f"   ·   ID Compras.gov.br: {r['id_compras']}"
@@ -1685,10 +1707,10 @@ class TelaImportacao(ttk.Frame):
                  f"\nObjeto: {(r.get('objeto') or '')[:260]}")
         lb_dados = tk.Label(cab, text=dados, font=E.F_NORMAL, bg=E.BRANCO, fg=E.TEXTO, justify="left", anchor="w",
                             wraplength=1000)
-        lb_dados.grid(row=1, column=0, columnspan=2, sticky="ew", padx=16, pady=(4, 6))
+        lb_dados.grid(row=1, column=0, columnspan=2, sticky="ew", padx=8, pady=(2, 3))
         cab.bind("<Configure>", lambda e: lb_dados.configure(wraplength=max(400, e.width - 40)))
         regra = tk.Frame(cab, bg=E.BRANCO)
-        regra.grid(row=2, column=0, columnspan=2, sticky="ew", padx=16, pady=(0, 10))
+        regra.grid(row=2, column=0, columnspan=2, sticky="ew", padx=8, pady=(0, 4))
         tk.Label(regra, text="Regra de disputa:", font=E.F_NEGRITO, bg=E.BRANCO, fg=E.TEXTO).pack(side="left")
         cb = ttk.Combobox(regra, textvariable=self.regra, state="readonly", width=22, values=[n for _, n in D.REGRAS])
         cb.pack(side="left", padx=8)
@@ -1699,7 +1721,7 @@ class TelaImportacao(ttk.Frame):
 
         # ---- cartões dinâmicos
         cards = ttk.Frame(self)
-        cards.grid(row=2, column=0, sticky="ew", pady=(0, 8))
+        cards.grid(row=2, column=0, sticky="ew", pady=(0, 4))
         self.cards = {}
         for i, (k, t, ic, cor, fundo) in enumerate((
                 ("qtd", "Itens selecionados", "☑", E.POSITIVO, VERDE_CLARO),
@@ -1736,13 +1758,13 @@ class TelaImportacao(ttk.Frame):
         self.tv.bind("<Double-1>", self._duplo)
 
         rod = ttk.Frame(self)
-        rod.grid(row=4, column=0, sticky="ew", pady=(10, 4))
+        rod.grid(row=4, column=0, sticky="ew", pady=(3, 2))
         rod.columnconfigure(0, weight=1)
         self.lb_msg = tk.Label(rod, text="", bg=E.FUNDO, fg=E.LARANJA, font=E.F_NEGRITO, anchor="w", justify="left",
                                wraplength=560)
-        self.lb_msg.grid(row=0, column=0, sticky="w")
+        self.lb_msg.grid(row=1, column=0, columnspan=2, sticky="ew")
         ac = ttk.Frame(rod)
-        ac.grid(row=0, column=1, sticky="e")
+        ac.grid(row=0, column=0, columnspan=2, sticky="w")
         ttk.Button(ac, text="←  Voltar", command=self.painel.mostrar_busca).pack(side="left", padx=(0, 8))
         ttk.Button(ac, text="Ver detalhes", command=lambda: self.painel.mostrar_detalhes(self.nc)).pack(side="left",
                                                                                                       padx=(0, 8))
@@ -1999,11 +2021,13 @@ class DialogoConfigRadar(E.Dialogo):
         ttk.Button(bt, text="Cancelar", command=self.destroy).pack(side="right", padx=8)
         nb = ttk.Notebook(self)
         nb.pack(fill="both", expand=True, padx=12, pady=(12, 0))
-        corpo = ttk.Frame(nb, padding=16)
-        aba_cache = ttk.Frame(nb, padding=16)
+        q = E.QuadroRolavel(nb)
+        corpo = q.interior
+        q_cache = E.QuadroRolavel(nb)
+        aba_cache = q_cache.interior
         aba_itens = ttk.Frame(nb, padding=(16, 10, 16, 10))
-        nb.add(corpo, text="Consultas")
-        nb.add(aba_cache, text="Cache das buscas")
+        nb.add(q, text="Consultas")
+        nb.add(q_cache, text="Cache das buscas")
         nb.add(aba_itens, text="Monitoramento de itens")
         self.nb = nb
         self._montar_cache(aba_cache)
@@ -2561,28 +2585,3 @@ class DialogoLogs(E.Dialogo):
 
 
 # ==========================================================================
-# Nova licitação: escolha entre Radar e cadastro manual
-# ==========================================================================
-
-class DialogoNovaLicitacao(E.Dialogo):
-    def __init__(self, master, ao_radar, ao_manual):
-        super().__init__(master, "Nova licitação", 640, 300)
-        corpo = ttk.Frame(self, padding=20)
-        corpo.pack(fill="both", expand=True)
-        tk.Label(corpo, text="Como deseja cadastrar a nova licitação?", font=(E.FONTE, 14, "bold"), bg=E.FUNDO,
-                 fg=E.TEXTO).pack(anchor="w", pady=(0, 14))
-        opcoes = ttk.Frame(corpo)
-        opcoes.pack(fill="both", expand=True)
-        opcoes.columnconfigure((0, 1), weight=1, uniform="o")
-        for col, (tit, txt, cmd, estilo) in enumerate((
-                ("◎  Copiar do Radar Licitei", "Pesquise no PNCP / Compras.gov.br, selecione os itens e crie a "
-                                               "licitação já pronta para cotar.", ao_radar, "Accent.TButton"),
-                ("✎  Cadastro manual", "Preencha os dados do edital e cadastre os itens manualmente.", ao_manual,
-                 "TButton"))):
-            f = tk.Frame(opcoes, bg=E.BRANCO, highlightbackground=E.BORDA, highlightthickness=1)
-            f.grid(row=0, column=col, sticky="nsew", padx=(0, 8) if col == 0 else (8, 0))
-            ttk.Button(f, text=tit, style=estilo, command=lambda c=cmd: (self.destroy(), c())).pack(
-                fill="x", padx=14, pady=(14, 8), ipady=6)
-            tk.Label(f, text=txt, bg=E.BRANCO, fg=E.TEXTO_SUAVE, wraplength=250, justify="left").pack(
-                anchor="w", padx=14, pady=(0, 14))
-        self.mostrar()

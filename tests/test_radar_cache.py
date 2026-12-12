@@ -100,6 +100,14 @@ class TestCache(Base):
         self.assertIsNotNone(c)
         self.assertEqual(c["registros"], [])
 
+    def test_registros_locais_parciais_nao_sao_cache_completo(self):
+        f = R.Filtros(uf="MT", situacao="todas")
+        self.gravar(f, [reg(1)], incompleta=True)
+        self.assertIsNone(self.D.consulta_cache(f, permitir_vencido=True))
+        locais = self.D.resultados_locais_parciais(f)
+        self.assertEqual(len(locais), 1)
+        self.assertEqual(self.D.resultados_locais_parciais(R.Filtros(uf="RJ", situacao="todas")), [])
+
     def test_incompleta_ou_cancelada_nao_e_cache(self):
         f = R.Filtros(uf="MT")
         self.gravar(f, [reg(1)], incompleta=True)

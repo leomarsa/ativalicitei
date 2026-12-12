@@ -8,6 +8,18 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
 - Menu lateral recolhível e Radar com filtros avançados e indicadores recolhíveis, tabela expansível e ações no rodapé.
 - Diálogos centralizados na área útil do monitor; estilos TTK compartilhados.
 
+- Mapa de cotação: cabeçalho e indicadores compactos, painel de edição com foco alternável, rolagem em abas e ações de gravação protegidas do avatar.
+
+- Mapa de cotação: sete abas de trabalho em tela cheia, eliminando a divisão vertical; grid principal e despesas acessíveis, seleção e alterações não salvas preservadas entre abas.
+
+- Radar: espera adaptativa após HTTP 429, pausa compartilhada por servidor no processo, preservação de páginas válidas e resultados locais parciais identificados.
+- Dashboard e menu: ícones lineares originais, destaque suave de navegação, cards compactos e cabeçalho reorganizado.
+
+- Interface global: tokens de densidade compartilhados, formulários e grids com rolagem bidirecional, espaçamentos e cabeçalhos alinhados.
+- Inclusão de licitações exclusiva via busca e cópia no Radar; cadastro manual retirado da interface, edição preservada.
+- Dashboard: cards financeiros uniformes, blocos alinhados e métricas do Radar em 2×2; recentes em linha própria.
+- Sobre: apresentação compacta de versão, licença, desenvolvedor, contatos e apoio voluntário.
+
 ## 3.3 — Estabilização Windows (2026-12-11)
 - Isolamento do cofre legado Windows e validação dos backends de criptografia.
 - Cancelamento de callbacks Tkinter e testes de regressão.

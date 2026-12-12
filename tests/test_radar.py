@@ -164,6 +164,20 @@ class TestClienteHTTP(unittest.TestCase):
         self.assertEqual(c.get_json("https://x"), {"ok": True})
         self.assertEqual(esperas, [7])
 
+    def test_429_sem_retry_after_usa_espera_progressiva(self):
+        c, esperas = cliente(lambda u, p: Resp(429))
+        with self.assertRaises(R.ErroAPI) as ctx:
+            c.get_json("https://x")
+        self.assertEqual(ctx.exception.status, 429)
+        self.assertEqual(esperas, [15, 30, 60])
+        self.assertGreaterEqual(c.intervalo, 1)
+
+    def test_429_retry_after_longo_nao_insiste(self):
+        c, esperas = cliente(lambda u, p: Resp(429, cabecalhos={"Retry-After":"300"}))
+        with self.assertRaises(R.ErroAPI): c.get_json("https://x")
+        self.assertEqual(esperas, [])
+        self.assertEqual(len(c.sessao.chamadas), 1)
+
     def test_403_html_do_firewall_e_repetido_403_json_nao(self):
         seq = [Resp(403, corpo=b"<!DOCTYPE html><html>bloqueado</html>", cabecalhos={"Content-Type": "text/html"}),
                Resp(200, [1])]
@@ -237,6 +251,18 @@ class TestPaginacao(unittest.TestCase):
         def rota(u, p):
             return pagina_pncp([contratacao_pncp(p["pagina"])], 1, 3) if p["pagina"] == 1 else Resp(422, {})
         c, _ = cliente(rota)
+        regs, rel = R.paginar(c, "https://x", {}, R.ler_pagina_pncp, 1, "t")
+        self.assertEqual(len(regs), 1)
+        self.assertTrue(rel.incompleta)
+
+    def test_pagina_invalida_preserva_registros(self):
+        c, _ = cliente(lambda u, p: pagina_pncp([contratacao_pncp(1)], 1, 3) if p["pagina"] == 1 else Resp(200, {"erro":"temporário"}))
+        regs, rel = R.paginar(c, "https://x", {}, R.ler_pagina_pncp, 1, "t")
+        self.assertEqual(len(regs), 1)
+        self.assertTrue(rel.incompleta)
+
+    def test_pagina_vazia_antes_do_fim_incompleta(self):
+        c, _ = cliente(lambda u, p: pagina_pncp([contratacao_pncp(1)], 1, 3) if p["pagina"] == 1 else Resp(204))
         regs, rel = R.paginar(c, "https://x", {}, R.ler_pagina_pncp, 1, "t")
         self.assertEqual(len(regs), 1)
         self.assertTrue(rel.incompleta)
@@ -781,4 +807,3 @@ class TestRadarIA(BaseBanco):
 
 if __name__ == "__main__":
     unittest.main()
-

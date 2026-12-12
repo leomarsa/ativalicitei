@@ -61,17 +61,28 @@ class ResponsiveLayoutManager:
         modo = densidade(self.modo, w, h, dpi)
         if modo == self.atual: return
         self.atual = modo
-        p, v, row, fonte = {'Compacto': (6,2,22,9), 'Normal': (12,6,28,10), 'Confortável': (15,8,34,11)}[modo]
-        st = ttk.Style(self.root)
-        st.configure('.', font=('Segoe UI', fonte))
-        st.configure('TButton', padding=(p,v))
-        st.configure('Header.TButton', padding=(p,v))
-        for nome in ('TEntry','TCombobox'): st.configure(nome, padding=v)
-        st.configure('TNotebook.Tab', padding=(p,v))
-        st.configure('Treeview', rowheight=max(18, round(row*dpi)), font=('Segoe UI',fonte))
-        st.configure('Treeview.Heading', padding=(p,v))
+        aplicar_estilos(self.root, modo, dpi)
         if hasattr(self.root, '_atualizar_lateral'): self.root._atualizar_lateral()
         self.root.event_generate('<<ResponsiveLayout>>', when='tail')
+
+
+def aplicar_estilos(widget, modo=None, dpi=None):
+    """Tokens comuns para TTK e estilos especializados de todos os módulos."""
+    root = widget.winfo_toplevel()
+    gestor = getattr(root, "layout", None)
+    modo = modo or getattr(gestor, "atual", None) or "Compacto"
+    dpi = dpi if dpi is not None else float(root.tk.call("tk", "scaling"))/(96/72)
+    p, v, row, fonte = {"Compacto": (6,2,22,9), "Normal": (12,6,28,10), "Confortável": (15,8,34,11)}[modo]
+    st = ttk.Style(root)
+    st.configure(".", font=("Segoe UI", fonte))
+    for nome in ("TButton", "Header.TButton", "Verde.TButton", "Claro.TButton", "Apoio.TButton", "Contorno.Verde.TButton", "Cinza.TButton"):
+        st.configure(nome, padding=(p,v))
+    for nome in ("TEntry", "TCombobox"): st.configure(nome, padding=v)
+    for nome in ("TNotebook.Tab", "Painel.TNotebook.Tab", "Radar.TNotebook.Tab"):
+        st.configure(nome, padding=(p,v))
+    for nome in ("Treeview", "Painel.Treeview"):
+        st.configure(nome, rowheight=max(18,round(row*dpi)), font=("Segoe UI",fonte))
+        st.configure(nome+".Heading", padding=(p,v))
 
 
 def tooltip(widget, texto, habilitado=lambda: True):

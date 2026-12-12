@@ -604,8 +604,9 @@ class DialogoConfigCopiloto(E.Dialogo):
         super().__init__(master, "Copiloto IA — configurações", 620, 640)
         import ia_provedores as IP
         self.ao_salvar = ao_salvar
-        corpo = ttk.Frame(self, padding=18)
-        corpo.pack(fill="both", expand=True)
+        q = E.QuadroRolavel(self)
+        q.pack(fill="both", expand=True)
+        corpo = q.interior
         ttk.Label(corpo, text="Copiloto AtivaLICITEI", style="Titulo.TLabel").pack(anchor="w")
         ttk.Label(corpo, text="Assistente contextual. Usa os provedores de IA configurados (com alternância "
                               "automática) e só envia à IA os dados necessários.", style="Suave.TLabel",

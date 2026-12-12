@@ -179,8 +179,9 @@ class DialogoProvedor(E.Dialogo):
     def __init__(self, master, p: IP.Provedor, ao_salvar=None):
         super().__init__(master, f"Provedor de IA — {p.nome}", 800, 720 if p.tipo == "anthropic" else 650)
         self.p, self.ao_salvar = p, ao_salvar
-        c = ttk.Frame(self, padding=16)
-        c.pack(fill="both", expand=True)
+        q = E.QuadroRolavel(self)
+        q.pack(fill="both", expand=True)
+        c = q.interior
         c.columnconfigure(1, weight=1)
         self.v = {k: tk.StringVar(value="" if getattr(p, k) is None else str(getattr(p, k))) for k in (
             "nome", "endpoint", "modelo", "limite_tokens_mes", "custo_entrada_1m", "custo_saida_1m", "timeout",

@@ -108,13 +108,33 @@ def centralizar(janela: tk.Toplevel, pai=None, largura=None, altura=None):
     h = altura or janela.winfo_reqheight()
     from responsive_layout import area_util
     ox, oy, sw, sh = area_util(pai or janela)
-    w, h = min(w, sw - 40), min(h, sh - 80)
+    w, h = max(200, min(w, sw - 32)), max(160, min(h, sh - 68))
     if pai is not None and pai.winfo_viewable():
         x = pai.winfo_rootx() + (pai.winfo_width() - w) // 2
         y = pai.winfo_rooty() + (pai.winfo_height() - h) // 2
     else:
         x, y = ox + (sw - w) // 2, oy + (sh - h) // 2
     janela.geometry(f"{w}x{h}+{max(ox, min(x, ox+sw-w))}+{max(oy, min(y, oy+sh-h))}")
+    agendar(janela, 0, lambda: adaptar_rotulos(janela))
+
+
+def adaptar_rotulos(widget):
+    """Ajusta textos largos à largura real do seu contêiner, sem truncar conteúdo."""
+    for filho in widget.winfo_children():
+        if isinstance(filho, (tk.Label, ttk.Label)):
+            try:
+                base = int(filho.cget("wraplength") or 0)
+                if base >= 600 and not getattr(filho, "_ativa_wrap", False):
+                    filho._ativa_wrap = True
+                    def ajustar(ev=None, w=filho, limite=base, pai=widget):
+                        if w.winfo_exists() and pai.winfo_width() > 100:
+                            w.configure(wraplength=min(limite, max(100, pai.winfo_width()-36)))
+                    widget.bind("<Configure>", ajustar, add="+")
+                    ajustar()
+            except (ValueError, tk.TclError):
+                pass
+        elif not isinstance(filho, tk.Toplevel):
+            adaptar_rotulos(filho)
 
 
 def agendar(widget, atraso, callback):
@@ -206,9 +226,9 @@ def info(pai, mensagem, titulo="AtivaLICITEI"):
 def campo(parent, linha, coluna, rotulo, var, largura=18, estilo_fundo="", **grid):
     """Cria rótulo + Entry em grade. Retorna o Entry."""
     ttk.Label(parent, text=rotulo, style=estilo_fundo + "TLabel" if estilo_fundo else "TLabel").grid(
-        row=linha, column=coluna, sticky="w", padx=(0, 6), pady=4)
+        row=linha, column=coluna, sticky="w", padx=(0, 6), pady=3)
     ent = ttk.Entry(parent, textvariable=var, width=largura)
-    opcoes = {"sticky": "we", "padx": (0, 14), "pady": 4}
+    opcoes = {"sticky": "we", "padx": (0, 8), "pady": 3}
     opcoes.update(grid)
     ent.grid(row=linha, column=coluna + 1, **opcoes)
     return ent
@@ -235,25 +255,30 @@ def tabela_com_rolagem(parent, colunas, alturas=12, **kw):
 
 
 class QuadroRolavel(ttk.Frame):
-    """Frame com rolagem vertical automática (para abas com muitos campos)."""
+    """Área de formulário com duas direções de rolagem e barras apenas quando necessárias."""
 
-    def __init__(self, parent, fundo=BRANCO, horizontal=False, **kw):
+    def __init__(self, parent, fundo=BRANCO, horizontal=True, **kw):
         super().__init__(parent, **kw)
         self.horizontal = horizontal
         self.canvas = tk.Canvas(self, bg=fundo, highlightthickness=0, bd=0)
         self.barra = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
-        self.interior = ttk.Frame(self.canvas, style="Branco.TFrame", padding=(16, 12))
+        self.barra_h = ttk.Scrollbar(self, orient="horizontal", command=self.canvas.xview)
+        self.interior = ttk.Frame(self.canvas, style="Branco.TFrame", padding=(10, 8))
         self._janela = self.canvas.create_window(0, 0, window=self.interior, anchor="nw")
-        self.canvas.configure(yscrollcommand=self.barra.set)
-        if horizontal:
-            self.barra_h = ttk.Scrollbar(self, orient="horizontal", command=self.canvas.xview)
-            self.canvas.configure(xscrollcommand=self.barra_h.set)
-            self.barra_h.pack(side="bottom", fill="x")
-        self.canvas.pack(side="left", fill="both", expand=True)
+        self.canvas.configure(yscrollcommand=self.barra.set, xscrollcommand=self.barra_h.set)
+        self.canvas.grid(row=0, column=0, sticky="nsew")
+        self.rowconfigure(0, weight=1)
+        self.columnconfigure(0, weight=1)
         self.interior.bind("<Configure>", self._ajustar)
         self.canvas.bind("<Configure>", self._ajustar)
-        self.interior.bind("<Enter>", lambda e: self.canvas.bind_all("<MouseWheel>", self._roda))
-        self.interior.bind("<Leave>", lambda e: self.canvas.unbind_all("<MouseWheel>"))
+        self._top = self.winfo_toplevel()
+        self._wheel_bind = self._top.bind("<MouseWheel>", self._roda, add="+")
+        self.bind("<Destroy>", self._limpar, add="+")
+
+    def _limpar(self, ev):
+        if ev.widget is self:
+            try: self._top.unbind("<MouseWheel>", self._wheel_bind)
+            except tk.TclError: pass
 
     def _ajustar(self, _=None):
         largura = self.canvas.winfo_width()
@@ -261,16 +286,26 @@ class QuadroRolavel(ttk.Frame):
             largura = max(largura, self.interior.winfo_reqwidth())
         self.canvas.itemconfigure(self._janela, width=largura)
         self.canvas.configure(scrollregion=self.canvas.bbox("all"))
-        precisa = self.interior.winfo_reqheight() > self.canvas.winfo_height() + 2
-        if precisa and not self.barra.winfo_ismapped():
-            self.barra.pack(side="right", fill="y")
-        elif not precisa and self.barra.winfo_ismapped():
-            self.barra.pack_forget()
+        if self.interior.winfo_reqheight() > self.canvas.winfo_height()+2:
+            self.barra.grid(row=0, column=1, sticky="ns")
+        else:
+            self.barra.grid_remove()
             self.canvas.yview_moveto(0)
+        if self.horizontal and largura > self.canvas.winfo_width()+2:
+            self.barra_h.grid(row=1, column=0, sticky="ew")
+        else:
+            self.barra_h.grid_remove()
+            self.canvas.xview_moveto(0)
 
     def _roda(self, evento):
-        if self.barra.winfo_ismapped():
-            self.canvas.yview_scroll(int(-evento.delta / 120), "units")
+        if not self.winfo_ismapped() or not self.barra.winfo_ismapped(): return
+        w = evento.widget
+        while w is not None:
+            if isinstance(w, (ttk.Treeview, tk.Text, tk.Listbox)): return
+            if w is self:
+                self.canvas.yview_scroll(int(-evento.delta/120) or (-1 if evento.delta>0 else 1), "units")
+                return "break"
+            w = getattr(w, "master", None)
 
 
 def em_segundo_plano(widget, tarefa, ao_concluir, ao_falhar=None, intervalo=120):

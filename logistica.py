@@ -648,8 +648,9 @@ class JanelaEmpresa(E.Dialogo):
         nb.pack(fill="both", expand=True, padx=12, pady=12)
 
         # --- Empresa
-        f = ttk.Frame(nb, padding=16)
-        nb.add(f, text="  Empresa  ")
+        q = E.QuadroRolavel(nb)
+        nb.add(q, text="  Empresa  ")
+        f = q.interior
         f.columnconfigure(1, weight=1)
         f.columnconfigure(3, weight=1)
         self.v = {k: tk.StringVar() for k in ("razao_social", "nome_fantasia", "cnpj", "telefone", "email")}
@@ -671,8 +672,9 @@ class JanelaEmpresa(E.Dialogo):
         self.end.carregar(emp)
 
         # --- Tributos e capital de giro
-        t = ttk.Frame(nb, padding=16)
-        nb.add(t, text="  Tributos e capital de giro  ")
+        q = E.QuadroRolavel(nb)
+        nb.add(q, text="  Tributos e capital de giro  ")
+        t = q.interior
         t.columnconfigure(1, weight=1)
         fin = dados_financeiros_empresa()
         self.fv = {"regime_tributario": tk.StringVar(value=fin["regime_tributario"]),
@@ -975,8 +977,9 @@ class DialogoDestino(E.Dialogo):
         self.lic_id, self.did, self.ao_salvar = lic_id, did, ao_salvar
         self.rot_item = {f"Item {it['numero_item']} — {it['descricao'][:50]}": it["id"] for it in itens}
         lotes = sorted({(it.get("lote") or "").strip() for it in itens if (it.get("lote") or "").strip()})
-        c = ttk.Frame(self, padding=16)
-        c.pack(fill="both", expand=True)
+        q = E.QuadroRolavel(self)
+        q.pack(fill="both", expand=True)
+        c = q.interior
         c.columnconfigure(1, weight=1)
         self.nome, self.item, self.lote = tk.StringVar(), tk.StringVar(), tk.StringVar()
         self.escopo = tk.StringVar(value="item" if itens else "licitacao")
@@ -1404,11 +1407,11 @@ class JanelaLogistica(tk.Toplevel):
         topo = tk.Frame(self, bg=E.AZUL_PETROLEO)
         topo.pack(fill="x")
         tk.Label(topo, text="Logística e deslocamento", bg=E.AZUL_PETROLEO, fg=E.BRANCO,
-                 font=(E.FONTE, 16, "bold")).pack(side="left", padx=18, pady=10)
+                 font=(E.FONTE, 14, "bold")).pack(side="left", padx=10, pady=6)
         tk.Label(topo, text=f"Licitação {self.lic['numero']} · {(self.lic['objeto'] or '')[:80]}",
                  bg=E.AZUL_PETROLEO, fg="#C9D6DF", font=E.F_NORMAL).pack(side="left")
         self.cards = tk.Frame(self, bg=E.FUNDO)
-        self.cards.pack(fill="x", padx=16, pady=10)
+        self.cards.pack(fill="x", padx=8, pady=5)
         self.nb = ttk.Notebook(self)
         self.nb.pack(fill="both", expand=True, padx=16, pady=(0, 6))
 
@@ -1750,4 +1753,3 @@ class FormLicitacaoEndereco(ttk.Frame):
         if d["uf"] and len(d["uf"]) != 2:
             erros.append("UF deve ter 2 letras.")
         return d
-

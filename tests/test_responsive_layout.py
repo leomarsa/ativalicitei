@@ -31,3 +31,31 @@ class TestAdaptive(unittest.TestCase):
                 self.assertGreaterEqual(sum(bool(painel.busca.tv.bbox(i)) for i in painel.busca.tv.get_children()), 8)
                 self.assertTrue(painel.busca.tv.winfo_ismapped())
         finally: root.destroy()
+
+    def test_rolagem_bidirecional_formulario(self):
+        import tkinter as tk
+        import estilo as E
+        try: root = tk.Tk()
+        except tk.TclError: self.skipTest('display indisponível')
+        try:
+            root.geometry('500x300+0+0')
+            q = E.QuadroRolavel(root)
+            q.pack(fill='both', expand=True)
+            for i in range(40): tk.Label(q.interior, text='Campo muito longo ' * 20).grid(row=i,column=0)
+            for _ in range(4): root.update()
+            self.assertTrue(q.barra.winfo_ismapped())
+            self.assertTrue(q.barra_h.winfo_ismapped())
+            q.canvas.yview_moveto(1); q.canvas.xview_moveto(1)
+            self.assertGreater(q.canvas.yview()[0], 0)
+            self.assertGreater(q.canvas.xview()[0], 0)
+        finally: root.destroy()
+
+    def test_nova_licitacao_direciona_ao_radar(self):
+        from unittest.mock import Mock
+        from types import SimpleNamespace
+        from main import App
+        from licitacoes import DialogoLicitacao
+        app = SimpleNamespace(abrir_radar=Mock())
+        App.nova_licitacao(app)
+        app.abrir_radar.assert_called_once_with(copia=True)
+        with self.assertRaises(ValueError): DialogoLicitacao(None)

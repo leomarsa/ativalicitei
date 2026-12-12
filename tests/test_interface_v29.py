@@ -72,6 +72,26 @@ class TestInterfaceItens(BaseBanco):
         return RI.ResultadoItens([reg], {reg["numero_controle"]: [achado]}, candidatas=3, analisadas=3,
                                  itens_analisados=7, todas=[reg, self._reg(2, "Outro objeto")])
 
+    def test_detalhes_compactos_notebook(self):
+        import radar
+        from responsive_layout import ResponsiveLayoutManager
+        self.root.geometry("1176x650+0+0")
+        self.E.aplicar_estilo(self.root)
+        layout = ResponsiveLayoutManager(self.root, "Compacto")
+        reg = self._reg(objeto="Aquisição de equipamentos para escolas. " * 15)
+        nc = reg["numero_controle"]
+        self.RD.salvar_itens(nc, [{"numero_item": n, "descricao": "Equipamento modelo"} for n in range(1, 21)])
+        self.RD.detalhes_atualizados(nc)
+        painel = radar.PainelRadar(self.root, None)
+        painel.pack(fill="both", expand=True)
+        painel.mostrar_detalhes(nc, aba="itens")
+        self.girar()
+        det = painel.detalhes
+        self.assertGreaterEqual(sum(bool(det.tv_itens.bbox(i)) for i in det.tv_itens.get_children()), 8)
+        self.assertLessEqual(det.bt_ia.winfo_rootx() + det.bt_ia.winfo_width(), self.root.winfo_rootx() + self.root.winfo_width())
+        self.assertIn("Equipamentos".lower(), det.txt_visao.get("1.0", "end").lower())
+        self.assertEqual(det.tv_itens["displaycolumns"][:3], ("item", "desc", "un"))
+
     def test_aba_cadastra_so_no_salvar_e_grava_estrategia(self):
         import radar
         RI = self.RI

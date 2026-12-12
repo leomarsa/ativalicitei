@@ -18,6 +18,7 @@ from tkinter import ttk
 import dashboard_api as A
 import dashboard_dados as D
 import database
+import ui_icons as UI
 import estilo as E
 from calculos import fmt_moeda
 
@@ -61,26 +62,28 @@ def num_br(v, casas=2) -> str:
 
 def _estilos(widget):
     st = ttk.Style(widget)
-    st.configure("Painel.Treeview", background=BRANCO, fieldbackground=BRANCO, foreground=TEXTO, rowheight=30,
+    st.configure("Painel.Treeview", background=BRANCO, fieldbackground=BRANCO, foreground=TEXTO, rowheight=23,
                  bordercolor=BORDA, font=(FONTE, 10))
     st.map("Painel.Treeview", background=[("selected", "#E7F6EC")], foreground=[("selected", TEXTO)])
     st.configure("Painel.Treeview.Heading", background="#F1F5F9", foreground=TEXTO, font=(FONTE, 9, "bold"),
-                 relief="flat", padding=(6, 7), bordercolor=BORDA)
+                 relief="flat", padding=(4, 3), bordercolor=BORDA)
     st.map("Painel.Treeview.Heading", background=[("active", "#E2E8F0")])
     st.configure("Verde.TButton", background=VERDE, foreground=BRANCO, bordercolor=VERDE, lightcolor=VERDE,
-                 darkcolor=VERDE, font=(FONTE, 10, "bold"), padding=(14, 7))
+                 darkcolor=VERDE, font=(FONTE, 10, "bold"), padding=(9, 4))
     st.map("Verde.TButton", background=[("active", VERDE_ESC), ("disabled", "#86C99D")],
            lightcolor=[("active", VERDE_ESC)], darkcolor=[("active", VERDE_ESC)], foreground=[("disabled", BRANCO)])
-    st.configure("Claro.TButton", background=BRANCO, foreground=TEXTO, bordercolor="#CBD5E1", padding=(12, 7),
+    st.configure("Claro.TButton", background=BRANCO, foreground=TEXTO, bordercolor="#CBD5E1", padding=(8, 4),
                  font=(FONTE, 10))
     st.map("Claro.TButton", background=[("active", "#F1F5F9")])
     # botão discreto "♡ Apoie o projeto": contorno e texto azul-marinho, sem cor chamativa
-    st.configure("Apoio.TButton", background=BRANCO, foreground="#102B49", bordercolor="#102B49", padding=(12, 7),
+    st.configure("Apoio.TButton", background=BRANCO, foreground="#102B49", bordercolor="#102B49", padding=(8, 4),
                  font=(FONTE, 10, "bold"), lightcolor=BRANCO, darkcolor=BRANCO)
     st.map("Apoio.TButton", background=[("active", "#EEF3F8")])
     st.configure("Mini.TButton", background=BRANCO, foreground=TEXTO, bordercolor="#CBD5E1", padding=(6, 2),
                  font=(FONTE, 9))
     st.map("Mini.TButton", background=[("active", "#F1F5F9")])
+    from responsive_layout import aplicar_estilos
+    aplicar_estilos(widget)
 
 
 def _registrar_erro(contexto):
@@ -101,8 +104,8 @@ def caixa(pai, **kw):
 def titulo_secao(pai, texto, icone="", cor=VERDE):
     f = tk.Frame(pai, bg=BRANCO)
     if icone:
-        tk.Label(f, text=icone, bg=BRANCO, fg=cor, font=(FONTE, 14, "bold")).pack(side="left", padx=(0, 8))
-    tk.Label(f, text=texto, bg=BRANCO, fg=TEXTO, font=(FONTE, 13, "bold")).pack(side="left")
+        UI.icone(f, {"Licitações por etapa":"etapas", "Próximos prazos":"prazos", "Radar Licitei":"radar"}.get(texto, "relatorios"), cor, BRANCO, 15).pack(side="left", padx=(0, 5))
+    tk.Label(f, text=texto, bg=BRANCO, fg=TEXTO, font=(FONTE, 11, "bold")).pack(side="left")
     return f
 
 
@@ -150,6 +153,9 @@ def desenhar_clima(cv: tk.Canvas, icone: str, dia=True):
                 cv.create_text(x, 52, text="*", fill="#3B82F6", font=(FONTE, 10, "bold"))
 
 
+    cv.scale("all", 0, 0, .6, .6)
+
+
 def desenhar_relogio(cv: tk.Canvas, h, m, s):
     import math
     cv.delete("all")
@@ -162,10 +168,13 @@ def desenhar_relogio(cv: tk.Canvas, h, m, s):
     cv.create_oval(28, 28, 32, 32, fill=VERDE, outline="")
 
 
+    cv.scale("all", 0, 0, .6, .6)
+
+
 def desenhar_dolar(cv: tk.Canvas):
     cv.delete("all")
-    cv.create_rectangle(0, 0, 60, 60, fill=VERDE_CLARO, outline="")
-    cv.create_text(30, 30, text="$", fill=VERDE, font=(FONTE, 26, "bold"))
+    cv.configure(bg=VERDE_CLARO)
+    UI.desenhar(cv, "dolar", VERDE, 30)
 
 
 def desenhar_serie(cv: tk.Canvas, pontos, largura=150, altura=46):
@@ -210,7 +219,7 @@ class PainelDashboard(tk.Frame):
         self.barra.grid(row=0, column=1, sticky="ns")
         self.rowconfigure(0, weight=1)
         self.columnconfigure(0, weight=1)
-        self.corpo = tk.Frame(self.canvas, bg=FUNDO, padx=22, pady=14)
+        self.corpo = tk.Frame(self.canvas, bg=FUNDO, padx=10, pady=8)
         self._janela = self.canvas.create_window(0, 0, window=self.corpo, anchor="nw")
         self.corpo.bind("<Configure>", self._ajustar_rolagem)
         self.canvas.bind("<Configure>", self._ajustar_rolagem)
@@ -235,7 +244,7 @@ class PainelDashboard(tk.Frame):
 
     # ---------------------------------------------------------------- rolagem / temporizadores
     def _ajustar_rolagem(self, _=None):
-        self.canvas.itemconfigure(self._janela, width=max(self.canvas.winfo_width(), 1000))
+        self.canvas.itemconfigure(self._janela, width=max(self.canvas.winfo_width(), 720))
         self.canvas.configure(scrollregion=self.canvas.bbox("all"))
 
     def _visivel(self):
@@ -304,24 +313,21 @@ class PainelDashboard(tk.Frame):
         topo = tk.Frame(self.corpo, bg=FUNDO)
         topo.grid(row=0, column=0, columnspan=3, sticky="ew")
         topo.columnconfigure(0, weight=1)
-        tk.Label(topo, text="Visão geral", bg=FUNDO, fg=TEXTO, font=(FONTE, 22, "bold")).grid(row=0, column=0, sticky="w")
-        self.lb_saudacao = tk.Label(topo, text="", bg=FUNDO, fg=AZUL, font=(FONTE, 11), anchor="w")
-        self.lb_saudacao.grid(row=1, column=0, sticky="w")
+        tk.Label(topo, text="Visão geral", bg=FUNDO, fg=TEXTO, font=(FONTE, 17, "bold")).grid(row=0, column=0, sticky="w")
+        self.lb_saudacao = tk.Label(topo, text="", bg=FUNDO, fg=AZUL, font=(FONTE, 9), anchor="w", justify="left")
+        self.lb_saudacao.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(3,0))
+        self.lb_saudacao.bind("<Configure>", lambda e: self.lb_saudacao.configure(wraplength=max(100,e.width-8)))
         bt = tk.Frame(topo, bg=FUNDO)
-        bt.grid(row=0, column=1, rowspan=2, sticky="e")
-        self.bt_apoie = ttk.Button(bt, text="♡  Apoie o projeto", style="Apoio.TButton",
-                                  command=lambda: self.app.sobre(apoio=True))
-        self.bt_apoie.pack(side="left", padx=(0, 8))
+        bt.grid(row=0, column=1, sticky="e", padx=(0,48))
+        self.bt_apoie = UI.botao(ttk.Button(bt, style="Apoio.TButton", command=lambda: self.app.sobre(apoio=True)), "apoio", TEXTO, "Apoie o projeto")
+        self.bt_apoie.pack(side="left", padx=(0, 5))
         import creditos
         import sobre_ui
         self.dica_apoie = sobre_ui.Dica(self.bt_apoie, creditos.APOIO_TOOLTIP)
-        self.bt_sino = ttk.Button(bt, text="🔔 0", style="Claro.TButton", command=self.ver_alertas, width=6)
-        self.bt_sino.pack(side="left", padx=(0, 8))
-        ttk.Button(bt, text="⚙", style="Claro.TButton", width=3, command=self.configurar).pack(side="left", padx=(0, 8))
-        ttk.Button(bt, text="⌕  Buscar no Radar", style="Claro.TButton",
-                   command=lambda: self.app.abrir_radar()).pack(side="left", padx=(0, 8))
-        ttk.Button(bt, text="＋  Nova licitação", style="Verde.TButton",
-                   command=lambda: self.app.nova_licitacao()).pack(side="left")
+        self.bt_sino = UI.botao(ttk.Button(bt, style="Claro.TButton", command=self.ver_alertas, width=4), "alertas", TEXTO, "0")
+        self.bt_sino.pack(side="left", padx=(0, 5))
+        UI.botao(ttk.Button(bt, style="Claro.TButton", width=2, command=self.configurar), "config", TEXTO, "").pack(side="left", padx=(0, 5))
+        UI.botao(ttk.Button(bt, style="Verde.TButton", command=lambda: self.app.nova_licitacao()), "radar", BRANCO, "Buscar e copiar licitação").pack(side="left")
 
     def _atualizar_saudacao(self, agora):
         nome = D.nome_usuario()
@@ -335,16 +341,16 @@ class PainelDashboard(tk.Frame):
     def _montar_faixa(self):
         f = caixa(self.corpo)
         self.faixa = f
-        f.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(12, 0))
+        f.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(6, 0))
         self.blocos = {}
 
         def bloco(chave):
-            b = tk.Frame(f, bg=BRANCO, padx=14, pady=10)
-            cv = tk.Canvas(b, width=60, height=60, bg=BRANCO, highlightthickness=0)
-            cv.grid(row=0, column=0, rowspan=4, sticky="nw", padx=(0, 12))
+            b = tk.Frame(f, bg=BRANCO, padx=8, pady=5)
+            cv = tk.Canvas(b, width=36, height=36, bg=BRANCO, highlightthickness=0)
+            cv.grid(row=0, column=0, rowspan=4, sticky="nw", padx=(0, 6))
             tit = tk.Label(b, text="", bg=BRANCO, fg=TEXTO, font=(FONTE, 10), anchor="w")
             tit.grid(row=0, column=1, sticky="w")
-            val = tk.Label(b, text="", bg=BRANCO, fg=TEXTO, font=(FONTE, 19, "bold"), anchor="w")
+            val = tk.Label(b, text="", bg=BRANCO, fg=TEXTO, font=(FONTE, 15, "bold"), anchor="w")
             val.grid(row=1, column=1, sticky="w")
             sub = tk.Label(b, text="", bg=BRANCO, fg=SUAVE, font=(FONTE, 9), anchor="w", justify="left")
             sub.grid(row=2, column=1, sticky="w")
@@ -356,14 +362,14 @@ class PainelDashboard(tk.Frame):
 
             def quebrar(e, labels=(tit, sub, rod), extra=extra):
                 for w in labels:
-                    w.configure(wraplength=max(120, e.width - 100 - extra))
+                    w.configure(wraplength=max(120, e.width - 52 - extra))
             b.bind("<Configure>", quebrar)
             return b
 
         bloco("clima")
         bloco("relogio")
         b = bloco("dolar")
-        self.cv_serie = tk.Canvas(b, width=150, height=34, bg=BRANCO, highlightthickness=0)
+        self.cv_serie = tk.Canvas(b, width=150, height=19, bg=BRANCO, highlightthickness=0)
         self.cv_serie.grid(row=4, column=1, sticky="ew", pady=(4, 0))
         self.cv_serie.bind("<Configure>", lambda e: self._mostrar_serie())
         self.lb_var = tk.Label(b, text="", bg=BRANCO, font=(FONTE, 11, "bold"), anchor="e")
@@ -435,7 +441,7 @@ class PainelDashboard(tk.Frame):
             b["rodape"].configure(text="Fonte: Open-Meteo")
             desenhar_clima(b["canvas"], "nuvem")
             return
-        b["valor"].configure(text=f"{num_br(d['temperatura'], 0)} °C", font=(FONTE, 19, "bold"), fg=TEXTO)
+        b["valor"].configure(text=f"{num_br(d['temperatura'], 0)} °C", font=(FONTE, 15, "bold"), fg=TEXTO)
         partes = [d["condicao"]]
         if d.get("sensacao") is not None:
             partes.append(f"sensação {num_br(d['sensacao'], 0)} °C")
@@ -493,10 +499,10 @@ class PainelDashboard(tk.Frame):
             b["sub"].configure(text=c["erro"] or "Aguardando a primeira consulta…")
             b["rodape"].configure(text="Fontes: AwesomeAPI · Banco Central (PTAX)")
             self.lb_var.grid_forget()
-            desenhar_serie(self.cv_serie, [], max(120, self.cv_serie.winfo_width()), 34)
+            desenhar_serie(self.cv_serie, [], max(120, self.cv_serie.winfo_width()), 19)
             return
         b["titulo"].configure(text=d.get("rotulo") or "Dólar — USD/BRL")
-        b["valor"].configure(text=f"R$ {num_br(d['valor'], 4)}", font=(FONTE, 19, "bold"), fg=TEXTO)
+        b["valor"].configure(text=f"R$ {num_br(d['valor'], 4)}", font=(FONTE, 15, "bold"), fg=TEXTO)
         pct = d.get("variacao_pct")
         if pct is not None:
             seta = "▲" if pct > 0 else ("▼" if pct < 0 else "■")
@@ -532,7 +538,7 @@ class PainelDashboard(tk.Frame):
 
     def _mostrar_serie(self):
         d = D.cache("cambio")["dados"] or {}
-        desenhar_serie(self.cv_serie, d.get("historico") or [], max(120, self.cv_serie.winfo_width()), 34)
+        desenhar_serie(self.cv_serie, d.get("historico") or [], max(120, self.cv_serie.winfo_width()), 19)
 
     def atualizar_dolar(self, agendar=True):
         if agendar:
@@ -566,24 +572,25 @@ class PainelDashboard(tk.Frame):
     # ---------------------------------------------------------------- cards
     def _montar_cards(self):
         f = tk.Frame(self.corpo, bg=FUNDO)
-        f.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(12, 0))
+        f.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(8, 0))
         self.cards = {}
         defs = (("analise", "Licitações em análise", "⚖"), ("valor", "Valor estimado em análise", "◈"),
                 ("enviadas", "Propostas enviadas", "➤"), ("lucro", "Lucro projetado", "▲"))
         for i, (k, tit, ic) in enumerate(defs):
-            f.columnconfigure(i, weight=1, uniform="card")
-            c = caixa(f, padx=14, pady=12)
-            c.grid(row=0, column=i, sticky="nsew", padx=(0 if i == 0 else 6, 0 if i == 3 else 6))
-            icl = tk.Label(c, text=ic, bg=VERDE_CLARO, fg=VERDE, font=(FONTE, 20, "bold"), width=3, height=1)
-            icl.grid(row=0, column=0, rowspan=3, sticky="nsw", padx=(0, 12), ipady=8)
+            f.columnconfigure(i*2, weight=1, uniform="card")
+            if i < 3: f.columnconfigure(i*2+1, minsize=8)
+            c = caixa(f, padx=12, pady=9)
+            c.grid(row=0, column=i*2, sticky="nsew")
+            icl = UI.icone(c, {"analise":"licitacoes", "valor":"valor", "enviadas":"enviadas", "lucro":"lucro"}[k], VERDE, VERDE_CLARO, 21)
+            icl.grid(row=0, column=0, sticky="nw", padx=(0, 6))
             t = tk.Label(c, text=tit, bg=BRANCO, fg=TEXTO, font=(FONTE, 10), anchor="w", justify="left")
             t.grid(row=0, column=1, sticky="w")
-            v = tk.Label(c, text="—", bg=BRANCO, fg=TEXTO, font=(FONTE, 18, "bold"), anchor="w")
-            v.grid(row=1, column=1, sticky="w")
+            v = tk.Label(c, text="—", bg=BRANCO, fg=TEXTO, font=(FONTE, 15, "bold"), anchor="w")
+            v.grid(row=1, column=0, columnspan=2, sticky="w", pady=(5, 2))
             s = tk.Label(c, text="", bg=BRANCO, fg=SUAVE, font=(FONTE, 8), anchor="w", justify="left", wraplength=220)
-            s.grid(row=2, column=1, sticky="w")
+            s.grid(row=2, column=0, columnspan=2, sticky="nw", pady=(2,0))
             c.columnconfigure(1, weight=1)
-            c.bind("<Configure>", lambda e, ws=(t, s): [w.configure(wraplength=max(110, e.width - 110)) for w in ws])
+            c.bind("<Configure>", lambda e, t=t, s=s: (t.configure(wraplength=max(90, e.width-56)), s.configure(wraplength=max(100, e.width-28))))
             self.cards[k] = {"valor": v, "sub": s}
             clicavel((c, icl, t, v, s), lambda k=k: self._abrir_card(k))
 
@@ -602,7 +609,7 @@ class PainelDashboard(tk.Frame):
         c["analise"]["valor"].configure(text=str(len(p.em_analise)))
         c["analise"]["sub"].configure(text="Cadastro, cotação e análise de viabilidade")
         c["valor"]["valor"].configure(text=moeda_curta(p.valor_analise) if p.em_analise else "R$ 0,00",
-                                      font=(FONTE, 18 if p.valor_analise is not None or not p.em_analise else 12, "bold"))
+                                      font=(FONTE, 15 if p.valor_analise is not None or not p.em_analise else 12, "bold"))
         sub = "Soma dos itens selecionados (tetos)"
         if p.valor_analise_sem_teto:
             sub += f" · {p.valor_analise_sem_teto} sem valor de referência"
@@ -612,7 +619,7 @@ class PainelDashboard(tk.Frame):
         if p.lucro is None:
             c["lucro"]["valor"].configure(text=INDISPONIVEL, font=(FONTE, 12, "bold"))
         else:
-            c["lucro"]["valor"].configure(text=moeda_curta(p.lucro), font=(FONTE, 18, "bold"),
+            c["lucro"]["valor"].configure(text=moeda_curta(p.lucro), font=(FONTE, 15, "bold"),
                                           fg=CRITICO if p.lucro < 0 else TEXTO)
         c["lucro"]["sub"].configure(text=f"Projetado (não realizado) · {len(p.lucro_ids)} com custos completos"
                                          + (f" · {p.lucro_excluidas} excluída(s) por custos incompletos"
@@ -620,12 +627,12 @@ class PainelDashboard(tk.Frame):
 
     # ---------------------------------------------------------------- licitações por etapa
     def _montar_etapas(self):
-        f = caixa(self.corpo, padx=16, pady=12)
+        f = caixa(self.corpo, padx=8, pady=6)
         self.box_etapas = f
-        f.grid(row=3, column=0, sticky="nsew", pady=(12, 0), padx=(0, 6))
+        f.grid(row=3, column=0, sticky="nsew", pady=(8, 0), padx=(0, 4))
         titulo_secao(f, "Licitações por etapa", "▮▮").pack(anchor="w")
-        self.cv_etapas = tk.Canvas(f, bg=BRANCO, highlightthickness=0, height=200, width=220)
-        self.cv_etapas.pack(fill="both", expand=True, pady=(8, 0))
+        self.cv_etapas = tk.Canvas(f, bg=BRANCO, highlightthickness=0, height=100, width=180)
+        self.cv_etapas.pack(fill="both", expand=True, pady=(4, 0))
         self.cv_etapas.bind("<Configure>", lambda e: self._desenhar_etapas())
         self.cv_etapas.bind("<Button-1>", self._clique_etapa)
         self.cv_etapas.bind("<Motion>", self._sobre_etapa)
@@ -644,7 +651,7 @@ class PainelDashboard(tk.Frame):
             cv.create_text(4, 24, anchor="w", text="Nenhuma licitação cadastrada.", fill=SUAVE, font=(FONTE, 10))
             return
         larg = max(cv.winfo_width(), 180)
-        alt_linha = 27
+        alt_linha = 22
         cv.configure(height=len(linhas) * alt_linha + 4)
         rot_w = 150 if larg > 360 else 118
         maximo = max(n for _, n in linhas)
@@ -678,15 +685,15 @@ class PainelDashboard(tk.Frame):
                   ("situacao", "Situação", 100, "w"))
 
     def _montar_prazos(self):
-        f = caixa(self.corpo, padx=16, pady=12)
-        f.grid(row=3, column=1, sticky="nsew", pady=(12, 0), padx=6)
+        f = caixa(self.corpo, padx=8, pady=6)
+        f.grid(row=3, column=1, sticky="nsew", pady=(8, 0), padx=4)
         cab = tk.Frame(f, bg=BRANCO)
         cab.pack(fill="x")
         titulo_secao(cab, "Próximos prazos", "▦").pack(side="left")
         ttk.Button(cab, text="Gerenciar prazos…", style="Mini.TButton", command=self.gerenciar_prazos).pack(side="right")
         q = tk.Frame(f, bg=BRANCO)
-        q.pack(fill="both", expand=True, pady=(8, 0))
-        self.tv_prazos = ttk.Treeview(q, columns=[c[0] for c in self.COLS_PRAZO], show="headings", height=6,
+        q.pack(fill="both", expand=True, pady=(4, 0))
+        self.tv_prazos = ttk.Treeview(q, columns=[c[0] for c in self.COLS_PRAZO], show="headings", height=5,
                                       style="Painel.Treeview", selectmode="browse")
         for k, t, w, a in self.COLS_PRAZO:
             self.tv_prazos.heading(k, text=t, anchor="w" if a == "w" else "center")
@@ -703,7 +710,8 @@ class PainelDashboard(tk.Frame):
         self.tv_prazos.bind("<Double-1>", lambda e: self._abrir_prazo())
         self.tv_prazos.bind("<Configure>", lambda e: self._colunas_prazo(e.width))
         self.lb_prazos_vazio = tk.Label(f, text="", bg=BRANCO, fg=SUAVE, font=(FONTE, 9), anchor="w", justify="left")
-        self.lb_prazos_vazio.pack(fill="x", pady=(6, 0))
+        self.lb_prazos_vazio.pack(fill="x", pady=(4, 0))
+        f.bind("<Configure>", lambda e: self.lb_prazos_vazio.configure(wraplength=max(100,e.width-22)) if int(self.lb_prazos_vazio.cget("wraplength") or 0) != max(100,e.width-22) else None)
 
     LARG_PRAZO = {"quando": 92, "tipo": 140, "numero": 112, "restante": 112, "situacao": 104}
 
@@ -755,34 +763,35 @@ class PainelDashboard(tk.Frame):
 
     # ---------------------------------------------------------------- Radar
     def _montar_radar(self):
-        f = caixa(self.corpo, padx=16, pady=12)
-        f.grid(row=3, column=2, rowspan=2, sticky="nsew", pady=(12, 0), padx=(6, 0))
+        f = caixa(self.corpo, padx=8, pady=6)
+        f.grid(row=3, column=2, sticky="nsew", pady=(8, 0), padx=(4, 0))
         titulo_secao(f, "Radar Licitei", "◎").pack(anchor="w")
         self.radar_linhas = {}
-        for k, tit in (("novas", "Novas oportunidades"), ("compativeis", "Compatíveis com seu perfil"),
-                       ("favoritos", "Favoritos abertos"), ("encerrando", "Encerrando em até 7 dias")):
-            tk.Frame(f, bg=BORDA, height=1).pack(fill="x", pady=(8, 0))
-            lin = tk.Frame(f, bg=BRANCO, pady=6)
-            lin.pack(fill="x")
-            t = tk.Label(lin, text=tit, bg=BRANCO, fg=TEXTO, font=(FONTE, 10), anchor="w", justify="left", wraplength=190)
-            t.pack(side="left")
-            v = tk.Label(lin, text="—", bg=BRANCO, fg=TEXTO, font=(FONTE, 18, "bold"))
-            v.pack(side="right")
-            self.radar_linhas[k] = v
-            clicavel((lin, t, v), lambda: self.app.abrir_radar())
-        tk.Frame(f, bg=BORDA, height=1).pack(fill="x", pady=(8, 6))
+        metricas = tk.Frame(f,bg=BRANCO)
+        metricas.pack(fill="x",pady=(6,4))
+        for i,(k,tit) in enumerate((("novas","Novas oportunidades"),("compativeis","Compatíveis com seu perfil"),("favoritos","Favoritos abertos"),("encerrando","Encerrando em até 7 dias"))):
+            col = i%2
+            metricas.columnconfigure(col,weight=1,uniform="radar")
+            lin = tk.Frame(metricas,bg="#F5F8FA",padx=5,pady=3)
+            lin.grid(row=i//2,column=col,sticky="nsew",padx=(0,2) if col==0 else (2,0),pady=2)
+            t = tk.Label(lin,text=tit,bg="#F5F8FA",fg=SUAVE,font=(FONTE,8),anchor="w",justify="left",wraplength=115)
+            t.pack(anchor="w")
+            v = tk.Label(lin,text="-",bg="#F5F8FA",fg=TEXTO,font=(FONTE,14,"bold"))
+            v.pack(anchor="w")
+            self.radar_linhas[k]=v
+            clicavel((lin,t,v),lambda:self.app.abrir_radar())
         self.lb_radar_sync = tk.Label(f, text="", bg=BRANCO, fg=SUAVE, font=(FONTE, 9), anchor="w", justify="left",
                                       wraplength=240)
         self.lb_radar_sync.pack(fill="x")
         self.lb_radar_fontes = tk.Label(f, text="", bg=BRANCO, fg=SUAVE, font=(FONTE, 9), anchor="w", justify="left")
-        self.lb_radar_fontes.pack(fill="x", pady=(2, 8))
-        ttk.Button(f, text="›  Explorar oportunidades", style="Verde.TButton",
-                   command=lambda: self.app.abrir_radar()).pack(fill="x")
-        self.bt_sync = ttk.Button(f, text="↻ Sincronizar agora", style="Mini.TButton",
-                                  command=lambda: self.sincronizar_radar(manual=True))
-        self.bt_sync.pack(anchor="e", pady=(6, 0))
+        self.lb_radar_fontes.pack(fill="x", pady=(2, 5))
+        acoes = tk.Frame(f,bg=BRANCO)
+        acoes.pack(fill="x",pady=(2,0))
+        ttk.Button(acoes,text="Explorar Radar",style="Verde.TButton",command=lambda:self.app.abrir_radar()).pack(side="left",fill="x",expand=True)
+        self.bt_sync=ttk.Button(acoes,text="Sincronizar",style="Mini.TButton",command=lambda:self.sincronizar_radar(manual=True))
+        self.bt_sync.pack(side="right",padx=(4,0))
         f.bind("<Configure>", lambda e: [w.configure(wraplength=max(150, e.width - 40))
-                                         for w in (self.lb_radar_sync,)])
+                                         for w in (self.lb_radar_sync, self.lb_radar_fontes)])
 
     def _mostrar_radar(self):
         r = self.painel.radar or {}
@@ -867,21 +876,27 @@ class PainelDashboard(tk.Frame):
                 ("acoes", "Ações", 60, "center"))
 
     def _montar_recentes(self):
-        f = caixa(self.corpo, padx=16, pady=12)
-        f.grid(row=4, column=0, columnspan=2, sticky="nsew", pady=(12, 0), padx=(0, 6))
+        f = caixa(self.corpo, padx=8, pady=6)
+        f.grid(row=4, column=0, columnspan=3, sticky="nsew", pady=(8, 0))
         cab = tk.Frame(f, bg=BRANCO)
         cab.pack(fill="x")
         titulo_secao(cab, "Minhas licitações recentes", "≋").pack(side="left")
         ttk.Button(cab, text="Ver todas", style="Mini.TButton", command=lambda: self.app.abrir_licitacoes()).pack(side="right")
         q = tk.Frame(f, bg=BRANCO)
-        q.pack(fill="both", expand=True, pady=(8, 0))
+        q.pack(fill="both", expand=True, pady=(4, 0))
         self.tv_rec = ttk.Treeview(q, columns=[c[0] for c in self.COLS_REC], show="headings", height=6,
                                    style="Painel.Treeview", selectmode="browse")
         for k, t, w, a in self.COLS_REC:
             self.tv_rec.heading(k, text=t, anchor="w" if a == "w" else "center")
             self.tv_rec.column(k, width=w, minwidth=50, anchor=a, stretch=k in ("objeto", "orgao"))
         self.tv_rec.grid(row=0, column=0, sticky="nsew")
+        hs = ttk.Scrollbar(q, orient="horizontal", command=self.tv_rec.xview)
+        vs = ttk.Scrollbar(q, orient="vertical", command=self.tv_rec.yview)
+        self.tv_rec.configure(xscrollcommand=hs.set, yscrollcommand=vs.set)
+        hs.grid(row=1,column=0,sticky="ew")
+        vs.grid(row=0,column=1,sticky="ns")
         q.columnconfigure(0, weight=1)
+        q.rowconfigure(0, weight=1)
         self.tv_rec.tag_configure("par", background=BRANCO)
         self.tv_rec.tag_configure("impar", background="#F8FAFC")
         self.tv_rec.bind("<Double-1>", lambda e: self._acao_recente("visualizar"))
@@ -988,23 +1003,23 @@ class PainelDashboard(tk.Frame):
             self.app.radar.mostrar_detalhes(rd["numero_controle"], aba="documentos")
         elif acao == "edital":
             if not rd:
-                E.info(self, "Não há edital oficial vinculado a esta licitação (cadastro manual).", "Edital original")
+                E.info(self, "Não há edital oficial vinculado a esta licitação antiga.", "Edital original")
                 return
             import radar_api as R
             webbrowser.open(rd.get("link_origem") or R.link_portal(rd))
 
     # ---------------------------------------------------------------- central de alertas
     def _montar_alertas(self):
-        f = caixa(self.corpo, padx=16, pady=12)
+        f = caixa(self.corpo, padx=8, pady=6)
         self.box_alertas = f
-        f.grid(row=5, column=2, sticky="nsew", pady=(12, 0), padx=(6, 0))
+        f.grid(row=5, column=2, sticky="nsew", pady=(6, 0), padx=(6, 0))
         cab = tk.Frame(f, bg=BRANCO)
         cab.pack(fill="x")
         titulo_secao(cab, "Central de alertas", "!", ALERTA).pack(side="left")
         self.lb_qtd_alertas = tk.Label(cab, text="", bg=BRANCO, fg=SUAVE, font=(FONTE, 9, "bold"))
         self.lb_qtd_alertas.pack(side="right")
         self.lista_alertas = tk.Frame(f, bg=BRANCO)
-        self.lista_alertas.pack(fill="both", expand=True, pady=(8, 0))
+        self.lista_alertas.pack(fill="both", expand=True, pady=(4, 0))
         rod = tk.Frame(f, bg=BRANCO)
         rod.pack(fill="x", pady=(6, 0))
         ttk.Button(rod, text="Marcar todos como lidos", style="Mini.TButton",
@@ -1016,7 +1031,7 @@ class PainelDashboard(tk.Frame):
             w.destroy()
         ativo = D.ligado("alertas_ativos")
         n = D.nao_lidos() if ativo else 0
-        self.bt_sino.configure(text=f"🔔 {n}")
+        self.bt_sino.configure(text=str(n))
         if not ativo:
             tk.Label(self.lista_alertas, text="Alertas desativados nas configurações do painel.", bg=BRANCO, fg=SUAVE,
                      font=(FONTE, 9)).pack(anchor="w")
@@ -1063,16 +1078,16 @@ class PainelDashboard(tk.Frame):
 
     # ---------------------------------------------------------------- insights da IA
     def _montar_insights(self):
-        f = caixa(self.corpo, padx=16, pady=12)
+        f = caixa(self.corpo, padx=8, pady=6)
         self.box_insights = f
-        f.grid(row=5, column=0, columnspan=2, sticky="new", pady=(12, 0), padx=(0, 6))
+        f.grid(row=5, column=0, columnspan=2, sticky="new", pady=(6, 0), padx=(0, 6))
         cab = tk.Frame(f, bg=BRANCO)
         cab.pack(fill="x")
         titulo_secao(cab, "Insights da IA", "✦").pack(side="left")
         self.bt_insight = ttk.Button(cab, text="✦ Gerar insights", style="Mini.TButton", command=self.gerar_insights)
         self.bt_insight.pack(side="right")
         self.lb_insight = tk.Label(f, text="", bg=BRANCO, fg=TEXTO, font=(FONTE, 10), anchor="w", justify="left")
-        self.lb_insight.pack(fill="x", pady=(8, 0))
+        self.lb_insight.pack(fill="x", pady=(4, 0))
         self.lb_insight_rod = tk.Label(f, text="", bg=BRANCO, fg=SUAVE, font=(FONTE, 8), anchor="w", justify="left")
         self.lb_insight_rod.pack(fill="x", pady=(6, 0))
         f.bind("<Configure>", lambda e: [w.configure(wraplength=max(300, e.width - 40))
@@ -1231,7 +1246,7 @@ class DialogoAlertas(E.Dialogo):
         self.lb = ttk.Label(corpo, text="", wraplength=840, justify="left")
         self.lb.grid(row=2, column=0, sticky="ew")
         bt = ttk.Frame(corpo)
-        bt.grid(row=3, column=0, sticky="ew", pady=(8, 0))
+        bt.grid(row=3, column=0, sticky="ew", pady=(4, 0))
         ttk.Button(bt, text="Abrir registro", style="Accent.TButton", command=self.abrir).pack(side="left")
         ttk.Button(bt, text="Marcar como lido", command=self.marcar).pack(side="left", padx=6)
         ttk.Button(bt, text="Marcar todos como lidos", command=lambda: (D.marcar_lido(), self.recarregar())).pack(side="left")
@@ -1309,7 +1324,7 @@ class DialogoPrazos(E.Dialogo):
         ttk.Entry(form, textvariable=self.v["desc"], width=62).grid(row=2, column=1, columnspan=3, sticky="w", padx=6)
         ttk.Checkbutton(form, text="Concluído", variable=self.v_ok).grid(row=2, column=4, columnspan=2, sticky="w")
         bt = ttk.Frame(corpo)
-        bt.grid(row=3, column=0, sticky="ew", pady=(8, 0))
+        bt.grid(row=3, column=0, sticky="ew", pady=(4, 0))
         ttk.Button(bt, text="Novo", command=self.novo).pack(side="left")
         ttk.Button(bt, text="Salvar", style="Accent.TButton", command=self.salvar).pack(side="left", padx=6)
         ttk.Button(bt, text="Excluir", style="Perigo.TButton", command=self.excluir).pack(side="left")
@@ -1400,8 +1415,9 @@ class DialogoConfigDashboard(E.Dialogo):
         ttk.Button(bt, text="Restaurar padrões", command=self.restaurar).pack(side="left")
         ttk.Button(bt, text="Salvar", style="Accent.TButton", command=self.salvar).pack(side="right")
         ttk.Button(bt, text="Cancelar", command=self.destroy).pack(side="right", padx=6)
-        corpo = ttk.Frame(self, padding=(16, 12, 16, 0))
-        corpo.pack(fill="both", expand=True)
+        q = E.QuadroRolavel(self)
+        q.pack(fill="both", expand=True)
+        corpo = q.interior
         corpo.columnconfigure(1, weight=1)
         lin = 0
         exib = ttk.LabelFrame(corpo, text="Exibição", padding=10)

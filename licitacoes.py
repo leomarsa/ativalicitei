@@ -137,7 +137,9 @@ def excluir(lid):
 
 class DialogoLicitacao(E.Dialogo):
     def __init__(self, master, lid=None, ao_salvar=None):
-        super().__init__(master, "Editar licitação" if lid else "Nova licitação", 820, 820)
+        if not lid:
+            raise ValueError("A inclusão de licitações é exclusiva do Radar Licitei.")
+        super().__init__(master, "Editar licitação", 820, 820)
         self.lid, self.ao_salvar = lid, ao_salvar
         self.v = {k: tk.StringVar() for k in ("numero", "orgao", "objeto", "municipio", "data_abertura",
                                                "status", "valor_maximo_global")}
@@ -149,8 +151,9 @@ class DialogoLicitacao(E.Dialogo):
         ttk.Button(bt, text="Cancelar", command=self.destroy).pack(side="right", padx=4)
         self.nb = ttk.Notebook(self)
         self.nb.pack(fill="both", expand=True, padx=12, pady=(12, 0))
-        corpo = ttk.Frame(self.nb, padding=18)
-        self.nb.add(corpo, text="  Dados gerais  ")
+        q = E.QuadroRolavel(self.nb)
+        self.nb.add(q, text="  Dados gerais  ")
+        corpo = q.interior
         self._aba_edital(obter(lid) if lid else None)
         corpo.columnconfigure(1, weight=1)
         ttk.Label(corpo, text=self.title(), style="Titulo.TLabel").grid(row=0, column=0, columnspan=2,
@@ -191,8 +194,9 @@ class DialogoLicitacao(E.Dialogo):
         self.mostrar()
 
     def _aba_edital(self, lic):
-        f = ttk.Frame(self.nb, padding=18)
-        self.nb.add(f, text="  Edital: prazos e exigências  ")
+        q = E.QuadroRolavel(self.nb)
+        self.nb.add(q, text="  Edital: prazos e exigências  ")
+        f = q.interior
         f.columnconfigure(1, weight=1)
         ed = edital(lic)
         self.ev = {k: tk.StringVar(value="" if ed[k] is None else str(ed[k]))
@@ -309,7 +313,7 @@ class JanelaLicitacoes(E.Dialogo):
 
         bt = ttk.Frame(corpo)
         bt.grid(row=2, column=0, sticky="ew")
-        ttk.Button(bt, text="Nova licitação", style="Accent.TButton", command=self.nova).pack(side="left")
+        ttk.Button(bt, text="Buscar e copiar", style="Accent.TButton", command=self.nova).pack(side="left")
         ttk.Button(bt, text="Editar", command=self.editar).pack(side="left", padx=6)
         ttk.Button(bt, text="Excluir", style="Perigo.TButton", command=self.excluir).pack(side="left")
         ttk.Button(bt, text="Abrir no mapa de cotação", command=self.abrir).pack(side="right")
@@ -342,19 +346,13 @@ class JanelaLicitacoes(E.Dialogo):
             self.ao_alterar(lid)
 
     def nova(self):
-        """Nova licitação: copiar do Radar Licitei ou cadastro manual."""
+        """A inclusão de licitações sempre começa no Radar."""
         app = self.master
         if hasattr(app, "abrir_radar"):
-            import radar
-
-            def pelo_radar():
-                self.destroy()
-                app.abrir_radar(copia=True)
-
-            radar.DialogoNovaLicitacao(self, ao_radar=pelo_radar,
-                                       ao_manual=lambda: DialogoLicitacao(self, ao_salvar=self._alterado))
+            self.destroy()
+            app.abrir_radar(copia=True)
         else:
-            DialogoLicitacao(self, ao_salvar=self._alterado)
+            E.info(self, "Use o Radar Licitei para buscar e copiar uma licitação.")
 
     def editar(self):
         lid = self._selecionado()

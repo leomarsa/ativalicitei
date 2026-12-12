@@ -556,20 +556,24 @@ class JanelaAnaliseIA(tk.Toplevel):
         topo = tk.Frame(self, bg=E.AZUL_PETROLEO)
         topo.pack(fill="x")
         tk.Label(topo, text="✦  AtivaLICITEI AI", bg=E.AZUL_PETROLEO, fg=E.BRANCO,
-                 font=(E.FONTE, 16, "bold")).pack(side="left", padx=(20, 8), pady=12)
+                 font=(E.FONTE, 14, "bold")).pack(side="left", padx=(20, 8), pady=12)
         tk.Label(topo, text="Analista de Viabilidade · Relatório Estratégico de Lances", bg=E.AZUL_PETROLEO,
                  fg="#B8C7D1", font=(E.FONTE, 10)).pack(side="left")
         self.lb_lic = tk.Label(topo, text="", bg=E.AZUL_PETROLEO, fg=E.BRANCO, font=(E.FONTE, 10, "bold"))
         self.lb_lic.pack(side="right", padx=20)
 
-        barra = ttk.Frame(self, padding=(18, 12, 18, 6))
+        barra = ttk.Frame(self, padding=(8, 5, 8, 4))
         barra.pack(fill="x")
-        self.selo = tk.Label(barra, text="", font=(E.FONTE, 12, "bold"), fg=E.BRANCO, bg=CORES[V.CINZA],
-                             padx=14, pady=6)
+        estado = ttk.Frame(barra)
+        estado.pack(fill="x")
+        acoes = ttk.Frame(barra)
+        acoes.pack(fill="x", pady=(3,0))
+        self.selo = tk.Label(estado, text="", font=(E.FONTE, 12, "bold"), fg=E.BRANCO, bg=CORES[V.CINZA],
+                             padx=8, pady=3)
         self.selo.pack(side="left")
-        self.lb_estado = tk.Label(barra, text="", font=E.F_PEQUENA, bg=E.FUNDO, fg=E.TEXTO_SUAVE, justify="left")
+        self.lb_estado = tk.Label(estado, text="", font=E.F_PEQUENA, bg=E.FUNDO, fg=E.TEXTO_SUAVE, justify="left")
         self.lb_estado.pack(side="left", padx=12)
-        self.bt_gpt = ttk.Button(barra, text="✦ Analisar com IA", style="Accent.TButton",
+        self.bt_gpt = ttk.Button(acoes, text="✦ Analisar com IA", style="Accent.TButton",
                                  command=self.analisar_chatgpt)
         for texto, cmd, estilo in (("Exportar Excel", self.exportar_excel, "TButton"),
                                    ("Exportar PDF", self.exportar_pdf, "TButton"),
@@ -577,14 +581,14 @@ class JanelaAnaliseIA(tk.Toplevel):
                                    ("Salvar análise", self.salvar, "TButton"),
                                    ("Premissas", self.premissas, "TButton"),
                                    ("Atualizar análise", self.analisar, "TButton")):
-            ttk.Button(barra, text=texto, style=estilo, command=cmd).pack(side="right", padx=3)
+            ttk.Button(acoes, text=texto, style=estilo, command=cmd).pack(side="right", padx=3)
         self.bt_gpt.pack(side="right", padx=(3, 8))
 
         self.lb_diag = tk.Label(self, text="", bg=E.FUNDO, fg=E.TEXTO, font=(E.FONTE, 10), anchor="w",
                                 justify="left", wraplength=1400)
         self.lb_diag.pack(fill="x", padx=20, pady=(0, 6))
 
-        cards = ttk.Frame(self, padding=(18, 0, 18, 8))
+        cards = ttk.Frame(self, padding=(8, 0, 8, 4))
         cards.pack(fill="x")
         self.cards = {}
         defs = (("edital", "Valor máximo do edital"), ("custo", "Custo completo"), ("inicial", "Proposta inicial"),
@@ -1247,8 +1251,9 @@ class DialogoPremissas(E.Dialogo):
                   "crit": tk.StringVar(value=CRITERIOS[p.criterio]),
                   "cen": tk.StringVar(value="; ".join(para_campo(c).replace(",00", "") for c in p.cenarios)),
                   "marg": tk.StringVar(value="; ".join(para_campo(m).replace(",00", "") for m in p.margens_simuladas))}
-        c = ttk.Frame(self, padding=18)
-        c.pack(fill="both", expand=True)
+        q = E.QuadroRolavel(self)
+        q.pack(fill="both", expand=True)
+        c = q.interior
         c.columnconfigure(1, weight=1)
         ttk.Label(c, text="Premissas da licitação", style="Titulo.TLabel").grid(row=0, column=0, columnspan=2, sticky="w")
         ttk.Label(c, text="Impostos e margens desejada/mínima vêm do cadastro de cada item (aba Precificação).",
@@ -1347,4 +1352,3 @@ class DialogoValidacao(E.Dialogo):
 # A aba de configuração da IA (provedores, prioridade, autorizações e consumo) fica em ia_config.py.
 import ia_config  # noqa: E402
 AbaConfigIA = ia_config.AbaConfigIA
-

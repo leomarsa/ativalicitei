@@ -422,8 +422,9 @@ class DialogoLancamento(E.Dialogo):
         self.recuperavel = tk.BooleanVar(value=False)
         self.manual = {}
 
-        c = ttk.Frame(self, padding=16)
-        c.pack(fill="both", expand=True)
+        q = E.QuadroRolavel(self)
+        q.pack(fill="both", expand=True)
+        c = q.interior
         c.columnconfigure(1, weight=1)
         ttk.Label(c, text="Tipo de despesa *").grid(row=0, column=0, sticky="w", pady=4)
         self.cb_tipo = ttk.Combobox(c, textvariable=self.v["tipo"], values=list(self.rot_tipo), state="readonly", width=60)
@@ -731,8 +732,8 @@ class JanelaComposicao(tk.Toplevel):
 
         topo = tk.Frame(self, bg=E.AZUL_PETROLEO)
         topo.pack(fill="x")
-        tk.Label(topo, text="Composição de custos", bg=E.AZUL_PETROLEO, fg=E.BRANCO, font=(E.FONTE, 16, "bold")).pack(
-            side="left", padx=18, pady=10)
+        tk.Label(topo, text="Composição de custos", bg=E.AZUL_PETROLEO, fg=E.BRANCO, font=(E.FONTE, 14, "bold")).pack(
+            side="left", padx=10, pady=6)
         tk.Label(topo, text=f"Licitação {self.lic['numero']} · {self.lic['objeto'][:80]}", bg=E.AZUL_PETROLEO,
                  fg="#C9D6DF", font=E.F_NORMAL).pack(side="left")
         barra = ttk.Frame(self, padding=(16, 10, 16, 0))
@@ -743,7 +744,7 @@ class JanelaComposicao(tk.Toplevel):
         ttk.Button(barra, text="Tipos de Despesas…", command=lambda: JanelaTiposDespesa(self, self.recarregar)).pack(
             side="right")
         self.cards = tk.Frame(self, bg=E.FUNDO)
-        self.cards.pack(fill="x", padx=16, pady=10)
+        self.cards.pack(fill="x", padx=8, pady=5)
 
         self.nb = ttk.Notebook(self)
         self.nb.pack(fill="both", expand=True, padx=16, pady=(0, 6))
@@ -906,4 +907,3 @@ class JanelaComposicao(tk.Toplevel):
             return
         excluir_lancamento(did)
         self._alterou()
-

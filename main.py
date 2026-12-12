@@ -26,6 +26,7 @@ import copiloto  # noqa: E402
 import cotacoes  # noqa: E402
 import database  # noqa: E402
 from responsive_layout import ResponsiveLayoutManager, MODOS, tooltip
+import ui_icons as UI
 import estilo as E  # noqa: E402
 import fornecedores  # noqa: E402
 import licitacoes  # noqa: E402
@@ -55,7 +56,7 @@ ICONES_MDL2["agente"], ICONES_TEXTO["agente"] = "\uE99A", "☺"
 ICONES_MDL2["historico"], ICONES_TEXTO["historico"] = "\uE81C", "↺"
 ICONES_MDL2["sair"], ICONES_TEXTO["sair"] = "\uF3B1", "⎋"   # v2.8 - botão Sair do menu lateral
 # Barra lateral (paleta do Dashboard v2.4): azul-marinho com item ativo em verde
-LATERAL, LATERAL_ATIVO, LATERAL_HOVER = "#102B49", "#16A34A", "#1B3B60"
+LATERAL, LATERAL_ATIVO, LATERAL_HOVER = "#102B49", "#1D4961", "#193B56"
 
 STATUS_TABELA = {
     "Cotação pendente": "◷ Pendente",
@@ -125,7 +126,6 @@ class App(tk.Tk):
         self._atalhos()
         self.carregar_licitacoes(int(database.obter_config("licitacao_ativa") or 0) or None)
         self.protocol("WM_DELETE_WINDOW", self.sair)
-        self.after(400, self._ajustar_divisao)
         self.copiloto = copiloto.Copiloto(self)  # v3.1: assistente contextual com avatar flutuante
         self.abrir_dashboard()  # v2.4: o Dashboard é a tela inicial
         self.after(1500, self._iniciar_worker_se_configurado)
@@ -161,11 +161,14 @@ class App(tk.Tk):
             pass
 
     # ================================================================ layout
-    def _ajustar_divisao(self):
-        """Divide a área entre a tabela (≈58 %, v3.0: progresso e legenda) e o painel do item."""
-        altura = self.pw.winfo_height()
-        if altura > 200:
-            self.pw.sashpos(0, int(altura * 0.58))
+    def _abrir_lista_mapa(self):
+        self.painel.nb.select(self.aba_lista_mapa)
+        self.tv.focus_set()
+
+    def _abrir_edicao_mapa(self):
+        if self.tv.selection():
+            self._selecionou()
+            self.painel.nb.select(self.painel.q_cot)
 
     def _montar_menu(self):
         m = tk.Menu(self)
@@ -181,7 +184,7 @@ class App(tk.Tk):
         m.add_cascade(label="Arquivo", menu=arq)
 
         lic = tk.Menu(m, tearoff=0)
-        lic.add_command(label="Nova licitação…", command=self.nova_licitacao, accelerator="Ctrl+L")
+        lic.add_command(label="Buscar e copiar licitação…", command=self.nova_licitacao, accelerator="Ctrl+L")
         lic.add_command(label="Editar licitação ativa…", command=self.editar_licitacao)
         lic.add_command(label="Excluir licitação ativa…", command=self.excluir_licitacao)
         lic.add_command(label="Consultar licitações…", command=self.abrir_licitacoes)
@@ -252,40 +255,45 @@ class App(tk.Tk):
         area.columnconfigure(0, weight=1)
         area.rowconfigure(2, weight=1)
 
-        # ---- título + seletor de licitação
+        # Cabeçalho enxuto: navegação, seleção e ações sem competição por espaço.
         topo = ttk.Frame(area)
         topo.grid(row=0, column=0, sticky="ew")
         topo.columnconfigure(1, weight=1)
-        tk.Label(topo, text=self.icones["titulo"], font=(self.fonte_icone, 22), bg=E.FUNDO, fg=E.TEXTO).grid(
-            row=0, column=0, rowspan=2, sticky="w", padx=(0, 12))
-        tk.Label(topo, text="Mapa de cotação", font=(E.FONTE, 20, "bold"), bg=E.FUNDO, fg=E.TEXTO).grid(
-            row=0, column=1, sticky="w")
-        tk.Label(topo, text="Comparativo de preços por item da licitação e formação do preço de venda.",
-                 font=(E.FONTE, 10), bg=E.FUNDO, fg=E.TEXTO_SUAVE).grid(row=1, column=1, sticky="w")
+        tk.Label(topo, text="Mapa de cotação", font=(E.FONTE, 17, "bold"), bg=E.FUNDO, fg=E.TEXTO).grid(row=0, column=0, sticky="w", padx=(0, 12))
         sel = ttk.Frame(topo)
-        sel.grid(row=0, column=2, rowspan=2, sticky="e")
+        sel.grid(row=0, column=1, sticky="ew", padx=(0, 52))
         self.var_lic = tk.StringVar()
-        self.cb_lic = ttk.Combobox(sel, textvariable=self.var_lic, state="readonly", width=40, font=(E.FONTE, 11))
-        self.cb_lic.pack(side="left")
+        self.cb_lic = ttk.Combobox(sel, textvariable=self.var_lic, state="readonly", width=25)
+        self.cb_lic.pack(side="left", fill="x", expand=True)
         self.cb_lic.bind("<<ComboboxSelected>>", self._trocar_licitacao)
-        ttk.Button(sel, text="Editar", command=self.editar_licitacao).pack(side="left", padx=(8, 0))
-        ttk.Button(sel, text="＋ Nova licitação", style="Contorno.TButton",
-                   command=self.nova_licitacao).pack(side="left", padx=(8, 0))
-        self.lb_lic_info = tk.Label(topo, text="", font=E.F_PEQUENA, bg=E.FUNDO, fg=E.TEXTO_SUAVE, anchor="w")
-        self.lb_lic_info.grid(row=2, column=1, sticky="w", pady=(6, 0))
+        ttk.Button(sel, text="Editar", command=self.editar_licitacao).pack(side="left", padx=4)
+        ttk.Button(sel, text="Buscar e copiar", style="Contorno.TButton", command=self.nova_licitacao).pack(side="left")
+        self.lb_lic_info = tk.Label(topo, text="", font=E.F_PEQUENA, bg=E.FUNDO, fg=E.TEXTO_SUAVE, anchor="w", justify="left")
+        self.lb_lic_info.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(3, 0))
+        self.lb_lic_info.bind("<Configure>", lambda e: self.lb_lic_info.configure(wraplength=max(100, e.width-8)))
         acoes_ia = ttk.Frame(topo)
-        acoes_ia.grid(row=2, column=2, sticky="e", pady=(8, 0))
-        ttk.Button(acoes_ia, text="Composição de custos", command=self.abrir_composicao).pack(side="left", padx=(0, 8))
-        ttk.Button(acoes_ia, text="Logística", command=self.abrir_logistica).pack(side="left", padx=(0, 8))
-        ttk.Button(acoes_ia, text="Analisar licitação", command=lambda: self.abrir_analise("diagnostico")).pack(side="left")
-        ttk.Button(acoes_ia, text="Gerar relatório estratégico",
-                   command=lambda: self.abrir_analise("estrategia")).pack(side="left", padx=8)
-        ttk.Button(acoes_ia, text="✦ Analisar com IA", style="Accent.TButton",
-                   command=lambda: self.abrir_analise("diagnostico", com_chatgpt=True)).pack(side="left")
+        acoes_ia.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(3, 0), padx=(0, 52))
+        ttk.Button(acoes_ia, text="Composição de custos", command=self.abrir_composicao).pack(side="left", padx=(0, 4))
+        ttk.Button(acoes_ia, text="Logística", command=self.abrir_logistica).pack(side="left", padx=(0, 4))
+        ttk.Button(acoes_ia, text="Analisar licitação", command=lambda: self.abrir_analise("diagnostico")).pack(side="left", padx=(0, 4))
+        ttk.Button(acoes_ia, text="Relatório estratégico", command=lambda: self.abrir_analise("estrategia")).pack(side="left")
+        ttk.Button(acoes_ia, text="✦ Analisar com IA", style="Accent.TButton", command=lambda: self.abrir_analise("diagnostico", com_chatgpt=True)).pack(side="right")
 
-        # ---- cards
-        cards = ttk.Frame(area)
-        cards.grid(row=1, column=0, sticky="ew", pady=(12, 12))
+        # Uma única área de trabalho: cada aba usa toda a altura disponível.
+        self.painel = cotacoes.PainelItem(area, ao_salvar=self._item_salvo)
+        self.painel.grid(row=2, column=0, sticky="nsew", pady=(5, 0))
+        nb = self.painel.nb
+        self.aba_lista_mapa = ttk.Frame(nb)
+        self.aba_lista_mapa.columnconfigure(0, weight=1)
+        self.aba_lista_mapa.rowconfigure(0, weight=1)
+        self._montar_tabela(self.aba_lista_mapa).grid(row=0, column=0, sticky="nsew")
+        nb.insert(0, self.aba_lista_mapa, text="  Itens / Mapa  ")
+        self.aba_resumo_mapa = ttk.Frame(nb, padding=8)
+        nb.insert(1, self.aba_resumo_mapa, text="  Resumo financeiro  ")
+        self.aba_resumo_mapa.columnconfigure(0, weight=1)
+        ttk.Label(self.aba_resumo_mapa, text="Indicadores da licitação", style="Titulo.TLabel").grid(row=0, column=0, sticky="w", pady=(0, 8))
+        cards = ttk.Frame(self.aba_resumo_mapa)
+        cards.grid(row=1, column=0, sticky="ew")
         self.cards = {}
         for i, (k, titulo, icone) in enumerate((("edital", "Valor máximo do edital", "edital"),
                                                 ("custo", "Custo total operacional", "custo"),
@@ -293,14 +301,11 @@ class App(tk.Tk):
                                                 ("lucro", "Lucro líquido estimado", "lucro"))):
             cards.columnconfigure(i, weight=1, uniform="card")
             self.cards[k] = self._card(cards, titulo, icone)
-            self.cards[k]["frame"].grid(row=0, column=i, sticky="nsew", padx=(0 if i == 0 else 7, 0 if i == 3 else 7))
-
-        # ---- painel dividido: tabela (em cima) + item selecionado (embaixo)
-        self.pw = ttk.PanedWindow(area, orient="vertical")
-        self.pw.grid(row=2, column=0, sticky="nsew")
-        self.pw.add(self._montar_tabela(self.pw), weight=3)
-        self.painel = cotacoes.PainelItem(self.pw, ao_salvar=self._item_salvo)
-        self.pw.add(self.painel, weight=3)
+            self.cards[k]["frame"].grid(row=0, column=i, sticky="nsew", padx=3)
+        ttk.Label(self.aba_resumo_mapa, text="Selecione um item na aba Itens / Mapa para consultar seus detalhes, cotações, custos e precificação.", style="Suave.TLabel").grid(row=2, column=0, sticky="w", pady=8)
+        self.painel.abas_sem_edicao = (str(self.aba_lista_mapa), str(self.aba_resumo_mapa))
+        nb.select(self.aba_lista_mapa)
+        self.painel._aba_alterada()
 
         # ---- barra de status
         self.rodape = RodapeGlobal(self)
@@ -315,8 +320,11 @@ class App(tk.Tk):
         lat.pack_propagate(False)
         marca = tk.Frame(lat, bg=LATERAL)
         self._marca = marca
-        ttk.Button(lat, text="☰", command=self._alternar_lateral).pack(fill="x", padx=6, pady=2)
-        marca.pack(fill="x", padx=8, pady=(4, 4))
+        self._toggle_nav = UI.icone(lat, "menu", "#C8D8E5", LATERAL, 18)
+        self._toggle_nav.pack(anchor="e", padx=10, pady=(8, 2))
+        self._toggle_nav.bind("<Button-1>", lambda e: self._alternar_lateral())
+        tooltip(self._toggle_nav, "Recolher ou expandir menu")
+        marca.pack(fill="x", padx=14, pady=(5, 10))
         logo = os.path.join(database.ASSETS_DIR, "logo.png")
         self._logo_img = None
         if os.path.exists(logo):
@@ -343,7 +351,7 @@ class App(tk.Tk):
                                     ("radar", "Radar Licitei", self.abrir_radar),
                                     ("licitacoes", "Licitações", lambda: self._popup("licitacoes")),
                                     ("fornecedores", "Fornecedores", self.abrir_fornecedores),
-                                    ("cotacoes", "Cotações", lambda: self.tv.focus_set()),
+                                    ("cotacoes", "Cotações", self._abrir_lista_mapa),
                                     ("despesas", "Despesas", lambda: self._popup("despesas")),
                                     ("ia", "Análise IA", lambda: self.abrir_analise("diagnostico")),
                                     ("relatorios", "Relatórios", lambda: self._popup("relatorios")),
@@ -360,10 +368,9 @@ class App(tk.Tk):
 
     def _botao_nav(self, pai, chave, rotulo, acao):
         f = tk.Frame(pai, bg=LATERAL, cursor="hand2")
-        f.pack(fill="x", padx=10, pady=1)
-        ic = tk.Label(f, text=self.icones[chave], font=(self.fonte_icone, 14), fg=E.BRANCO, bg=LATERAL,
-                      width=2)
-        ic.pack(side="left", padx=(10, 8), pady=1)  # v2.7: 13 itens cabem em 1366×768
+        f.pack(fill="x", padx=8, pady=1)
+        ic = UI.icone(f, chave, "#C8D8E5", LATERAL, 18)
+        ic.pack(side="left", padx=(10, 9), pady=4)
         lb = tk.Label(f, text=rotulo, font=(E.FONTE, 10), fg=E.BRANCO, bg=LATERAL, anchor="w")
         lb.pack(side="left", fill="x", expand=True)
         widgets = (f, ic, lb)
@@ -371,6 +378,8 @@ class App(tk.Tk):
         def pintar(cor):
             for w in widgets:
                 w.configure(bg=cor)
+            UI.desenhar(ic, chave, "#58DBBD" if cor == LATERAL_ATIVO else "#C8D8E5", 18)
+            lb.configure(fg=E.BRANCO if cor == LATERAL_ATIVO else "#D7E3EC")
 
         for w in widgets:
             w.bind("<Button-1>", lambda e: (self._ultimo_nav_xy.__setitem__(0, (e.x_root, e.y_root)), acao()))
@@ -424,15 +433,15 @@ class App(tk.Tk):
 
     def _card(self, pai, titulo, icone):
         f = tk.Frame(pai, bg=E.BRANCO, highlightbackground=E.BORDA, highlightthickness=1)
-        ic = tk.Label(f, text=self.icones[icone], font=(self.fonte_icone, 18), fg=E.VERDE_PETROLEO, bg="#E3F1F1",
+        ic = tk.Label(f, text=self.icones[icone], font=(self.fonte_icone, 13), fg=E.VERDE_PETROLEO, bg="#E3F1F1",
                       width=3, height=1)
-        ic.grid(row=0, column=0, rowspan=3, padx=(16, 14), pady=12, ipady=6)
-        tk.Label(f, text=titulo, font=(E.FONTE, 10), fg=E.TEXTO, bg=E.BRANCO).grid(row=0, column=1, sticky="sw",
-                                                                                   pady=(10, 0))
-        valor = tk.Label(f, text="—", font=(E.FONTE, 17, "bold"), fg=E.TEXTO, bg=E.BRANCO)
+        ic.grid(row=0, column=0, rowspan=3, padx=(6, 6), pady=4, ipady=2)
+        tk.Label(f, text=titulo, font=E.F_PEQUENA, fg=E.TEXTO, bg=E.BRANCO).grid(row=0, column=1, sticky="sw",
+                                                                                   pady=(3, 0))
+        valor = tk.Label(f, text="—", font=(E.FONTE, 14, "bold"), fg=E.TEXTO, bg=E.BRANCO)
         valor.grid(row=1, column=1, sticky="w")
         sub = tk.Label(f, text="", font=E.F_PEQUENA, fg=E.TEXTO_SUAVE, bg=E.BRANCO)
-        sub.grid(row=2, column=1, sticky="nw", pady=(0, 10))
+        sub.grid(row=2, column=1, sticky="nw", pady=(0, 3))
         return {"frame": f, "valor": valor, "sub": sub}
 
     def _montar_tabela(self, pai):
@@ -441,7 +450,7 @@ class App(tk.Tk):
         caixa.rowconfigure(2, weight=1)
 
         barra = tk.Frame(caixa, bg=E.BRANCO)
-        barra.grid(row=0, column=0, sticky="ew", padx=12, pady=12)
+        barra.grid(row=0, column=0, sticky="ew", padx=6, pady=4)
         self.var_busca = tk.StringVar()
         busca = ttk.Entry(barra, textvariable=self.var_busca, width=21)
         busca.pack(side="left")
@@ -454,6 +463,7 @@ class App(tk.Tk):
             self.var_visao.set("Cotação")
         cbv = ttk.Combobox(barra, textvariable=self.var_visao, values=list(VISOES), state="readonly", width=9)
         cbv.pack(side="left")
+        ttk.Button(barra, text="Cotar item selecionado", command=self._abrir_edicao_mapa).pack(side="left", padx=4)
         cbv.bind("<<ComboboxSelected>>", lambda e: self._aplicar_visao(salvar=True))
         cb.bind("<<ComboboxSelected>>", lambda e: self.preencher_tabela())
         self.var_busca.trace_add("write", lambda *a: self.preencher_tabela())
@@ -476,7 +486,7 @@ class App(tk.Tk):
         ttk.Button(barra, text="＋ Novo item", style="Accent.TButton", command=self.novo_item).pack(side="right", padx=(6, 0))
 
         self.lb_alerta = tk.Label(caixa, text="", bg=E.FUNDO_NEGATIVO, fg=E.NEGATIVO, font=E.F_NEGRITO, anchor="w",
-                                  padx=12, pady=6)
+                                  padx=6, pady=2)
 
         colunas = [("item", "Item", 46, "center"), ("grupo", "Idênt.", 50, "center"),
                    ("descricao", "Descrição", 230, "w"),
@@ -509,7 +519,7 @@ class App(tk.Tk):
 
         # ---- progresso + legenda das cores
         rod = tk.Frame(caixa, bg=E.BRANCO)
-        rod.grid(row=3, column=0, sticky="ew", padx=12, pady=(4, 6))
+        rod.grid(row=3, column=0, sticky="ew", padx=6, pady=(2, 3))
         self.lb_prog = tk.Label(rod, text="", bg=E.BRANCO, fg=E.TEXTO, font=E.F_NEGRITO, anchor="w")
         self.lb_prog.pack(side="left")
         self.pb_prog = ttk.Progressbar(rod, length=90, maximum=100, style="Progresso.Horizontal.TProgressbar")
@@ -575,7 +585,7 @@ class App(tk.Tk):
         database.salvar_config("licitacao_ativa", selecionar or "")
         self.var_lic.set(next((r for r, i in self._mapa_lic.items() if i == selecionar), ""))
         if not ids:
-            self.var_lic.set("Nenhuma licitação cadastrada — clique em Nova licitação")
+            self.var_lic.set("Nenhuma licitação cadastrada — busque e copie pelo Radar")
         self.recarregar_itens()
 
     def _trocar_licitacao(self, _=None):
@@ -789,7 +799,7 @@ class App(tk.Tk):
             alertas.append(f"{ped['atrasados']} pedido(s) de cotação sem resposta no prazo")
         if alertas:
             self.lb_alerta.configure(text="⚠  " + "   |   ".join(alertas))
-            self.lb_alerta.grid(row=1, column=0, sticky="ew", padx=12, pady=(0, 8))
+            self.lb_alerta.grid(row=1, column=0, sticky="ew", padx=6, pady=(0, 3))
         else:
             self.lb_alerta.grid_forget()
 
@@ -808,7 +818,7 @@ class App(tk.Tk):
     # ================================================================ ações
     def _exige_licitacao(self) -> bool:
         if not self.lic_id:
-            E.erro(self, "Cadastre ou selecione uma licitação primeiro.", "Nenhuma licitação")
+            E.erro(self, "Busque e copie uma licitação pelo Radar ou selecione uma existente.", "Nenhuma licitação")
             return False
         return True
 
@@ -820,13 +830,7 @@ class App(tk.Tk):
         return int(sel[0])
 
     def nova_licitacao(self):
-        if self._confirmar_descarte():
-            radar.DialogoNovaLicitacao(self, ao_radar=lambda: self.abrir_radar(copia=True),
-                                       ao_manual=self.nova_licitacao_manual)
-
-    def nova_licitacao_manual(self):
-        self._mostrar_mapa()
-        licitacoes.DialogoLicitacao(self, ao_salvar=lambda lid: self.carregar_licitacoes(lid))
+        self.abrir_radar(copia=True)
 
     # ---------------------------------------------------------------- Radar Licitei
     def abrir_radar(self, copia=False):
@@ -856,7 +860,6 @@ class App(tk.Tk):
             self.area.grid()
             self.title("AtivaLICITEI — Gestão de Cotações e Custos")
             self._marcar_nav("cotacoes")
-            self.after(50, self._ajustar_divisao)
 
     # ---------------------------------------------------------------- Dashboard (tela inicial)
     def abrir_dashboard(self):
@@ -1486,8 +1489,9 @@ class DialogoPercentuais(E.Dialogo):
         else:
             nb = ttk.Notebook(self)
             nb.pack(fill="both", expand=True, padx=12, pady=(12, 0))
-            corpo = ttk.Frame(nb, padding=18)
-            nb.add(corpo, text="  Geral  ")
+            q = E.QuadroRolavel(nb)
+            nb.add(q, text="  Geral  ")
+            corpo = q.interior
             self.aba_ia = analise_ia.AbaConfigIA(nb)
             nb.add(self.aba_ia, text="  Inteligência Artificial  ")
             import credenciais_ui   # v3.2

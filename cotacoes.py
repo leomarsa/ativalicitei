@@ -281,8 +281,9 @@ class DialogoItem(E.Dialogo):
                                                "lote", "codigo_catalogo")}
         self.teto_total = tk.StringVar(value="—")
 
-        corpo = ttk.Frame(self, padding=18)
-        corpo.pack(fill="both", expand=True)
+        q = E.QuadroRolavel(self)
+        q.pack(fill="both", expand=True)
+        corpo = q.interior
         corpo.columnconfigure(1, weight=1)
         ttk.Label(corpo, text=self.title(), style="Titulo.TLabel").grid(row=0, column=0, columnspan=2,
                                                                          sticky="w", pady=(0, 10))
@@ -385,14 +386,14 @@ class SimuladorLance(ttk.Frame):
         lbl = fundo + "TLabel"
 
         esq = ttk.Frame(self, style=fundo + "TFrame")
-        esq.grid(row=0, column=0, sticky="nw", padx=(0, 28))
+        esq.grid(row=0, column=0, sticky="nw", padx=(0, 10))
         for i, (k, rot) in enumerate((("item", "Item selecionado"), ("teto", "Valor máximo do edital (unit.)"),
                                       ("custo", "Custo operacional (total)"), ("ideal", "Preço ideal (unit.)"),
                                       ("minimo", "Preço mínimo (unit.)"), ("equilibrio", "Preço de equilíbrio (unit.)"))):
             ttk.Label(esq, text=rot, style="Suave" + ("Branco" if fundo else "") + ".TLabel").grid(
                 row=i, column=0, sticky="w", pady=2)
             ttk.Label(esq, textvariable=self.ref[k], style=lbl, font=E.F_NEGRITO,
-                      wraplength=260).grid(row=i, column=1, sticky="w", padx=(10, 0), pady=2)
+                      wraplength=135).grid(row=i, column=1, sticky="w", padx=(10, 0), pady=2)
 
         dir_ = ttk.Frame(self, style=fundo + "TFrame")
         dir_.grid(row=0, column=1, sticky="nw")
@@ -410,7 +411,7 @@ class SimuladorLance(ttk.Frame):
             ttk.Label(dir_, textvariable=self.res[k], style=lbl, font=E.F_NEGRITO).grid(
                 row=3 + i, column=1, sticky="e", padx=(16, 0), pady=2)
         self.indicador = tk.Label(dir_, text="Informe um lance para simular.", bg=E.FUNDO, fg=E.TEXTO_SUAVE,
-                                  font=E.F_NEGRITO, padx=12, pady=8, anchor="w", justify="left", wraplength=380)
+                                  font=E.F_NEGRITO, padx=12, pady=8, anchor="w", justify="left", wraplength=260)
         self.indicador.grid(row=8, column=0, columnspan=2, sticky="we", pady=(10, 0))
         self.lance.trace_add("write", lambda *a: self.atualizar())
         self.atualizar()
@@ -422,7 +423,8 @@ class SimuladorLance(ttk.Frame):
 
     def atualizar(self):
         ctx = self.obter_contexto() or {}
-        self.ref["item"].set(ctx.get("rotulo") or "Nenhum item selecionado")
+        rotulo = ctx.get("rotulo") or "Nenhum item selecionado"
+        self.ref["item"].set(rotulo if len(rotulo) <= 75 else rotulo[:72] + "…")
         self.ref["teto"].set(fmt_moeda(ctx.get("teto_unit")))
         self.ref["custo"].set(fmt_moeda(ctx.get("custo_total")))
         self.ref["ideal"].set(fmt_moeda(ctx.get("ideal_d")))
@@ -489,49 +491,53 @@ class PainelItem(ttk.Frame):
         self._carregando = False
         self.resultado = None
 
-        self.columnconfigure(1, weight=1)
+        self.columnconfigure(0, weight=1)
         self.rowconfigure(0, weight=1)
-        self._montar_cartao()
+        self.abas_sem_edicao = ()
         self._montar_abas()
+        self._montar_cartao()
         self.carregar(None)
 
     # ---------------- cartão "Item selecionado" -----------------------------
     def _montar_cartao(self):
-        card = tk.Frame(self, bg=E.BRANCO, highlightbackground=E.BORDA, highlightthickness=1)
-        card.grid(row=0, column=0, sticky="nsew", padx=(0, 14))
-        tk.Label(card, text="Item selecionado", bg=E.BRANCO, fg=E.TEXTO, font=(E.FONTE, 12, "bold")).grid(
-            row=0, column=0, columnspan=2, sticky="w", padx=16, pady=(14, 8))
+        quadro = E.QuadroRolavel(self.nb, horizontal=True)
+        self.nb.insert(0, quadro, text="  Detalhes do item  ")
+        self.q_detalhes = quadro
+        card = quadro.interior
+        card.columnconfigure(1, weight=1)
+        tk.Label(card, text="Item selecionado", bg=E.BRANCO, fg=E.TEXTO, font=(E.FONTE, 10, "bold")).grid(
+            row=0, column=0, columnspan=2, sticky="w", padx=2, pady=(2, 4))
         self.card = {}
         linhas = (("item", "Item"), ("descricao", "Descrição"), ("quantidade", "Quantidade"),
                   ("teto_unit", "Teto unitário"), ("teto_total", "Teto total"), ("fornecedor", "Fornecedor"),
                   ("custo", "Custo operacional"), ("venda", "Venda unitária"), ("status", "Status"))
         for i, (k, rot) in enumerate(linhas, start=1):
             tk.Label(card, text=rot + ":", bg=E.BRANCO, fg=E.TEXTO_SUAVE, font=E.F_PEQUENA).grid(
-                row=i, column=0, sticky="nw", padx=(16, 8), pady=2)
-            lb = tk.Label(card, text="—", bg=E.BRANCO, fg=E.TEXTO, font=E.F_NORMAL, anchor="w",
-                          justify="left", wraplength=230)
-            lb.grid(row=i, column=1, sticky="nw", padx=(0, 16), pady=2)
+                row=i, column=0, sticky="nw", padx=(2, 4), pady=1)
+            lb = tk.Label(card, text="—", bg=E.BRANCO, fg=E.TEXTO, font=E.F_PEQUENA, anchor="w",
+                          justify="left", wraplength=760)
+            lb.grid(row=i, column=1, sticky="ew", padx=(0, 2), pady=3)
             self.card[k] = lb
         card.rowconfigure(len(linhas) + 1, weight=1)
 
     # ---------------- abas ----------------------------------------------------
     def _montar_abas(self):
         direita = tk.Frame(self, bg=E.BRANCO, highlightbackground=E.BORDA, highlightthickness=1)
-        direita.grid(row=0, column=1, sticky="nsew")
+        direita.grid(row=0, column=0, sticky="nsew")
         direita.rowconfigure(0, weight=1)
         direita.columnconfigure(0, weight=1)
         self.nb = ttk.Notebook(direita)
         self.nb.grid(row=0, column=0, sticky="nsew")
 
-        self.q_cot = E.QuadroRolavel(self.nb)
-        self.q_cus = E.QuadroRolavel(self.nb)
-        self.q_pre = E.QuadroRolavel(self.nb)
-        self.q_lan = E.QuadroRolavel(self.nb)
+        self.q_cot = E.QuadroRolavel(self.nb, horizontal=True)
+        self.q_cus = E.QuadroRolavel(self.nb, horizontal=True)
+        self.q_pre = E.QuadroRolavel(self.nb, horizontal=True)
+        self.q_lan = E.QuadroRolavel(self.nb, horizontal=True)
         self.nb.add(self.q_cot, text="  Cotações  ")
         self.nb.add(self.q_cus, text="  Composição de custos  ")
         self.nb.add(self.q_pre, text="  Precificação  ")
         self.nb.add(self.q_lan, text="  Simular lance  ")
-        self.nb.bind("<<NotebookTabChanged>>", lambda e: self.simulador.atualizar())
+        self.nb.bind("<<NotebookTabChanged>>", self._aba_alterada)
 
         self._aba_cotacoes(self.q_cot.interior)
         self._aba_custos(self.q_cus.interior)
@@ -545,14 +551,26 @@ class PainelItem(ttk.Frame):
         self.q_lan.interior.columnconfigure(1, weight=1)
 
         barra = tk.Frame(direita, bg=E.BRANCO)
-        barra.grid(row=1, column=0, sticky="ew", padx=12, pady=8)
+        self.barra_edicao = barra
+        barra.grid(row=1, column=0, sticky="ew", padx=6, pady=3)
+        barra.columnconfigure(2, weight=1)
         self.msg = tk.Label(barra, text="", bg=E.BRANCO, fg=E.TEXTO_SUAVE, font=E.F_PEQUENA, anchor="w",
                             justify="left", wraplength=700)
-        self.msg.pack(side="left", fill="x", expand=True)
+        self.msg.grid(row=0, column=0, columnspan=3, sticky="ew")
+        self.msg.bind("<Configure>", lambda e: self.msg.configure(wraplength=max(100, e.width-8)))
         self.bt_salvar = ttk.Button(barra, text="Salvar alterações", style="Accent.TButton", command=self.salvar)
-        self.bt_salvar.pack(side="right")
+        self.bt_salvar.grid(row=1, column=0, sticky="w")
         self.bt_desfazer = ttk.Button(barra, text="Desfazer", command=lambda: self.carregar(self.item and self.item["id"]))
-        self.bt_desfazer.pack(side="right", padx=8)
+        self.bt_desfazer.grid(row=1, column=1, sticky="w", padx=4)
+
+    def _aba_alterada(self, _=None):
+        if hasattr(self, "simulador"):
+            self.simulador.atualizar()
+        if hasattr(self, "barra_edicao"):
+            if self.nb.select() in self.abas_sem_edicao:
+                self.barra_edicao.grid_remove()
+            else:
+                self.barra_edicao.grid()
 
     def _var(self):
         v = tk.StringVar()
@@ -623,7 +641,7 @@ class PainelItem(ttk.Frame):
         lista.columnconfigure(0, weight=1)
         cols = [("tipo", "Tipo de despesa", 250, "w"), ("cat", "Categoria", 110, "w"), ("origem", "Origem", 110, "w"),
                 ("sit", "Situação", 150, "w"), ("valor", "Valor no item", 130, "e"), ("memo", "Cálculo", 360, "w")]
-        q, self.tv_desp = E.tabela_com_rolagem(lista, cols, 5)
+        q, self.tv_desp = E.tabela_com_rolagem(lista, cols, 8)
         q.grid(row=0, column=0, sticky="nsew")
         self.tv_desp.tag_configure("auto", foreground=E.TEXTO_SUAVE)
         self.tv_desp.tag_configure("pend", foreground=E.AMARELO)

@@ -86,6 +86,33 @@ class TestMapaV30(BaseBanco):
         c = it["cotacoes"][pos - 1]
         return c["fornecedor_nome"], c["preco_unit"]
 
+    def test_layout_mapa_abas_com_grids_visiveis(self):
+        app = self.app
+        app.state("normal")
+        app.geometry("1350x680+0+0")
+        app.layout.escolher("Compacto")
+        app._mostrar_mapa()
+        app._abrir_lista_mapa()
+        self.girar(12)
+        self.assertGreater(app.tv.winfo_height(), 250)
+        self.assertEqual(sum(bool(app.tv.bbox(i)) for i in app.tv.get_children()), 4)
+        self.assertFalse(app.painel.bt_salvar.winfo_ismapped())
+        app.tv.selection_set(str(self.ids[0]))
+        self.girar()
+        app._abrir_edicao_mapa()
+        self.girar()
+        self.assertEqual(app.painel.nb.select(), str(app.painel.q_cot))
+        self.assertGreater(app.painel.q_cot.canvas.winfo_height(), 300)
+        self.assertTrue(app.painel.bt_salvar.winfo_ismapped())
+        app.painel.cot_vars[0]["fornecedor_nome"].set("Teste não salvo")
+        for aba in (app.painel.q_cus, app.painel.q_pre, app.painel.q_lan, app.aba_resumo_mapa, app.aba_lista_mapa, app.painel.q_cot):
+            app.painel.nb.select(aba)
+            self.girar()
+        self.assertEqual(app.painel.cot_vars[0]["fornecedor_nome"].get(), "Teste não salvo")
+        self.assertTrue(app.painel.alterado)
+        self.assertEqual(app.painel.item["id"], self.ids[0])
+        app.painel.carregar(self.ids[0])
+
     def test_edicao_na_tabela_com_tab_e_replicacao(self):
         app = self.app
         app.var_visao.set("Cotação")
