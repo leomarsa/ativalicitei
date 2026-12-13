@@ -1,0 +1,60 @@
+{
+  "origem": "https://www.qualipix.com.br/#totem-interativo (Catálogo Qualipix 2026), consultado em 13/12/2026",
+  "observacao": "Fichas importadas como rascunho (inativas no Radar). Preencha venda e imposto antes de ativar.",
+  "fichas": [
+    {
+      "tipo": "Produto",
+      "nome": "Totem Touch Qualipix 32\"",
+      "marca": "Qualipix",
+      "modelo": "Totem 32\"",
+      "categoria": "Totens interativos",
+      "fornecedor": "QUALIPIX",
+      "unidade": "un",
+      "compra": "10.440,00",
+      "data_preco": "19/11/2026",
+      "nota_comercial": "Preço de tabela da loja online Qualipix, consultado pelo fabricante em 19/11/2026. Garantia de 2 anos. Confirmar preço, frete e prazo na proposta do fornecedor.",
+      "polegadas": "32",
+      "resolucao": "3840 × 2160",
+      "toques": "20",
+      "termos": "totem interativo; totem touch; totem de autoatendimento; totem multimídia",
+      "oferta": "https://www.qualipix.com.br/#totem-interativo-32",
+      "ficha": "Totem Touch para atendimento e autosserviço, com PC Windows integrado. Tela 32\" 4K 3840 × 2160; brilho e contraste 350 cd/m² · 3000:1; toque infravermelho, 20 pontos simultâneos, precisão de 2 mm; área ativa 699 × 393 mm (largura × altura); computador PC Windows (OPS) integrado de série; estrutura com base de piso em aço carbono, na cor preta; vida útil de 60.000 horas; itens inclusos: monitor, base de piso, cabo de energia e caneta; garantia de 2 anos."
+    },
+    {
+      "tipo": "Produto",
+      "nome": "Totem Touch Qualipix 43\"",
+      "marca": "Qualipix",
+      "modelo": "Totem 43\"",
+      "categoria": "Totens interativos",
+      "fornecedor": "QUALIPIX",
+      "unidade": "un",
+      "compra": "11.390,50",
+      "data_preco": "19/11/2026",
+      "nota_comercial": "Preço de tabela da loja online Qualipix, consultado pelo fabricante em 19/11/2026. Garantia de 2 anos. Confirmar preço, frete e prazo na proposta do fornecedor.",
+      "polegadas": "43",
+      "resolucao": "3840 × 2160",
+      "toques": "20",
+      "termos": "totem interativo; totem touch; totem de autoatendimento; totem multimídia",
+      "oferta": "https://www.qualipix.com.br/#totem-interativo-43",
+      "ficha": "Totem Touch para atendimento e autosserviço, com PC Windows integrado. Tela 43\" 4K 3840 × 2160; brilho e contraste 350 cd/m² · 3000:1; toque infravermelho, 20 pontos simultâneos, precisão de 2 mm; área ativa 941 × 529 mm (largura × altura); computador PC Windows (OPS) integrado de série; estrutura com base de piso em aço carbono, na cor preta; vida útil de 60.000 horas; itens inclusos: monitor, base de piso, cabo de energia e caneta; garantia de 2 anos."
+    },
+    {
+      "tipo": "Produto",
+      "nome": "Totem Touch Qualipix 55\"",
+      "marca": "Qualipix",
+      "modelo": "Totem 55\"",
+      "categoria": "Totens interativos",
+      "fornecedor": "QUALIPIX",
+      "unidade": "un",
+      "compra": "12.340,50",
+      "data_preco": "19/11/2026",
+      "nota_comercial": "Preço de tabela da loja online Qualipix, consultado pelo fabricante em 19/11/2026. Garantia de 2 anos. Confirmar preço, frete e prazo na proposta do fornecedor.",
+      "polegadas": "55",
+      "resolucao": "3840 × 2160",
+      "toques": "20",
+      "termos": "totem interativo; totem touch; totem de autoatendimento; totem multimídia",
+      "oferta": "https://www.qualipix.com.br/#totem-interativo-55",
+      "ficha": "Totem Touch para atendimento e autosserviço, com PC Windows integrado. Tela 55\" 4K 3840 × 2160; brilho e contraste 350 cd/m² · 3000:1; toque infravermelho, 20 pontos simultâneos, precisão de 2 mm; área ativa 1209 × 680 mm (largura × altura); computador PC Windows (OPS) integrado de série; estrutura com base de piso em aço carbono, na cor preta; vida útil de 60.000 horas; itens inclusos: monitor, base de piso, cabo de energia e caneta; garantia de 2 anos."
+    }
+  ]
+}

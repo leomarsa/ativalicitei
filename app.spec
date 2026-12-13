@@ -13,7 +13,7 @@ libraries = {
     "Pandas": "pandas",
     "RapidFuzz": "rapidfuzz",
 }
-datas = [(str(root / "assets"), "assets")]
+datas = [(str(root / "assets"), "assets"), (str(root / "catalogos"), "catalogos")]
 for package in libraries:
     datas += copy_metadata(package)
 

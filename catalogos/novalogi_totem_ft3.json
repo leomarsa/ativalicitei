@@ -1,0 +1,41 @@
+{
+  "origem": "Dados do fornecedor informados por Leomar em 13/12/2026; ficha de https://www.novalogi.com.br/totem/ft3/ consultada em 13/12/2026",
+  "observacao": "Ficha importada como rascunho. O FT3 é configurável; o custo cadastrado é o preço 'a partir de' da configuração de entrada.",
+  "fornecedores": [
+    {
+      "nome": "NOVALOGI",
+      "razao_social": "NOVALOGI SOLUÇÕES EM AUTOMAÇÃO LTDA",
+      "cnpj": "60.064.366/0001-56",
+      "telefone": "+55 11 5444-1512",
+      "whatsapp": "+55 (11) 94532-9104",
+      "email": "contato@novalogi.com.br",
+      "website": "https://www.novalogi.com.br",
+      "observacoes": "Suporte técnico: suporte@novalogi.com.br. Produção: Av. Engenheiro Diniz, 1850, Martins, Uberlândia/MG.",
+      "logradouro": "Rua Santa Cruz",
+      "numero": "2187",
+      "complemento": "Sala 10",
+      "bairro": "Vila Mariana",
+      "municipio": "São Paulo",
+      "uf": "SP"
+    }
+  ],
+  "fichas": [
+    {
+      "tipo": "Produto",
+      "nome": "Totem de Autoatendimento com Checkout Novalogi FT3",
+      "marca": "Novalogi",
+      "modelo": "FT3",
+      "categoria": "Totens interativos",
+      "fornecedor": "NOVALOGI",
+      "unidade": "un",
+      "compra": "8.200,00",
+      "data_preco": "13/12/2026",
+      "nota_comercial": "Preço 'a partir de' R$ 8.200,00 para a configuração de entrada, conforme site do fabricante em 13/12/2026. Tela, sistema, memória e periféricos alteram o preço: solicitar cotação para a configuração exigida no edital. Garantia de 4 anos.",
+      "camera": "",
+      "microfone": "",
+      "termos": "totem de autoatendimento; totem com impressora; totem checkout; quiosque de autoatendimento; terminal de autoatendimento",
+      "oferta": "https://www.novalogi.com.br/totem/ft3/",
+      "ficha": "Totem de autoatendimento com checkout e impressão (pedidos, comprovantes e senhas), para autoatendimento e atendimento assistido; integração com PDV, ERP ou sistemas próprios. Display touch capacitivo de 15,6\" a 43\"; resolução Full HD ou 4K; sistema Android 11+, Windows 10/11 ou Linux, processador ARM ou Intel conforme o projeto; 2 a 8 GB de RAM e SSD de 32 a 256 GB; Wi-Fi Dual Band, Bluetooth, RJ45, USB e HDMI. Opcionais: NFC/RFID, NFC/QR, impressora térmica embutida, suporte para pinpad. Scanner de código de barras e QR Code; etiquetas de 80 mm a 120 mm. Estrutura em aço 1,20 mm com pintura eletrostática; customização de marca, cor e acessórios de fábrica. Garantia de 4 anos contra defeitos de fabricação."
+    }
+  ]
+}
