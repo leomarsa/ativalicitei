@@ -96,6 +96,39 @@ class SemIADisponivel(Exception):
 
 
 @dataclass
+class IAOffline(SemIADisponivel):
+    """Sem acesso à internet: a IA em nuvem fica suspensa (sem alternar de provedor numa queda geral)."""
+
+    def __init__(self, tentativas=None):
+        self.tentativas = tentativas or []
+        Exception.__init__(self, "Sem acesso à internet: a análise com IA em nuvem está suspensa. Os cálculos do "
+                                 "motor Python e as funções locais continuam disponíveis.")
+
+
+def _offline() -> bool:
+    """Último diagnóstico global (sem acessar a rede)."""
+    try:
+        import conectividade
+        return not conectividade.permite_rede()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _confirmar_offline() -> bool:
+    try:
+        import conectividade
+        return conectividade.confirmar_offline()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _erro_de_rede(exc) -> bool:
+    texto = str(exc)
+    return exc.categoria == "temporario" and any(x in texto for x in ("sem conexão", "falha de rede",
+                                                                         "tempo limite"))
+
+
+@dataclass
 class Provedor:
     id: int
     nome: str
@@ -652,7 +685,12 @@ def executar(payload, instrucoes, esquema, validar_fn=None, lic_id=None, progres
     fila = ordenados()
     if preferido:
         fila.sort(key=lambda x: x.id != int(preferido))
+    offline = _offline()
     for p in fila:
+        if offline and p.nuvem:
+            if p.ativo:
+                tentativas.append({"provedor": p.nome, "modelo": p.modelo, "motivo": "suspenso: sem acesso à internet"})
+            continue
         motivo = elegibilidade(p, agora)
         if motivo:
             if p.ativo:
@@ -682,6 +720,10 @@ def executar(payload, instrucoes, esquema, validar_fn=None, lic_id=None, progres
             except ErroProvedor as exc:
                 ms = int((time.monotonic() - t0) * 1000)
                 registrar(lic_id, p, {}, False, f"{exc.categoria}: {exc}", ms)
+                if p.nuvem and _erro_de_rede(exc) and _confirmar_offline():
+                    # queda geral da internet: não pausa o provedor nem alterna para outro
+                    tentativas.append({"provedor": p.nome, "modelo": p.modelo, "motivo": "sem acesso à internet"})
+                    raise IAOffline(tentativas)
                 if exc.categoria == "temporario" and n < p.max_tentativas:
                     _dormir(min(2 ** (n - 1), 8))
                     continue
@@ -703,7 +745,10 @@ def executar(payload, instrucoes, esquema, validar_fn=None, lic_id=None, progres
                 liberar(p.id)
             tentativas.append({"provedor": p.nome, "modelo": p.modelo, "motivo": "resposta válida"})
             return Resultado(dados, p.nome, p.modelo, uso, tentativas)
-    raise SemIADisponivel([t for t in tentativas if t["motivo"] != "resposta válida"])
+    falhas = [t for t in tentativas if t["motivo"] != "resposta válida"]
+    if offline and not any(not p.nuvem and p.ativo for p in fila):
+        raise IAOffline(falhas)
+    raise SemIADisponivel(falhas)
 
 
 def testar(p: Provedor) -> str:

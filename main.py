@@ -33,7 +33,7 @@ import mapa_cotacao_ui as MCU  # noqa: E402
 import relatorios  # noqa: E402
 from calculos import ErroValor, ZERO, de_db, fmt_moeda, fmt_pct, fmt_qtd, para_campo, resumir_licitacao  # noqa: E402
 
-VERSAO = "3.3"
+VERSAO = "3.4"
 LOG = os.path.join(BASE_DIR, "database", "erros.log")
 
 # Ícones (fonte Segoe MDL2 Assets do Windows; símbolos simples como alternativa)
@@ -124,6 +124,7 @@ class App(tk.Tk):
         self.copiloto = copiloto.Copiloto(self)  # v3.1: assistente contextual com avatar flutuante
         self.abrir_dashboard()  # v2.4: o Dashboard é a tela inicial
         self.after(1500, self._iniciar_worker_se_configurado)
+        self._ligar_conectividade()  # v3.4: monitor global de conectividade e modo offline
 
         self.deiconify()
         try:
@@ -133,6 +134,41 @@ class App(tk.Tk):
                 self.attributes("-zoomed", True)
             except tk.TclError:
                 self.geometry(f"{self.winfo_screenwidth()}x{self.winfo_screenheight()}+0+0")
+
+    def _ligar_conectividade(self):
+        import conectividade
+        import conectividade_ui as CU
+        self.rodape.indicador.atualizar(conectividade.monitor().estado_rapido())
+        self._conectividade = CU.Ligacao(self, self._conectividade_mudou)
+        conectividade.iniciar_monitor()
+        self.bind("<Destroy>", self._parar_conectividade, add="+")
+
+    def _parar_conectividade(self, e=None):
+        if e is not None and e.widget is not self:
+            return
+        try:
+            import conectividade
+            conectividade.monitor().parar(0.5)
+            if getattr(self, "_conectividade", None) is not None:
+                self._conectividade.desligar()
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _conectividade_mudou(self, diag, anterior):
+        """Chamado na thread do Tk quando chega um novo diagnóstico."""
+        import conectividade as C
+        self.rodape.indicador.atualizar(diag)
+        offline = diag.estado == C.OFFLINE
+        voltou = anterior is not None and anterior.estado == C.OFFLINE and not offline
+        if getattr(self, "copiloto", None) is not None and hasattr(self.copiloto, "definir_offline"):
+            self.copiloto.definir_offline(offline)
+        dash = getattr(self, "dashboard", None)
+        if dash is not None and hasattr(dash, "conectividade_mudou"):
+            dash.conectividade_mudou(offline, voltou)
+
+    def abrir_conectividade(self):
+        import conectividade_ui as CU
+        return CU.CentralConectividade.abrir(self)
 
     def _preparar_credenciais(self):
         """v3.2: cria a chave mestra do cofre neste usuário e migra as chaves do armazenamento anterior."""
@@ -210,6 +246,7 @@ class App(tk.Tk):
         cfg.add_command(label="Dashboard (tela inicial)…", command=self.configurar_dashboard)
         cfg.add_command(label="Copiloto IA…", command=lambda: self.copiloto.configurar())
         cfg.add_command(label="Segurança e Credenciais…", command=self.seguranca_credenciais)
+        cfg.add_command(label="Conectividade e modo offline…", command=self.abrir_conectividade)
         cfg.add_command(label="WhatsApp Connect (Evolution API)…", command=self.abrir_whatsapp)
         cfg.add_command(label="Automações e Worker…", command=self.abrir_automacoes)
         cfg.add_command(label="Agente de IA…", command=self.abrir_agente)
@@ -1319,6 +1356,7 @@ class App(tk.Tk):
 
     def sair(self):
         if self._confirmar_descarte():
+            self._parar_conectividade()
             database.fechar()
             self.destroy()
 
@@ -1347,8 +1385,12 @@ class RodapeGlobal(tk.Frame):
         esq.place(x=0, rely=0.5, anchor="w")
         self.lb_banco = tk.Label(esq, text="●", fg=E.POSITIVO, bg=E.BRANCO, font=(E.FONTE, 11))
         self.lb_banco.pack(side="left", padx=(16, 4))
-        tk.Label(esq, text="Banco conectado · SQLite local", fg=E.POSITIVO, bg=E.BRANCO, font=E.F_PEQUENA).pack(
-            side="left")
+        self.lb_banco_txt = tk.Label(esq, text="Banco conectado · SQLite local", fg=E.POSITIVO, bg=E.BRANCO,
+                                     font=E.F_PEQUENA)
+        self.lb_banco_txt.pack(side="left")
+        import conectividade_ui
+        self.indicador = conectividade_ui.IndicadorRodape(esq, ao_clicar=self._abrir_conectividade)
+        self.indicador.pack(side="left")
         self.esq = esq
         centro = tk.Frame(self, bg=E.BRANCO)
         centro.place(relx=0.5, rely=0.5, anchor="center")
@@ -1370,6 +1412,14 @@ class RodapeGlobal(tk.Frame):
         self.update_idletasks()
         self.configure(height=max(esq.winfo_reqheight(), centro.winfo_reqheight()) + 10)
         self.bind("<Configure>", lambda e: self._ajustar())
+
+    def _abrir_conectividade(self):
+        app = self.winfo_toplevel()
+        if hasattr(app, "abrir_conectividade"):
+            app.abrir_conectividade()
+        else:
+            import conectividade_ui
+            conectividade_ui.CentralConectividade.abrir(app)
 
     def abrir_site(self):
         """O crédito do rodapé abre a janela Sobre (que tem os links do GitHub e contatos)."""
@@ -1425,7 +1475,13 @@ class RodapeGlobal(tk.Frame):
             texto = texto + "…" if texto else ""
         self.lb_status.configure(text=texto)
         # o bloco da esquerda nunca encosta no centro: some quando não há espaço
-        if self.esq.winfo_reqwidth() + 24 > total // 2 - cw // 2:
+        espaco = total // 2 - cw // 2
+        completo = "Banco conectado · SQLite local"
+        if self.lb_banco_txt.cget("text") != completo:
+            self.lb_banco_txt.configure(text=completo)
+        if self.esq.winfo_reqwidth() + 24 > espaco:
+            self.lb_banco_txt.configure(text="Banco conectado")     # encurta antes de esconder
+        if self.esq.winfo_reqwidth() + 24 > espaco:
             self.esq.place_forget()
         elif not self.esq.winfo_ismapped():
             self.esq.place(x=0, rely=0.5, anchor="w")

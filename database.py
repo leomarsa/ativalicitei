@@ -1089,6 +1089,36 @@ MIGRACOES[18] = """
     CREATE INDEX IF NOT EXISTS ix_credenciais_eventos_data ON credenciais_eventos(criado_em);
 """
 
+# v19: Central de Conectividade e Modo Offline. Parâmetros, estado compartilhado entre o programa e o Worker e
+# histórico de eventos (sem tokens, cabeçalhos ou URLs com parâmetros).
+MIGRACOES[19] = """
+    CREATE TABLE IF NOT EXISTS conectividade_config (
+        chave  TEXT PRIMARY KEY,
+        valor  TEXT NOT NULL DEFAULT ''
+    );
+    CREATE TABLE IF NOT EXISTS conectividade_estado (
+        servico        TEXT PRIMARY KEY,               -- internet, pncp, compras, ia:<id>, evolution...
+        estado         TEXT NOT NULL,
+        latencia_ms    INTEGER,
+        tipo_falha     TEXT NOT NULL DEFAULT '',
+        mensagem       TEXT NOT NULL DEFAULT '',
+        verificado_ts  REAL NOT NULL,                  -- epoch (time.time()) da verificação
+        verificado_em  TEXT NOT NULL,
+        processo       TEXT NOT NULL DEFAULT ''
+    );
+    CREATE TABLE IF NOT EXISTS conectividade_eventos (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        criado_em     TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        servico       TEXT NOT NULL,
+        estado        TEXT NOT NULL,
+        latencia_ms   INTEGER,
+        tipo_falha    TEXT NOT NULL DEFAULT '',
+        recuperacao   INTEGER NOT NULL DEFAULT 0,
+        mensagem      TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS ix_conectividade_eventos_data ON conectividade_eventos(criado_em);
+"""
+
 VERSAO_ATUAL = max(MIGRACOES)
 
 CONFIG_PADRAO = {

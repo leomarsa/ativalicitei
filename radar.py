@@ -84,6 +84,11 @@ def ler_valor(texto: str, nome: str, erros: list):
         return None
 
 
+def _marcar_offline(exc):
+    import conectividade
+    conectividade.marcar_offline(exc)
+
+
 class Tarefa:
     """Executa trabalho em thread; progresso e resultado voltam para o Tkinter por Queue + after()."""
 
@@ -686,6 +691,8 @@ class TelaBusca(ttk.Frame):
                 self._usar_cache(c, vencido=c["vencido"])
                 return
             self._progresso_visivel(False)
+        if not self._internet_ou_alerta(lambda: self.buscar(filtros, forcar), filtros):
+            return
         if D.EM_ANDAMENTO.get("painel"):
             E.info(self, "O Dashboard está sincronizando o Radar com as fontes oficiais neste momento.\n"
                          "Aguarde alguns instantes e tente novamente (evita consultas duplicadas).", "Radar Licitei")
@@ -707,7 +714,11 @@ class TelaBusca(ttk.Frame):
 
         def trabalho(cancelar, prog):
             cliente = R.ClienteHTTP(cancelar, cfg.timeout)
-            res = R.buscar(filtros, cliente, cfg, progresso=prog)
+            try:
+                res = R.buscar(filtros, cliente, cfg, progresso=prog)
+            except Exception as exc:  # noqa: BLE001
+                _marcar_offline(exc)
+                raise
             # gravação no SQLite em segundo plano (conexão própria desta thread): 95 % → 99 %
             if not res.cancelada:
                 prog({"etapa": "Gravando no banco local", "percentual": 96, "registros": len(res.registros)})
@@ -752,6 +763,12 @@ class TelaBusca(ttk.Frame):
 
         def falha(exc):
             self._fim_consulta()
+            if getattr(exc, "sem_internet", False):
+                self._status("Sem acesso à internet: a consulta não foi concluída. O cache anterior foi preservado.")
+                import conectividade_ui as CU
+                CU.DialogoSemInternet.abrir(self, ao_tentar=lambda: self.buscar(filtros, True),
+                                            ao_cache=lambda: self._consultar_cache_offline(filtros))
+                return
             anterior = D.consulta_cache(filtros, cc.minutos, permitir_vencido=True) if cc.usar_anterior else None
             if anterior is not None:
                 self._usar_cache(anterior, vencido=anterior["vencido"], sucesso=False, aviso=(
@@ -762,6 +779,27 @@ class TelaBusca(ttk.Frame):
             E.erro(self, f"Não foi possível concluir a consulta:\n{exc}", "Radar Licitei")
 
         self.tarefa = Tarefa(self, trabalho, self._mostrar_progresso, ok, falha)
+
+    def _internet_ou_alerta(self, repetir, filtros=None) -> bool:
+        """v3.4: antes de consultar PNCP/Compras, confere o estado global da conexão (sem acessar a rede)."""
+        import conectividade_ui as CU
+        cache = (lambda: self._consultar_cache_offline(filtros)) if filtros is not None else None
+        if CU.verificar_antes(self, repetir, ao_cache=cache):
+            return True
+        self._status("Sem acesso à internet. As consultas anteriores guardadas no cache continuam disponíveis.")
+        return False
+
+    def _consultar_cache_offline(self, filtros):
+        """Mostra o último resultado completo guardado para estes filtros, mesmo vencido (sem acessar a rede)."""
+        cc = D.config_cache()
+        c = D.consulta_cache(filtros, cc.minutos, permitir_vencido=True)
+        if c is None:
+            E.info(self, "Não há consulta anterior guardada para estes filtros. As licitações importadas e as "
+                         "favoritas continuam disponíveis.", "Radar Licitei — cache")
+            return
+        self._usar_cache(c, vencido=True, sucesso=False, aviso=(
+            f"Sem acesso à internet. Exibindo a consulta guardada em {data_br(c['concluida_em'])} "
+            "(pode estar desatualizada)."))
 
     def buscar_itens(self, filtros, modo, forcar=False):
         """Pesquisa pela descrição dos ITENS (e/ou objeto): não descarta a licitação porque o objeto não cita o
@@ -775,6 +813,8 @@ class TelaBusca(ttk.Frame):
         if not produtos:
             E.info(self, "Digite uma palavra-chave ou cadastre produtos em ⚙ Configurações do radar › Monitoramento "
                          "de itens.", "Pesquisa por itens")
+            return
+        if not self._internet_ou_alerta(lambda: self.buscar_itens(filtros, modo, forcar)):
             return
         maximo = RI.inteiro("itens_max_candidatas", 10, 5000)
         if not filtros.uf and not E.confirmar(
@@ -792,7 +832,11 @@ class TelaBusca(ttk.Frame):
         self._id_relogio = self.after(1000, self._relogio)
 
         def trabalho(cancelar, prog):
-            return RI.pesquisar(filtros, produtos, modo, cancelar=cancelar, progresso=prog, forcar=forcar)
+            try:
+                return RI.pesquisar(filtros, produtos, modo, cancelar=cancelar, progresso=prog, forcar=forcar)
+            except Exception as exc:  # noqa: BLE001
+                _marcar_offline(exc)
+                raise
 
         def ok(res):
             decorrido = self._decorrido()
@@ -814,6 +858,11 @@ class TelaBusca(ttk.Frame):
 
         def falha(exc):
             self._fim_consulta()
+            if getattr(exc, "sem_internet", False):
+                self._status("Sem acesso à internet: a pesquisa por itens não foi concluída.")
+                import conectividade_ui as CU
+                CU.DialogoSemInternet.abrir(self, ao_tentar=lambda: self.buscar_itens(filtros, modo, forcar))
+                return
             self._status(f"Falha na pesquisa por itens: {exc}")
             E.erro(self, f"Não foi possível concluir a pesquisa por itens:\n{exc}", "Radar Licitei")
 

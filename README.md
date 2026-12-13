@@ -152,6 +152,14 @@ Capturas reais renovadas com dados demonstrativos em instalação isolada do Ati
 
 ![Segurança e credenciais](telas/13_credenciais.png)
 
+**Sem acesso à internet: Tentar novamente, Consultar cache ou Fechar (versão 3.4)**
+
+![Sem acesso à internet](telas/v34_01_sem_internet.png)
+
+**Central de Conectividade: estado geral, latência e serviços (versão 3.4)**
+
+![Central de Conectividade](telas/v34_02_central_conectividade.png)
+
 ### 07 — Referências visuais para próximas funcionalidades
 
 Mockups conceituais, não capturas da aplicação em execução.
@@ -196,6 +204,9 @@ C:\AtivaLICITEI\
 ├── dashboard_ia.py    Insights da IA (opcional, sob demanda)
 ├── database.py        conexão SQLite, criação/migração do banco, licitação modelo e backup
 ├── calculos.py        regras de cálculo (Decimal), sem interface
+├── conectividade.py   diagnóstico de internet e serviços, circuit breaker e modo offline (sem interface)
+├── conectividade_dados.py  parâmetros, estado compartilhado e histórico de conectividade
+├── conectividade_ui.py     Central de Conectividade, indicador do rodapé e alerta "Sem acesso à internet"
 ├── licitacoes.py      cadastro e consulta de licitações
 ├── fornecedores.py    cadastro de fornecedores
 ├── cotacoes.py        itens, cotações, custos, precificação e simulador de lance
@@ -364,6 +375,17 @@ Cores: verde (margem desejada), amarelo (aceitável), laranja (abaixo da mínima
 - Todos os provedores recebem as mesmas instruções e os mesmos dados. As chaves ficam protegidas pelo Windows (DPAPI) em `%APPDATA%\AtivaLICITEI`; as variáveis `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY` e `OPENAI_API_KEY` têm prioridade. Nomes de fornecedores, CNPJ, órgão, endereços completos, placas e observações não são enviados. Números são sempre do Python; valor em R$ citado pela IA que não exista nos cálculos é sinalizado. A chamada roda em segundo plano.
 
 Nenhum lance é enviado automaticamente. A participação e cada lance exigem validação humana.
+
+## Conectividade e modo offline (versão 3.4)
+
+O AtivaLICITEI monitora a internet (DNS, HTTPS e latência em vários destinos, com TLS verificado e proxy do
+sistema respeitado) e separa **sem internet**, **serviço fora do ar** e **erro de autenticação, crédito ou limite**.
+Uma conexão lenta aparece como *instável*, nunca como offline. Sem internet, o Radar oferece o cache anterior, a IA
+em nuvem fica suspensa (sem trocar de provedor e sem respostas inventadas), o Copiloto entra em modo offline, a fila
+do WhatsApp é mantida sem duplicar mensagens, o Worker suspende as tarefas externas e o Dashboard mostra os últimos
+valores com a data. O ponto colorido no rodapé abre a **Central de Conectividade** (também em *Configurações ›
+Conectividade e modo offline*). O diagnóstico não faz chamadas pagas de IA. Guia:
+[docs/CONECTIVIDADE.md](docs/CONECTIVIDADE.md).
 
 ## Segurança e Credenciais (versão 3.2)
 
@@ -638,7 +660,7 @@ Para rodar os testes: `.venv\Scripts\python.exe -m unittest discover -s tests`
 
 ## Banco de dados
 
-O banco fica em `database\ativalicitei.db` e tem as tabelas `licitacoes`, `itens`, `fornecedores`, `cotacoes`, `custos`, `precificacao` `configuracoes`, `tipos_despesa`, `despesas` (lançamentos da composição), `premissas_licitacao`, `analises` (histórico de pareceres), `uso_ia` (tokens consumidos), `empresa`, `locais_saida`, `veiculos`, `destinos`, `trajetos`, `alternativas_execucao`, `provedores_ia` e, desde a versão 7, `radar_licitacoes`, `radar_itens`, `radar_documentos`, `radar_favoritos`, `radar_consultas`, `radar_configuracoes`, `radar_logs`, `ibge_estados` e `ibge_municipios` e, desde a versão 8, `prazos`, `alertas`, `dashboard_config`, `dashboard_cache` e `dashboard_insights`. Na versão 9 a tabela `provedores_ia` aceita o tipo `anthropic` e ganhou `limite_custo_mes`; na 10, `radar_consultas` ganhou `chave` (filtros normalizados) e `duracao_ms`, `radar_licitacoes` ganhou `detalhes_em`, e foram criados índices para o cache. Na versão 11 vieram as tabelas do WhatsApp (`whatsapp_config`, `whatsapp_instancias`, `whatsapp_autorizados`, `whatsapp_mensagens`, `whatsapp_eventos`); na 12, as das automações (`automacao_config`, `automacao_monitores`, `automacao_execucoes`, `automacao_vistos`, `automacao_notificacoes`, `travas`, `worker_estado`, `worker_eventos`); na 13, `agente_confirmacoes`, `agente_interacoes` e `radar_pontuacoes`. O banco passa a usar o modo WAL (acesso simultâneo do programa e do Worker). Na versão 14 (cadastro de automações) as tabelas existentes foram ampliadas em vez de duplicadas: `automacao_monitores` ganhou descrição, categoria, prioridade, operador, regra de exclusão, regiões, situações, sigilosas, mínimo de itens, prazo mínimo, horários e modo de envio, fuso, tipos de notificação e ações; `automacao_vistos` ganhou classificação, oportunidade e contagem de alterações; `automacao_execucoes` ganhou fonte, descartados, análises IA e falhas; e foram criadas `automacao_fila_alertas` (envios agrupados) e `automacao_entregas` (o que cada destinatário já recebeu, sem repetição). Na versão 15 (monitoramento por itens) foram criadas `radar_produtos` (produtos e serviços monitorados) e `radar_itens_match` (itens compatíveis por contratação e produto); `radar_licitacoes` ganhou `itens_em`, `itens_completos` e `itens_ref` (validade do cache dos itens); `automacao_monitores` ganhou `produtos` e `modo_pesquisa`; e `automacao_vistos` ganhou `itens` (assinatura dos itens já avisados). Na versão 16 (mapa de cotação inteligente) `cotacoes` ganhou `data_cotacao`, `validade_ate` e `frete_valor`, `itens` ganhou `codigo_catalogo` e foram criadas `referencias_preco` e `pedidos_cotacao`; na 17 (Copiloto), `copiloto_mensagens` e `copiloto_consumo`; na 18 (credenciais), `credenciais_api`, `credenciais_chave_mestra` e `credenciais_eventos`. Versão atual do esquema: 18. Ele usa chaves estrangeiras e consultas parametrizadas.
+O banco fica em `database\ativalicitei.db` e tem as tabelas `licitacoes`, `itens`, `fornecedores`, `cotacoes`, `custos`, `precificacao` `configuracoes`, `tipos_despesa`, `despesas` (lançamentos da composição), `premissas_licitacao`, `analises` (histórico de pareceres), `uso_ia` (tokens consumidos), `empresa`, `locais_saida`, `veiculos`, `destinos`, `trajetos`, `alternativas_execucao`, `provedores_ia` e, desde a versão 7, `radar_licitacoes`, `radar_itens`, `radar_documentos`, `radar_favoritos`, `radar_consultas`, `radar_configuracoes`, `radar_logs`, `ibge_estados` e `ibge_municipios` e, desde a versão 8, `prazos`, `alertas`, `dashboard_config`, `dashboard_cache` e `dashboard_insights`. Na versão 9 a tabela `provedores_ia` aceita o tipo `anthropic` e ganhou `limite_custo_mes`; na 10, `radar_consultas` ganhou `chave` (filtros normalizados) e `duracao_ms`, `radar_licitacoes` ganhou `detalhes_em`, e foram criados índices para o cache. Na versão 11 vieram as tabelas do WhatsApp (`whatsapp_config`, `whatsapp_instancias`, `whatsapp_autorizados`, `whatsapp_mensagens`, `whatsapp_eventos`); na 12, as das automações (`automacao_config`, `automacao_monitores`, `automacao_execucoes`, `automacao_vistos`, `automacao_notificacoes`, `travas`, `worker_estado`, `worker_eventos`); na 13, `agente_confirmacoes`, `agente_interacoes` e `radar_pontuacoes`. O banco passa a usar o modo WAL (acesso simultâneo do programa e do Worker). Na versão 14 (cadastro de automações) as tabelas existentes foram ampliadas em vez de duplicadas: `automacao_monitores` ganhou descrição, categoria, prioridade, operador, regra de exclusão, regiões, situações, sigilosas, mínimo de itens, prazo mínimo, horários e modo de envio, fuso, tipos de notificação e ações; `automacao_vistos` ganhou classificação, oportunidade e contagem de alterações; `automacao_execucoes` ganhou fonte, descartados, análises IA e falhas; e foram criadas `automacao_fila_alertas` (envios agrupados) e `automacao_entregas` (o que cada destinatário já recebeu, sem repetição). Na versão 15 (monitoramento por itens) foram criadas `radar_produtos` (produtos e serviços monitorados) e `radar_itens_match` (itens compatíveis por contratação e produto); `radar_licitacoes` ganhou `itens_em`, `itens_completos` e `itens_ref` (validade do cache dos itens); `automacao_monitores` ganhou `produtos` e `modo_pesquisa`; e `automacao_vistos` ganhou `itens` (assinatura dos itens já avisados). Na versão 16 (mapa de cotação inteligente) `cotacoes` ganhou `data_cotacao`, `validade_ate` e `frete_valor`, `itens` ganhou `codigo_catalogo` e foram criadas `referencias_preco` e `pedidos_cotacao`; na 17 (Copiloto), `copiloto_mensagens` e `copiloto_consumo`; na 18 (credenciais), `credenciais_api`, `credenciais_chave_mestra` e `credenciais_eventos`; na 19 (conectividade), `conectividade_config`, `conectividade_estado` e `conectividade_eventos`. Versão atual do esquema: 19. Ele usa chaves estrangeiras e consultas parametrizadas.
 
 Os valores são gravados como texto decimal exato. `NULL` significa "não informado".
 

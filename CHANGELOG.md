@@ -3,6 +3,18 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
+## 3.4 — Central de Conectividade e Modo Offline (2026-12-11) · esquema 19
+- `conectividade.py`, `conectividade_dados.py`, `conectividade_ui.py`: diagnóstico por DNS + HTTPS + latência em
+  vários destinos, estados ONLINE/INSTÁVEL/OFFLINE/VERIFICANDO/INDETERMINADO, estados de serviço (disponível,
+  indisponível, tempo esgotado, limite, autenticação, não configurado), cache de 30 s, tentativas limitadas,
+  circuit breaker e estado compartilhado entre programa e Worker.
+- Radar: alerta “Sem acesso à internet” (Tentar novamente / Consultar cache / Fechar) e cache preservado em quedas.
+- IA suspensa sem internet, sem trocar de provedor; Copiloto em modo offline.
+- WhatsApp: fila mantida sem duplicar; envio incerto vai para revisão humana; mensagens distintas para sem
+  internet, instância desconectada e servidor fora do ar.
+- Worker suspende e retoma as tarefas externas; Dashboard mostra valores com a data, marcados como desatualizados.
+- Indicador colorido no rodapé e Central de Conectividade com histórico (30 dias) e configurações.
+
 ## 3.3 — Sobre e Apoio ao Projeto (2026-12-11)
 - Nova janela **Sobre o AtivaLICITEI** (`sobre_ui.py`): logomarca oficial, avatar do Copiloto, versão atual, licença
   MIT, versão da estrutura do banco e botões WhatsApp, E-mail, GitHub, Documentação e Versões disponíveis.
