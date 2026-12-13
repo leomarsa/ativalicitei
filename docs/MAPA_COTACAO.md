@@ -9,7 +9,7 @@
 | **Item** | Abas Detalhes, Portfólio, Cotações, Composição de custos, Precificação e Simular lance, com Item anterior / Próximo. | Duplo clique fora das colunas de cotação, Enter ou *Abrir item ›*. |
 
 A trilha no topo (*‹ Licitações › Licitação X › Item N*) e Alt+← voltam um nível. Alterações não salvas do item
-são confirmadas antes de sair da página. Dados da página de licitações: `mapa_lista.py` (sem tkinter);
+são confirmadas antes de sair da página. Dados da página de licitações: `mapa_lista.py` (sem widgets);
 interface: `mapa_lista_ui.py`; páginas e navegação: `main.py` (`mostrar_lista_licitacoes`, `abrir_itens`,
 `abrir_item`).
 

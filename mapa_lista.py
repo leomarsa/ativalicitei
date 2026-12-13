@@ -1,7 +1,7 @@
 """
 mapa_lista.py - Dados da tela "Licitações" do Mapa de cotação (navegação em páginas).
 
-Sem tkinter: monta, para cada licitação cadastrada, uma linha de resumo com progresso das cotações e os
+Sem widgets: monta, para cada licitação cadastrada, uma linha de resumo com progresso das cotações e os
 indicadores financeiros calculados pelo motor Python (calculos.resumir_licitacao). Nada aqui grava no banco.
 """
 

@@ -53,4 +53,4 @@ Validação da versão candidata: 206 testes isolados, 196 aprovados e 10 ignora
 
 ## Mapa de cotação em páginas (2026-12-13)
 
-Mapa de cotação reorganizado em três páginas na mesma área (`main.py`: `pg_lista`, `pg_itens`, `pg_item`; `mostrar_lista_licitacoes`, `abrir_itens`, `abrir_item`, `_voltar_mapa`, `etapa_mapa`). Removidos o combobox de licitação e as abas *Itens / Mapa* e *Resumo financeiro*; `JanelaLicitacoes` continua em `licitacoes.py` mas a interface usa a página nova. Dados da lista em `mapa_lista.py` (sem tkinter), interface em `mapa_lista_ui.py`. Sem migração. Regressão: 551 testes, as mesmas 2 falhas preexistentes, 15 ignorados.
+Mapa de cotação reorganizado em três páginas na mesma área (`main.py`: `pg_lista`, `pg_itens`, `pg_item`; `mostrar_lista_licitacoes`, `abrir_itens`, `abrir_item`, `_voltar_mapa`, `etapa_mapa`). Removidos o combobox de licitação e as abas *Itens / Mapa* e *Resumo financeiro*; `JanelaLicitacoes` continua em `licitacoes.py` mas a interface usa a página nova. Dados da lista em `mapa_lista.py` (sem widgets), interface em `mapa_lista_ui.py`. Sem migração. Regressão: 551 testes, as mesmas 2 falhas preexistentes, 15 ignorados.

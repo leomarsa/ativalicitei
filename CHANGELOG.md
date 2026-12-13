@@ -13,7 +13,7 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
 - *Licitações › Consultar licitações*, *Relatórios › Visão geral* e os atalhos do Dashboard abrem a nova página (filtros do Dashboard aparecem como aviso removível).
 - Duplo clique numa coluna que não é de cotação e Enter abrem o item; *Editar item* continua abrindo o cadastro.
 - Copiloto reconhece a nova etapa *Lista de licitações*.
-- Novos módulos `mapa_lista.py` (dados, sem tkinter) e `mapa_lista_ui.py`; sem mudança no banco de dados.
+- Novos módulos `mapa_lista.py` (dados, sem widgets) e `mapa_lista_ui.py`; sem mudança no banco de dados.
 
 ## 3.4.0 — Portfólio: cadastro completo (2026-12-13)
 
