@@ -247,7 +247,7 @@ C:\AtivaLICITEI\
 ├── radar_itens.py     Radar Licitei: monitoramento por itens (produtos, correspondência, cache e pesquisa)
 ├── mapa_cotacao.py    Mapa de cotação v3.0: idênticos, edição rápida, progresso, referências e pedidos (sem interface)
 ├── mapa_cotacao_ui.py Mapa de cotação v3.0: edição na tabela, dicas, preços de referência e pedido de cotação
-├── copiloto.py        Copiloto v3.1: avatar flutuante, balão de dicas, painel integrado e configurações
+├── copiloto.py        Copiloto v3.1: avatar no menu lateral, balão de dicas, painel integrado e configurações
 ├── copiloto_contexto.py  contexto do módulo/item atual e dados mínimos enviados à IA (sem interface)
 ├── copiloto_acoes.py  ações permitidas do Copiloto (lista fechada), comparação e busca de fornecedores
 ├── copiloto_dicas.py  dicas proativas por verificações locais e determinísticas (sem IA)
@@ -412,8 +412,8 @@ código, em logs ou em arquivos de configuração. Guia: [docs/SEGURANCA_CREDENC
 
 Assistente contextual com o avatar oficial (`assets\copiloto_ia.png`). Guia: [docs/COPILOTO.md](docs/COPILOTO.md).
 
-- **Avatar flutuante** no canto inferior direito, acima do rodapé. Clique abre ou fecha o painel; arraste para
-  reposicionar (a posição fica salva); botão direito: abrir, minimizar, voltar à posição padrão, ocultar e configurar.
+- **Avatar fixo no menu lateral**, centralizado no espaço azul livre abaixo do botão Sair (menor com o menu
+  recolhido). Clique abre ou fecha o painel; botão direito: abrir, minimizar, ocultar e configurar.
 - **Painel integrado** à janela principal (sem janela externa): contexto em uso, ponto de atenção, ações rápidas,
   conversa e campo “Pergunte ao Copiloto…”. O contexto acompanha o módulo, a licitação e o item selecionado.
 - **Dicas proativas locais** (sem IA): item sem cotação ou com uma só, garantia não informada, especificação não

@@ -187,6 +187,23 @@ class TestDicas(Base):
         self.assertIsNone(ag.proxima(ds, 200))
 
 
+class TestDicasTela(unittest.TestCase):
+    def test_toda_tela_do_menu_tem_dica_e_rodizio(self):
+        import copiloto_dados as CDD
+        for modulo in [*CDD.MODULOS, "config"]:
+            self.assertIsNotNone(CDI.dica_tela(modulo, ""), modulo)
+        for etapa in ("licitacoes", "lista", "detalhes", "fornecedores", "custos", "preco", "lance"):
+            self.assertIn(("cotacoes", etapa), CDI.DICAS_TELA)
+        a, b = CDI.dica_tela("dashboard", "", 0), CDI.dica_tela("dashboard", "", 1)
+        self.assertNotEqual(a.texto, b.texto)
+        self.assertEqual(a.nivel, "info")
+        n = len(CDI.DICAS_TELA[("dashboard", "")])
+        self.assertEqual(CDI.dica_tela("dashboard", "", n).texto, a.texto)
+        # etapa sem dica própria usa a dica geral do módulo
+        self.assertEqual(CDI.dica_tela("ia", "etapa-desconhecida").texto, CDI.DICAS_TELA[("ia", "")][0])
+        self.assertIsNone(CDI.dica_tela("inexistente"))
+
+
 class TestAcoes(Base):
     def test_roteamento_local(self):
         self.assertEqual(AC.rotear("compare os fornecedores"), "comparar_fornecedores")

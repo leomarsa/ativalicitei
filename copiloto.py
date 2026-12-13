@@ -1,14 +1,15 @@
 """
 copiloto.py - Interface do Copiloto AtivaLICITEI: avatar flutuante, balão de dicas, painel integrado e configurações.
 
-- O avatar oficial (assets/copiloto_ia.png) fica no canto inferior direito, acima do rodapé; pode ser arrastado,
-  minimizado ou ocultado (botão direito).
+- O avatar oficial (assets/copiloto_ia.png) fica fixo no menu lateral azul, centralizado no espaço livre abaixo
+  do botão Sair; acompanha o menu recolhido/expandido e a densidade da tela. Pode ser ocultado (botão direito).
 - O painel abre DENTRO da janela principal (lado direito), sem janela externa obrigatória.
 - Consultas (IA, Compras.gov.br, pesquisa web) rodam em threads; a interface recebe os resultados por fila + after().
 - O Copiloto não altera registros, não envia mensagens e não dá lances: as ações de tela abrem os diálogos já
   existentes, onde o usuário confirma.
 """
 
+import math
 import os
 import queue
 import threading
@@ -29,6 +30,14 @@ FUNDO_DICA = "#FFF7E6"
 BORDA_DICA = "#F2C46D"
 LARGURA_PAINEL = 360
 ALTURA_AVATAR = 96
+FLUTUACAO = 4              # px que o agente sobe/desce na animação
+SOMBRA = 10                # faixa da sombra elíptica sob o agente
+LEGENDA = 18               # linha da legenda "Copiloto IA" (menu expandido)
+SOMBRA_COR = "#0A1D33"
+LEGENDA_COR = "#9FB3C8"
+ANIM_MS = 50               # 20 quadros/s
+PERIODO_MS = 3200          # uma subida e descida a cada 3,2 s
+ALTURA_AVATAR_MENU = 128   # avatar no espaço livre do menu lateral (densidade Normal/Confortável)
 RODAPE = 30
 
 
@@ -71,55 +80,159 @@ class Copiloto:
         self.painel = None
         self._balao = None
         self._balao_id = None
-        self._arraste = None
-        self.img = carregar_avatar(48 if getattr(getattr(app, "layout", None), "atual", "") == "Compacto" else ALTURA_AVATAR)
-        self.img_mini = carregar_avatar(30, AZUL)
-        if self.img is not None:
-            self.avatar = tk.Label(app, image=self.img, bg=E.FUNDO, bd=0, cursor="hand2")
-        else:
-            self.avatar = tk.Label(app, text="🤖", font=(E.FONTE, 28), bg=E.FUNDO, fg=AZUL, cursor="hand2")
-        self.avatar.bind("<ButtonPress-1>", self._inicio_arraste)
-        self.avatar.bind("<B1-Motion>", self._arrastar)
-        self.avatar.bind("<ButtonRelease-1>", self._fim_arraste)
+        self._balao_top = None     # Toplevel do balão quando a tela está numa janela própria
+        self._imgs = {}            # cache de PhotoImage por altura
+        self._tela = None          # (módulo, etapa) da última tela vista: dica de tela só ao trocar
+        self._visitas = {}         # visitas por tela, para o rodízio das dicas de tela
+        self._dica_tela_id = None
+        self.img_mini = carregar_avatar(30, AZUL)   # cabeçalho do painel
+        self._tamanho = None
+        lat = getattr(app, "_lateral", None)
+        self._pai = lat if lat is not None else app
+        self._fundo = AZUL if lat is not None else E.FUNDO
+        # avatar "vivo": canvas com a imagem do agente (fundo transparente), sombra e legenda; flutua suavemente
+        self.avatar = tk.Canvas(self._pai, bg=self._fundo, bd=0, highlightthickness=0, cursor="hand2",
+                                width=1, height=1)
+        self._fase = 0.0
+        self._anim_ligada = CD.ligado("copiloto_animacao")   # lida uma vez (não consulta o banco a cada quadro)
+        self._hover = False
+        self._legenda = False
+        self.avatar.bind("<ButtonRelease-1>", lambda e: self.alternar())
         self.avatar.bind("<Button-3>", self._menu)
+        self.avatar.bind("<Enter>", lambda e: self._pairar(True))
+        self.avatar.bind("<Leave>", lambda e: self._pairar(False))
+        self._anim_id = E.agendar(app, ANIM_MS, self._animar)
         self.menu = tk.Menu(app, tearoff=0)
         self.menu.add_command(label="Abrir o Copiloto", command=self.abrir)
         self.menu.add_command(label="Minimizar", command=self.minimizar)
-        self.menu.add_command(label="Voltar à posição padrão", command=self.posicao_padrao)
         self.menu.add_command(label="Ocultar avatar", command=self.ocultar_avatar)
         self.menu.add_separator()
         self.menu.add_command(label="Configurações do Copiloto…", command=self.configurar)
         app.bind("<Configure>", self._janela_mudou, add="+")
+        if self._pai is not app:
+            self._pai.bind("<Configure>", lambda e: self._posicionar_se_visivel(), add="+")
         self._after_fila = E.agendar(app, 300, self._ler_fila)
         app.bind("<Destroy>", self._destruida, add="+")
         E.agendar(app, 800, self.atualizar_visibilidade)
 
     # ------------------------------------------------------------ posição e visibilidade
-    def _offset(self):
-        v = CD.obter("copiloto_posicao")
-        try:
-            dx, dy = (int(x) for x in v.split(","))
-            return dx, dy
-        except (ValueError, AttributeError):
-            return 18, RODAPE + 10
+    def _imagem(self, altura: int):
+        if altura not in self._imgs:
+            self._imgs[altura] = carregar_avatar(altura, self._fundo)
+        return self._imgs[altura]
+
+    def _alturas_possiveis(self):
+        """Alturas do avatar da maior para a menor, conforme o menu (recolhido/expandido) e a densidade."""
+        if getattr(self.app, "_lateral_recolhida", False):
+            return (40, 30)
+        if getattr(getattr(self.app, "layout", None), "atual", "") == "Compacto":
+            return (96, 72, 48, 30)
+        return (ALTURA_AVATAR_MENU, 96, 72, 48, 30)
+
+    def _espaco_livre(self):
+        """(topo, altura, largura) da área azul que sobra no menu lateral abaixo do botão Sair."""
+        lat = self._pai
+        ultimo = getattr(self.app, "bt_sair", None)
+        topo = 0
+        if ultimo is not None:
+            f = ultimo["frame"]
+            topo = f.winfo_y() + f.winfo_height()
+        return topo, max(0, lat.winfo_height() - topo), lat.winfo_width()
 
     def _posicionar_avatar(self):
-        dx, dy = self._offset()
-        w, h = self.app.winfo_width(), self.app.winfo_height()
-        aw = self.avatar.winfo_reqwidth()
-        ah = self.avatar.winfo_reqheight()
-        x = min(max(getattr(getattr(self.app, "_lateral", None), "winfo_width", lambda: 240)(), w - aw - dx), max(getattr(getattr(self.app, "_lateral", None), "winfo_width", lambda: 240)(), w - aw))
-        y = min(max(0, h - ah - dy), max(0, h - ah - RODAPE))
-        self.avatar.place(x=x, y=y)
-        self.avatar.lift()
+        """Centraliza o avatar no espaço livre do menu lateral (fixo; não é arrastável)."""
+        if self._pai is self.app:      # janela sem menu lateral (testes antigos): canto inferior direito
+            self._aplicar_tamanho(ALTURA_AVATAR)
+            aw, ah = self.avatar.winfo_reqwidth(), self.avatar.winfo_reqheight()
+            self.avatar.place(x=max(0, self.app.winfo_width() - aw - 18),
+                              y=max(0, self.app.winfo_height() - ah - RODAPE - 10))
+            tk.Misc.lift(self.avatar)
+            return
+        self._pai.update_idletasks()
+        topo, livre, largura = self._espaco_livre()
+        margem = 12
+        legenda = not getattr(self.app, "_lateral_recolhida", False)
+        extra = 2 * FLUTUACAO + SOMBRA + (LEGENDA if legenda else 0)
+        altura = next((a for a in self._alturas_possiveis() if a + extra + 2 * margem <= livre
+                       and self._largura_para(a) <= largura - 8), None)
+        if altura is None:             # menu sem espaço (janela muito baixa): o Copiloto segue no menu Configurações
+            self.avatar.place_forget()
+            self._fechar_balao()
+            return
+        self._aplicar_tamanho(altura, legenda)
+        aw, ah = self.avatar.winfo_reqwidth(), self.avatar.winfo_reqheight()
+        self.avatar.place(x=max(0, (largura - aw) // 2), y=topo + max(0, (livre - ah) // 2))
+        tk.Misc.lift(self.avatar)
         if self._balao is not None:
             self._posicionar_balao()
+
+    def _largura_para(self, altura: int) -> int:
+        img = self._imagem(altura)
+        return img.width() if img is not None else altura
+
+    def _aplicar_tamanho(self, altura: int, legenda: bool = False):
+        """Redesenha o avatar: imagem do agente, sombra elíptica e (menu expandido) a legenda "Copiloto IA"."""
+        if (altura, legenda) == (self._tamanho, self._legenda):
+            return
+        self._tamanho, self._legenda = altura, legenda
+        c = self.avatar
+        c.delete("all")
+        img = self._imagem(altura)
+        iw = img.width() if img is not None else altura
+        w = max(iw, 104 if legenda else 0)
+        h = altura + 2 * FLUTUACAO + SOMBRA + (LEGENDA if legenda else 0)
+        c.configure(width=w, height=h)
+        self._geo = (w, altura)
+        base = altura + 2 * FLUTUACAO + SOMBRA // 2
+        c.create_oval(0, 0, 0, 0, fill=SOMBRA_COR, outline="", tags="sombra")
+        if img is not None:
+            c.create_image(w // 2, FLUTUACAO + altura // 2, image=img, tags="agente")
+        else:
+            c.create_text(w // 2, FLUTUACAO + altura // 2, text="🤖", font=(E.FONTE, max(14, altura // 3)),
+                          fill="#C8D8E5" if self._fundo == AZUL else AZUL, tags="agente")
+        if legenda:
+            c.create_text(w // 2, base + SOMBRA // 2 + LEGENDA // 2, text="Copiloto IA", tags="legenda",
+                          font=(E.FONTE, 9), fill=LEGENDA_COR)
+        self._desenhar_quadro()
+
+    def _desenhar_quadro(self):
+        """Um quadro da flutuação: o agente sobe e desce em seno; a sombra encolhe quando ele sobe."""
+        if not self._tamanho:
+            return
+        w, altura = self._geo
+        if self._hover or not self._anim_ligada:
+            s = 1.0 if self._hover else 0.0           # ao passar o mouse, o agente "levanta" e para
+        else:
+            s = math.sin(self._fase)
+        cy = FLUTUACAO + altura // 2 - round(FLUTUACAO * s)
+        self.avatar.coords("agente", w // 2, cy)
+        base = altura + 2 * FLUTUACAO + SOMBRA // 2
+        raio = max(6, int(altura * (0.30 - 0.05 * s)))
+        self.avatar.coords("sombra", w // 2 - raio, base - 3, w // 2 + raio, base + 3)
+
+    def _animar(self):
+        try:
+            if self.avatar.winfo_ismapped():
+                self._fase = (self._fase + 2 * math.pi * ANIM_MS / PERIODO_MS) % (2 * math.pi)
+                self._desenhar_quadro()
+            self._anim_id = E.agendar(self.app, ANIM_MS if self.avatar.winfo_ismapped() else 500, self._animar)
+        except tk.TclError:
+            self._anim_id = None
+
+    def _pairar(self, dentro: bool):
+        self._hover = dentro
+        if self._legenda:
+            self.avatar.itemconfigure("legenda", fill=E.BRANCO if dentro else LEGENDA_COR)
+        self._desenhar_quadro()
+
+    def _posicionar_se_visivel(self):
+        if self.disponivel() and CD.ligado("copiloto_avatar"):
+            self._posicionar_avatar()
 
     def _janela_mudou(self, ev):
         if ev.widget is not self.app:
             return
-        if self.avatar.winfo_ismapped():
-            self._posicionar_avatar()
+        self._posicionar_se_visivel()
         if self.painel is not None and self.painel.winfo_ismapped():
             self._posicionar_painel()
 
@@ -135,43 +248,10 @@ class Copiloto:
         if not self.disponivel() and self.painel is not None:
             self.painel.place_forget()
 
-    def posicao_padrao(self):
-        CD.salvar("copiloto_posicao", "")
-        self._posicionar_avatar()
-
     def ocultar_avatar(self):
         CD.salvar("copiloto_avatar", False)
         self.atualizar_visibilidade()
         E.info(self.app, "Avatar oculto. Para mostrar de novo: Configurações › Copiloto IA.", "Copiloto")
-
-    def _inicio_arraste(self, ev):
-        self._arraste = (ev.x_root, ev.y_root, self.avatar.winfo_x(), self.avatar.winfo_y(), False)
-
-    def _arrastar(self, ev):
-        if not self._arraste:
-            return
-        x0, y0, ax, ay, moveu = self._arraste
-        dx, dy = ev.x_root - x0, ev.y_root - y0
-        if abs(dx) + abs(dy) > 4:
-            moveu = True
-        self._arraste = (x0, y0, ax, ay, moveu)
-        if moveu:
-            nx = min(max(getattr(getattr(self.app, "_lateral", None), "winfo_width", lambda: 240)(), ax + dx), self.app.winfo_width() - self.avatar.winfo_width())
-            ny = min(max(0, ay + dy), self.app.winfo_height() - self.avatar.winfo_height() - RODAPE)
-            self.avatar.place(x=nx, y=ny)
-            self._fechar_balao()
-
-    def _fim_arraste(self, _ev):
-        if not self._arraste:
-            return
-        moveu = self._arraste[4]
-        self._arraste = None
-        if moveu:
-            dx = self.app.winfo_width() - self.avatar.winfo_x() - self.avatar.winfo_width()
-            dy = self.app.winfo_height() - self.avatar.winfo_y() - self.avatar.winfo_height()
-            CD.salvar("copiloto_posicao", f"{dx},{dy}")
-        else:
-            self.alternar()
 
     def _menu(self, ev):
         self.menu.tk_popup(ev.x_root, ev.y_root)
@@ -180,8 +260,9 @@ class Copiloto:
     def contexto_mudou(self, modulo: str = None):
         """Chamado pela janela ao trocar de módulo, de licitação ou de item."""
         if modulo is not None:
-            if modulo not in CD.MODULOS:
-                return            # telas auxiliares (ex.: Configurações) não mudam o contexto
+            if modulo not in CD.MODULOS:   # telas auxiliares (ex.: Configurações) não mudam o contexto
+                self._tela_mudou(modulo, "")
+                return
             if modulo != self.modulo: self._fechar_balao()
             self.modulo = modulo
         try:
@@ -193,11 +274,52 @@ class Copiloto:
         if self.painel is not None and self.painel.winfo_ismapped():
             self.painel.lift()
             self.painel.atualizar_contexto()
+        elif self._tela_mudou(self.modulo, self.ctx.etapa):
+            pass                           # a dica da tela nova já foi agendada
         elif self.disponivel() and CD.ligado("copiloto_dicas") and CD.ligado("copiloto_avatar"):
             self.agendador.intervalo_s = CD.intervalo_dicas()
             d = self.agendador.proxima(self.dicas, time.monotonic())
             if d is not None:
                 self.mostrar_balao(d.texto)
+
+    def _tela_mudou(self, modulo: str, etapa: str) -> bool:
+        """Ao entrar numa tela nova, agenda a dica dela (ou um alerta do contexto, que tem prioridade).
+
+        Retorna True se a tela mudou. Cada tela tem dicas em rodízio: a cada visita aparece a seguinte."""
+        tela = (modulo, etapa or "")
+        if tela == self._tela:
+            return False
+        self._tela = tela
+        if self._dica_tela_id:
+            try:
+                self.app.after_cancel(self._dica_tela_id)
+            except tk.TclError:
+                pass
+            self._dica_tela_id = None
+        if not (CD.ligado("copiloto_dicas_tela") and CD.ligado("copiloto_avatar") and CD.ligado("copiloto_ativo")):
+            return True
+        if self.painel is not None and self.painel.winfo_ismapped():
+            return True
+        alerta = next((d for d in self.dicas if d.nivel == "alerta" and d.chave not in self.agendador.mostradas),
+                      None) if modulo == self.modulo else None
+        if alerta is not None:
+            self.agendador.mostradas.add(alerta.chave)
+            dica = alerta
+        else:
+            n = self._visitas.get(tela, 0)
+            self._visitas[tela] = n + 1
+            dica = CDI.dica_tela(modulo, etapa, n)
+        if dica is None:
+            return True
+        self.agendador.ultima = time.monotonic()   # dicas de dados esperam o intervalo depois desta
+
+        def mostrar():
+            self._dica_tela_id = None
+            if self._tela == tela and self.avatar.winfo_ismapped() and not (
+                    self.painel is not None and self.painel.winfo_ismapped()):
+                self.mostrar_balao(dica.texto)
+        self._dica_tela_id = E.agendar(self.app, 400, mostrar)   # espera a tela terminar de desenhar
+        return True
 
     def _item_atual(self):
         tv = getattr(self.app, "tv", None)
@@ -250,15 +372,29 @@ class Copiloto:
     # ------------------------------------------------------------ balão de dicas
     def mostrar_balao(self, texto: str, segundos: int = 12):
         self._fechar_balao()
-        b = tk.Frame(self.app, bg=E.BRANCO, highlightbackground=TEAL, highlightthickness=1, cursor="hand2")
+        janela = self._janela_sobreposta()
+        if janela is not None:         # tela aberta em janela própria (Portfólio, Despesas…): balão por cima dela
+            top = tk.Toplevel(janela)
+            top.overrideredirect(True)
+            try:
+                top.attributes("-topmost", True)
+            except tk.TclError:
+                pass
+            b = tk.Frame(top, bg=E.BRANCO, highlightbackground=TEAL, highlightthickness=1, cursor="hand2")
+            b.pack(fill="both", expand=True)
+        else:
+            top = None
+            b = tk.Frame(self.app, bg=E.BRANCO, highlightbackground=TEAL, highlightthickness=1, cursor="hand2")
         lb = tk.Label(b, text=texto, bg=E.BRANCO, fg=E.TEXTO, font=E.F_PEQUENA, wraplength=230, justify="left")
         lb.pack(side="left", padx=(10, 4), pady=8)
         x = tk.Label(b, text="✕", bg=E.BRANCO, fg=E.TEXTO_SUAVE, font=E.F_PEQUENA, cursor="hand2")
         x.pack(side="right", anchor="n", padx=(0, 6), pady=4)
-        for w in (b, lb):
-            w.bind("<Button-1>", lambda e: (self._fechar_balao(), self.abrir()))
+        for w in (b, lb):              # na janela sobreposta o painel ficaria atrás dela: só fecha o balão
+            w.bind("<Button-1>", (lambda e: self._fechar_balao()) if top is not None
+                   else (lambda e: (self._fechar_balao(), self.abrir())))
         x.bind("<Button-1>", lambda e: self._fechar_balao())
         self._balao = b
+        self._balao_top = top
         self._posicionar_balao()
         self._balao_id = self.app.after(segundos * 1000, self._fechar_balao)
 
@@ -266,11 +402,31 @@ class Copiloto:
         if self._balao is None or not self.avatar.winfo_ismapped():
             return
         self._balao.update_idletasks()
-        bw = self._balao.winfo_reqwidth()
-        x = max(getattr(getattr(self.app, "_lateral", None), "winfo_width", lambda: 240)(), self.avatar.winfo_x() - bw - 6)
-        y = max(0, self.avatar.winfo_y() + 8)
+        bw, bh = self._balao.winfo_reqwidth(), self._balao.winfo_reqheight()
+        ax = self.avatar.winfo_rootx() - self.app.winfo_rootx()
+        ay = self.avatar.winfo_rooty() - self.app.winfo_rooty()
+        if self._pai is self.app:      # avatar no canto direito: balão à esquerda dele
+            x = max(0, ax - bw - 6)
+        else:                          # avatar no menu lateral: balão logo à direita do menu
+            x = self._pai.winfo_width() + 8
+        y = min(max(0, ay + (self.avatar.winfo_height() - bh) // 2), max(0, self.app.winfo_height() - bh - RODAPE))
+        if getattr(self, "_balao_top", None) is not None:
+            self._balao_top.geometry(f"{bw}x{bh}+{self.app.winfo_rootx() + x}+{self.app.winfo_rooty() + y}")
+            self._balao_top.lift()
+            return
         self._balao.place(x=x, y=y)
         self._balao.lift()
+
+    def _janela_sobreposta(self):
+        """Janela de tela (Toplevel) aberta sobre a principal, se houver; None caso contrário."""
+        for w in reversed(self.app.winfo_children()):
+            try:
+                if isinstance(w, tk.Toplevel) and w is not getattr(self, "_balao_top", None) \
+                        and w.winfo_viewable() and not w.overrideredirect():
+                    return w
+            except tk.TclError:
+                continue
+        return None
 
     def _fechar_balao(self):
         if self._balao_id:
@@ -280,8 +436,12 @@ class Copiloto:
                 pass
             self._balao_id = None
         if self._balao is not None:
-            self._balao.destroy()
+            try:
+                (self._balao_top or self._balao).destroy()
+            except tk.TclError:
+                pass
             self._balao = None
+            self._balao_top = None
 
     # ------------------------------------------------------------ painel
     def _posicionar_painel(self):
@@ -302,7 +462,8 @@ class Copiloto:
         self.contexto_mudou()
         self._posicionar_painel()
         self.painel.atualizar_contexto()
-        self.avatar.place_forget()
+        if self._pai is self.app:      # no menu lateral o avatar fica visível (clique fecha/abre o painel)
+            self.avatar.place_forget()
         self.painel.focar()
 
     def minimizar(self):
@@ -320,6 +481,7 @@ class Copiloto:
         DialogoConfigCopiloto(self.app, ao_salvar=self._config_alterada).mostrar()
 
     def _config_alterada(self):
+        self._anim_ligada = CD.ligado("copiloto_animacao")
         self.agendador.intervalo_s = CD.intervalo_dicas()
         self.contexto_mudou()
 
@@ -698,8 +860,10 @@ class DialogoConfigCopiloto(E.Dialogo):
                   wraplength=560).pack(anchor="w", pady=(2, 10))
         self.v = {}
         for chave, rotulo in (("copiloto_ativo", "Ativar o Copiloto"),
-                              ("copiloto_avatar", "Mostrar o avatar flutuante"),
+                              ("copiloto_avatar", "Mostrar o avatar no menu lateral"),
                               ("copiloto_dicas", "Dicas automáticas (verificações locais, sem IA)"),
+                              ("copiloto_dicas_tela", "Dica de uso ao abrir cada tela"),
+                              ("copiloto_animacao", "Animação suave do avatar (flutuação)"),
                               ("copiloto_historico", "Guardar o histórico das conversas neste computador"),
                               ("copiloto_pesquisa_web", "Pesquisa de fornecedores na web (Claude; envia só a descrição do item)")):
             var = tk.BooleanVar(value=CD.ligado(chave))

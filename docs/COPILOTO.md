@@ -1,13 +1,18 @@
 # Copiloto AtivaLICITEI (versão 3.1)
 
-Assistente contextual com avatar flutuante. Ajuda nas cotações, na leitura do edital e na interpretação dos
+Assistente contextual com avatar no menu lateral. Ajuda nas cotações, na leitura do edital e na interpretação dos
 cálculos, sempre com validação humana.
 
 ## Onde fica
 
-- **Avatar**: canto inferior direito, acima do rodapé. Arquivo oficial `assets\copiloto_ia.png` (PNG com fundo
-  transparente). Clique: abre ou fecha o painel. Arrastar: muda a posição, que fica salva. Botão direito: abrir,
-  minimizar, voltar à posição padrão, ocultar e configurações.
+- **Avatar**: fixo no menu lateral azul, centralizado no espaço livre abaixo do botão Sair. O tamanho se ajusta ao
+  espaço: 128 px (densidade Normal/Confortável), 96 px (Compacto), 40 px com o menu recolhido; se a janela for baixa
+  demais para caber, o avatar some e o Copiloto continua em *Configurações › Copiloto IA*. Arquivo oficial
+  `assets\copiloto_ia.png` (PNG com fundo transparente). Clique: abre ou fecha o painel. Botão direito: abrir,
+  minimizar, ocultar e configurações. O balão de dicas aparece logo à direita do menu. O avatar flutua
+  suavemente (sombra e legenda *Copiloto IA*); a animação pode ser desligada nas configurações.
+- **Dica de cada tela**: ao abrir uma tela, o Copiloto mostra uma dica curta de uso dela (`copiloto_dicas.DICAS_TELA`,
+  por módulo e etapa, em rodízio a cada visita); um alerta do contexto tem prioridade. Config `copiloto_dicas_tela`.
 - **Painel**: dentro da janela principal, à direita. Mostra o **contexto em uso** (módulo, licitação e item), o
   principal **ponto de atenção** (com “Ver todas”), três **ações rápidas** do módulo, a conversa e o campo de
   pergunta.
