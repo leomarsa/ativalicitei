@@ -1,11 +1,7 @@
-"""Janela "Sobre o AtivaLICITEI" com o card "Apoie o AtivaLICITEI" (v3.3).
-
-Todas as informações (desenvolvedor, contatos, PIX, licença, textos) vêm de ``creditos.py``. A janela funciona
-offline: nada é baixado; os botões apenas abrem o navegador/cliente de e-mail ou copiam texto.
-Só existe uma janela Sobre por vez (``abrir``). Fecha com Fechar, ✕ ou ESC. Não lê nem altera registros do
-banco além da consulta da versão da estrutura (PRAGMA user_version).
-"""
+"""Diálogos Sobre e Apoie do AtivaLICITEI, com informações centralizadas em creditos.py."""
 import os
+from binascii import crc_hqx
+from unicodedata import normalize
 import tkinter as tk
 from tkinter import ttk
 
@@ -29,20 +25,20 @@ _instancia = None
 
 
 def abrir(master, versao: str, apoio: bool = False):
-    """Abre (ou traz para a frente) a janela Sobre. ``apoio=True`` destaca o card de contribuição."""
+    """Abre a janela Sobre ou a contribuição Pix, mantendo um único diálogo ativo."""
     global _instancia
     if _instancia is not None:
         try:
             if _instancia.winfo_exists():
-                _instancia.deiconify()
-                _instancia.lift()
-                _instancia.focus_set()
-                if apoio:
-                    _instancia.destacar_apoio()
-                return _instancia
+                if isinstance(_instancia, DialogoApoio) == apoio:
+                    _instancia.deiconify()
+                    _instancia.lift()
+                    _instancia.focus_set()
+                    return _instancia
+                _instancia.destroy()
         except tk.TclError:
             pass
-    _instancia = DialogoSobre(master, versao, apoio=apoio)
+    _instancia = DialogoApoio(master) if apoio else DialogoSobre(master, versao)
     return _instancia
 
 
@@ -74,6 +70,27 @@ def imagem(caminho: str, altura: int, fundo: str):
             return None
     except Exception:  # noqa: BLE001
         return None
+
+
+def cabecalho_marca(pai, titulo, tamanho=12):
+    """Identidade visual em uma faixa compacta para os diálogos institucionais."""
+    faixa = tk.Frame(pai, bg=BRANCO, padx=8, pady=6)
+    faixa.pack(fill="x")
+    logo = imagem(os.path.join(database.ASSETS_DIR, "logo_original.png"), 34, BRANCO)
+    avatar = imagem(os.path.join(database.ASSETS_DIR, "copiloto_ia.png"), 38, BRANCO)
+    if logo is not None:
+        marca = tk.Label(faixa, image=logo, bg=BRANCO)
+        marca.image = logo
+        marca.pack(side="left", padx=(0, 10))
+    if avatar is not None:
+        copiloto = tk.Label(faixa, image=avatar, bg=BRANCO)
+        copiloto.image = avatar
+        copiloto.pack(side="right", padx=(10, 0))
+    rotulo = tk.Label(faixa, text=titulo, bg=BRANCO, fg=AZUL, font=(E.FONTE, tamanho, "bold"),
+                        justify="center", wraplength=260)
+    rotulo.pack(fill="x", expand=True)
+    ttk.Separator(pai).pack(fill="x", padx=8, pady=(0, 6))
+    return rotulo
 
 
 def botao(pai, texto, comando, fundo=AZUL, frente=BRANCO, hover=AZUL_HOVER, borda=None, **kw):
@@ -118,15 +135,85 @@ class Link(tk.Label):
         self.bind("<Leave>", lambda e: self.configure(font=fonte))
 
 
+def pix_copia_e_cola(chave, recebedor, cidade):
+    """Payload estático BR Code, com valor definido pelo pagador."""
+    def campo(codigo, valor):
+        return f"{codigo}{len(valor.encode('utf-8')):02d}{valor}"
+
+    def texto(valor, limite):
+        return normalize("NFKD", valor).encode("ascii", "ignore").decode()[:limite]
+
+    conta = campo("00", "br.gov.bcb.pix") + campo("01", chave)
+    payload = "".join((
+        campo("00", "01"), campo("26", conta), campo("52", "0000"), campo("53", "986"),
+        campo("58", "BR"), campo("59", texto(recebedor, 25)), campo("60", texto(cidade, 15)),
+        campo("62", campo("05", "***")), "6304",
+    ))
+    return f"{payload}{crc_hqx(payload.encode('utf-8'), 0xFFFF):04X}"
+
+
+class DialogoApoio(E.Dialogo):
+    """Contribuição Pix, com QR Code desenhado localmente pelo ReportLab."""
+
+    def __init__(self, master):
+        from reportlab.graphics.barcode.qrencoder import QRCode, QRErrorCorrectLevel
+
+        super().__init__(master, creditos.APOIO_TITULO, 560, 480)
+        self.configure(bg=BRANCO)
+        corpo = E.QuadroRolavel(self, fundo=BRANCO, horizontal=False)
+        corpo.pack(fill="both", expand=True)
+        painel = corpo.interior
+        cabecalho_marca(painel, creditos.APOIO_TITULO)
+        convite = tk.Label(painel, text=creditos.APOIO_CONVITE, bg=BRANCO, fg=E.TEXTO,
+                           font=E.F_NORMAL, justify="center", wraplength=480)
+        convite.pack(padx=10, pady=(2, 6))
+        def ajustar_convite(evento):
+            if evento.width <= 1:
+                return
+            largura = max(120, min(480, evento.width - 24))
+            if int(convite.cget("wraplength")) != largura:
+                convite.configure(wraplength=largura)
+        painel.bind("<Configure>", ajustar_convite, add="+")
+        qr = QRCode(None, QRErrorCorrectLevel.M)
+        qr.addData(pix_copia_e_cola(creditos.PIX, creditos.PIX_BENEFICIARIO, creditos.PIX_CIDADE))
+        qr.make()
+        escala, margem = 4, 4
+        lado = (qr.getModuleCount() + 2 * margem) * escala
+        self.qr_pix = tk.Canvas(painel, width=lado, height=lado, bg="white", highlightthickness=0)
+        self.qr_pix.pack(pady=(8, 4))
+        for linha, modulos in enumerate(qr.modules, start=margem):
+            for coluna, ativo in enumerate(modulos, start=margem):
+                if ativo:
+                    x, y = coluna * escala, linha * escala
+                    self.qr_pix.create_rectangle(x, y, x + escala, y + escala, fill="black", width=0)
+        tk.Label(painel, text=creditos.PIX_BENEFICIARIO, bg=BRANCO, fg=AZUL,
+                 font=E.F_NEGRITO).pack()
+        tk.Label(painel, text="Chave Pix (e-mail)", bg=BRANCO, fg=SUAVE,
+                 font=E.F_PEQUENA).pack(pady=(8, 2))
+        self.var_pix = tk.StringVar(self, value=creditos.PIX)
+        self.chave_pix = ttk.Entry(painel, textvariable=self.var_pix, state="readonly", justify="center", width=30)
+        self.chave_pix.pack(pady=(0, 10))
+        self.update_idletasks()
+        self._dimensoes = (560, painel.winfo_reqheight() + 12)
+        self.mostrar()
+
+    def destroy(self):
+        global _instancia
+        if _instancia is self:
+            _instancia = None
+        super().destroy()
+
+    fechar = destroy
+
+
 class DialogoSobre(E.Dialogo):
     """Sobre o AtivaLICITEI + Apoie o AtivaLICITEI (modal, instância única)."""
 
-    def __init__(self, master, versao: str, apoio: bool = False):
+    def __init__(self, master, versao: str):
         super().__init__(master, "Sobre o AtivaLICITEI", 700, 465)
         self.versao = versao
         self.configure(bg=BRANCO)
         self.minsize(520, 360)
-        self._imagens = []
         self._aviso_id = None
         self.protocol("WM_DELETE_WINDOW", self.fechar)
         self.bind("<Escape>", lambda e: self.fechar())
@@ -144,8 +231,6 @@ class DialogoSobre(E.Dialogo):
                  bg=BRANCO, fg=SUAVE, font=E.F_PEQUENA).pack(anchor="w", pady=(10, 0))
         self._ajustar_altura()
         self.mostrar()
-        if apoio:
-            self.after(60, self.destacar_apoio)
 
     # ------------------------------------------------------------------ estrutura
     def _cabecalho(self):
@@ -174,17 +259,9 @@ class DialogoSobre(E.Dialogo):
         tk.Label(esq, text=creditos.APOIO_RODAPE, bg=BRANCO, fg=SUAVE, font=E.F_NORMAL).pack(side="left")
 
     def _identidade(self, pai):
-        topo = tk.Frame(pai, bg=BRANCO)
-        topo.pack(fill="x", pady=(2, 4))
-        logo = imagem(os.path.join(database.ASSETS_DIR, "logo_original.png"), 45, BRANCO)
-        if logo is not None:
-            self._imagens.append(logo)
-            tk.Label(topo, image=logo, bg=BRANCO).pack(side="left", padx=(0,14))
-        info = tk.Frame(topo, bg=BRANCO)
-        info.pack(side="left", fill="both", expand=True)
-        self.lb_versao = tk.Label(info, text=f"AtivaLICITEI {self.versao}", bg=BRANCO, fg=AZUL, font=(E.FONTE,16,"bold"))
-        self.lb_versao.pack(anchor="w")
-        tk.Label(info, text="Gestão de licitações e cotações públicas", bg=BRANCO, fg=SUAVE, font=E.F_PEQUENA).pack(anchor="w")
+        self.lb_versao = cabecalho_marca(pai, f"AtivaLICITEI {self.versao}", tamanho=11)
+        info = tk.Frame(pai, bg=BRANCO)
+        info.pack(fill="x", padx=8)
         tk.Label(info, text=creditos.SELO, bg=BRANCO, fg=PETROLEO, font=E.F_NEGRITO).pack(anchor="w", pady=(3,0))
         self.lb_banco = tk.Label(info, text=f"Banco de dados: versão {versao_banco()}", bg=BRANCO, fg=SUAVE, font=E.F_PEQUENA)
         self.lb_banco.pack(anchor="w")
@@ -274,20 +351,6 @@ class DialogoSobre(E.Dialogo):
             self._avisar(f"✓  {creditos.COMPARTILHADO}")
         else:
             self._avisar(f"Não foi possível copiar. Endereço: {creditos.GITHUB}")
-
-    def destacar_apoio(self):
-        """Rola até o card de apoio, dá foco ao botão do PIX e realça a borda por alguns instantes."""
-        try:
-            self.update_idletasks()
-            total = max(1, self.rolagem.interior.winfo_reqheight())
-            y = self.card_apoio.winfo_y() + self.card_apoio.master.winfo_y()
-            self.rolagem.canvas.yview_moveto(max(0.0, min(1.0, (y - 8) / total)))
-            self.bt_pix.focus_set()
-            self.card_apoio.configure(highlightbackground=VERDE, highlightcolor=VERDE)
-            self.after(1800, lambda: self.card_apoio.winfo_exists() and self.card_apoio.configure(
-                highlightbackground=BORDA_APOIO, highlightcolor=BORDA_APOIO))
-        except tk.TclError:
-            pass
 
     def fechar(self):
         global _instancia

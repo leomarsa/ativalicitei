@@ -32,16 +32,14 @@ import threading
 from datetime import datetime, timedelta
 from logging.handlers import RotatingFileHandler
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-if BASE_DIR not in sys.path:
-    sys.path.insert(0, BASE_DIR)
+from paths import get_data_dir
 
 import automacao  # noqa: E402
 import automacao_dados as A  # noqa: E402
 import database  # noqa: E402
 
 VERSAO = "2.7"
-LOG_DIR = os.path.join(BASE_DIR, "logs")
+LOG_DIR = str(get_data_dir() / "logs")
 TRAVA = "worker"
 TTL_TRAVA_S = 150
 BATIMENTO_S = 30

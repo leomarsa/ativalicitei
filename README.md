@@ -19,6 +19,12 @@
 **Quer apenas usar o AtivaLICITEI?** Veja como [baixar o instalador para Windows](#instalação-windows).
 
 
+## Novidades da 3.4.0
+
+O Portfólio reúne produtos, serviços e fornecedores. O Radar usa as fichas ativas para localizar itens de editais. O Mapa de cotação vincula as ofertas e a tela Viabilidade permite escolher a licitação e gerar um parecer com IA.
+
+Consulte [Portfólio e Viabilidade](docs/PORTFOLIO.md) e o [histórico de versões](CHANGELOG.md).
+
 ## Sobre o projeto
 
 O **AtivaLICITEI** centraliza a busca de oportunidades, a cotação de fornecedores, a composição de custos e a análise de viabilidade econômica das licitações públicas brasileiras. Foi desenvolvido para apoiar empresas que precisam decidir quais itens disputar, quanto investir e até onde negociar sem comprometer sua rentabilidade.

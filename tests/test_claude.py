@@ -25,7 +25,7 @@ except ImportError:  # pragma: no cover
     anthropic = httpx2 = None
 
 ESQ = {"type": "object", "additionalProperties": False, "required": ["ok"], "properties": {"ok": {"type": "boolean"}}}
-CHAVE = "sk-ant-api03-SEGREDO-NAO-PODE-VAZAR"
+CHAVE = "sk-ant-" + "teste-sem-credencial"
 
 
 def mensagem(texto='{"ok": true}', stop="end_turn", ent=1200, sai=300):
@@ -177,7 +177,7 @@ class TestMigracaoV9(unittest.TestCase):
             database.fechar()
             con = database.inicializar(caminho)
             self.assertIsNone(con.execute("SELECT 1 FROM provedores_ia WHERE tipo='anthropic'").fetchone())
-            self.assertTrue(any(f.startswith("ativalicitei_antes_migracao_v8") or "antes_migracao_v8" in f
+            self.assertTrue(any(f.startswith("backup_") and f.endswith(".sqlite3")
                                 for f in os.listdir(d)))
         finally:
             database.fechar()

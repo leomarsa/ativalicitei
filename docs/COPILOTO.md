@@ -60,3 +60,9 @@ Perguntas livres que não correspondem a uma ação vão para a IA como pergunta
 ## Testes
 
 `tests/test_copiloto.py` (sem interface, sem rede, IA falsa) e `tests/test_interface_copiloto.py` (tkinter + display).
+
+## Fluxo contextual de cotação
+
+Ao copiar uma licitação do Radar, o Copiloto registra um diagnóstico local com os itens selecionados. Em Cotações, use as ações do item para buscar fornecedores, comparar propostas e conferir pendências. Em Resumo financeiro, use **Parecer técnico final** após salvar as alterações. O diagnóstico usa o motor financeiro local e a análise textual usa o provedor de IA habilitado.
+
+Digite `Memorizar: confirmar garantia de 36 meses` para guardar uma orientação no item ou na licitação em uso. Use `Memorizar global:` para preferências gerais. As notas são guardadas no histórico local e podem integrar o contexto enviado ao provedor habilitado. O histórico de cotações também alimenta a busca por fornecedores de itens semelhantes.

@@ -8,10 +8,11 @@ GITHUB = "https://github.com/leomarsa/ativalicitei"
 PIX = EMAIL
 PIX_TIPO = "E-mail"
 PIX_BENEFICIARIO = DESENVOLVEDOR
+PIX_CIDADE = "CUIABA"
 SITE = GITHUB
 SITE_CURTO = "github.com/leomarsa/ativalicitei"
 DOCUMENTACAO = f"{GITHUB}/tree/main/docs"
-VERSOES = f"{GITHUB}/blob/main/CHANGELOG.md"
+VERSOES = f"{GITHUB}/releases"
 LICENCA = "MIT"
 ANO = 2026
 COPYRIGHT = f"© {ANO} {DESENVOLVEDOR}"
@@ -26,6 +27,12 @@ APOIO_MENSAGEM = (
     "de empresas em licitações públicas.\n\n"
     "Se este sistema ajuda sua empresa, considere contribuir voluntariamente com sua manutenção, evolução "
     "e desenvolvimento de novas funcionalidades.")
+APOIO_CONVITE = (
+    "O AtivaLICITEI é gratuito. Se ele ajuda você a encontrar oportunidades e organizar suas cotações, "
+    "considere apoiar o desenvolvimento do projeto.\n\n"
+    "Sua contribuição ajuda a manter o sistema atualizado e a desenvolver novas funcionalidades. "
+    "O apoio é voluntário e qualquer valor é bem-vindo."
+)
 APOIO_CHAMADA = "Apoie com qualquer valor via PIX."
 APOIO_RODAPE = "Contribuição voluntária • O sistema continua gratuito."
 APOIO_TOOLTIP = "Ajude a manter o AtivaLICITEI gratuito"

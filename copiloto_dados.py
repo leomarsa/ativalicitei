@@ -130,6 +130,28 @@ def historico(limite: int = 60) -> list:
     return [dict(r) for r in reversed(linhas)]
 
 
+def historico_contexto(ctx, limite=30):
+    # Radar não possui coluna de controle do edital no histórico legado: não reutilizar conversas de outros editais.
+    if ctx.modulo == "radar": return []
+    linhas=database.conexao().execute("SELECT * FROM copiloto_mensagens WHERE modulo=? AND licitacao_id IS ? AND item_id IS ? ORDER BY id DESC LIMIT ?",(ctx.modulo,ctx.lic_id,ctx.item_id,int(limite))).fetchall()
+    return [dict(r) for r in reversed(linhas)]
+
+
+def memorizar(texto, ctx, global_=False):
+    """Nota explícita do usuário; usa o histórico local existente, sem treinamento remoto."""
+    if not ligado("copiloto_historico"): return False
+    registrar_mensagem("usuario",texto[:1000],"memoria",None if global_ else ctx.lic_id,None if global_ else ctx.item_id,"memoria_usuario")
+    return True
+
+
+def memoria_contexto(ctx, limite=12, todos_itens=False):
+    if not ligado("copiloto_historico"): return []
+    filtro = "" if todos_itens else " AND (item_id IS NULL OR item_id=?)"
+    params = (ctx.lic_id,) if todos_itens else (ctx.lic_id,ctx.item_id)
+    linhas=database.conexao().execute("SELECT texto,licitacao_id,item_id FROM copiloto_mensagens WHERE origem='memoria_usuario' AND (licitacao_id IS NULL OR (licitacao_id=?"+filtro+")) ORDER BY id DESC LIMIT ?",(*params,int(limite))).fetchall()
+    return [{"escopo":"geral" if r["licitacao_id"] is None else "item" if r["item_id"] else "licitação", "nota":r["texto"]} for r in linhas]
+
+
 def limpar_historico() -> int:
     con = database.conexao()
     with con:

@@ -12,13 +12,14 @@ import tkinter as tk
 from datetime import datetime
 from tkinter import filedialog, font as tkfont, messagebox, ttk
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-if BASE_DIR not in sys.path:
-    sys.path.insert(0, BASE_DIR)
+from paths import get_data_dir, resource_path
+
+BASE_DIR = str(get_data_dir(criar=False))
 
 import analise_ia
 import creditos  # noqa: E402
 import dashboard  # noqa: E402
+from radar_versao import RadarVersao
 import despesas  # noqa: E402
 import logistica  # noqa: E402
 import radar  # noqa: E402
@@ -35,8 +36,8 @@ import mapa_cotacao_ui as MCU  # noqa: E402
 import relatorios  # noqa: E402
 from calculos import ErroValor, ZERO, de_db, fmt_moeda, fmt_pct, fmt_qtd, para_campo, resumir_licitacao  # noqa: E402
 
-VERSAO = "3.3"
-LOG = os.path.join(BASE_DIR, "database", "erros.log")
+VERSAO = "3.4.0"
+LOG = os.path.join(BASE_DIR, "logs", "erros.log")
 
 # Ícones (fonte Segoe MDL2 Assets do Windows; símbolos simples como alternativa)
 ICONES_MDL2 = {"visao": "", "licitacoes": "", "fornecedores": "", "cotacoes": "",
@@ -96,6 +97,8 @@ def abrir_no_sistema(caminho):
 
 
 class App(tk.Tk):
+    versao = VERSAO
+
     def __init__(self):
         super().__init__()
         self.withdraw()
@@ -120,6 +123,7 @@ class App(tk.Tk):
         self._selecao_atual = None
         self._trocando = False
 
+        self.radar_versao = RadarVersao(self, self.versao)
         self._montar_menu()
         self._montar_layout()
         self._atualizar_lateral()
@@ -150,13 +154,13 @@ class App(tk.Tk):
     def _definir_icone(self):
         """Ícone da janela e da barra de tarefas (símbolo do logotipo)."""
         try:
-            png = os.path.join(BASE_DIR, "assets", "icone.png")
+            png = resource_path("assets/icone.png")
             if os.path.exists(png):
-                self._icone = tk.PhotoImage(file=png)
+                self._icone = tk.PhotoImage(file=str(png))
                 self.iconphoto(True, self._icone)
-            ico = os.path.join(BASE_DIR, "assets", "icone.ico")
+            ico = resource_path("assets/icone.ico")
             if sys.platform.startswith("win") and os.path.exists(ico):
-                self.iconbitmap(default=ico)
+                self.iconbitmap(default=str(ico))
         except tk.TclError:
             pass
 
@@ -202,8 +206,8 @@ class App(tk.Tk):
         m.add_cascade(label="Licitações", menu=lic)
 
         forn = tk.Menu(m, tearoff=0)
-        forn.add_command(label="Cadastro de fornecedores…", command=self.abrir_fornecedores)
-        m.add_cascade(label="Fornecedores", menu=forn)
+        forn.add_command(label="Abrir Portfólio", command=self.abrir_portfolio)
+        m.add_cascade(label="Portfólio", menu=forn)
 
         rel = tk.Menu(m, tearoff=0)
         rel.add_command(label="Exportar cotação completa (Excel)", command=self.exportar_excel, accelerator="Ctrl+E")
@@ -230,6 +234,7 @@ class App(tk.Tk):
             dens.add_command(label=modo, command=lambda m=modo: self.layout.escolher(m))
         cfg.add_cascade(label="Densidade visual", menu=dens)
         cfg.add_separator()
+        cfg.add_command(label="Verificar nova versão", command=lambda: self.radar_versao.verificar(manual=True))
         cfg.add_command(label="Sobre o AtivaLICITEI", command=self.sobre)
         cfg.add_command(label="Apoie o projeto…", command=lambda: self.sobre(apoio=True))
         m.add_cascade(label="Configurações", menu=cfg)
@@ -306,6 +311,7 @@ class App(tk.Tk):
         self.painel.abas_sem_edicao = (str(self.aba_lista_mapa), str(self.aba_resumo_mapa))
         nb.select(self.aba_lista_mapa)
         self.painel._aba_alterada()
+        nb.bind("<<NotebookTabChanged>>", lambda e: self.copiloto.contexto_mudou() if getattr(self,"copiloto",None) and self.area.winfo_ismapped() else None, add="+")
 
         # ---- barra de status
         self.rodape = RodapeGlobal(self)
@@ -350,15 +356,15 @@ class App(tk.Tk):
         for chave, rotulo, acao in (("dashboard", "Dashboard", self.abrir_dashboard),
                                     ("radar", "Radar Licitei", self.abrir_radar),
                                     ("licitacoes", "Licitações", lambda: self._popup("licitacoes")),
-                                    ("fornecedores", "Fornecedores", self.abrir_fornecedores),
+                                    ("fornecedores", "Portfólio", self.abrir_portfolio),
                                     ("cotacoes", "Cotações", self._abrir_lista_mapa),
                                     ("despesas", "Despesas", lambda: self._popup("despesas")),
-                                    ("ia", "Análise IA", lambda: self.abrir_analise("diagnostico")),
+                                    ("ia", "Viabilidade", lambda: self.abrir_analise("diagnostico")),
                                     ("relatorios", "Relatórios", lambda: self._popup("relatorios")),
                                     ("automacoes", "Automações", self.abrir_automacoes),
                                     ("whatsapp", "WhatsApp Connect", self.abrir_whatsapp),
                                     ("config", "Configurações", self.configuracoes)):
-            if chave in ("cotacoes", "despesas", "ia"):  # telas que trabalham sobre o mapa de cotação
+            if chave in ("cotacoes", "despesas"):  # telas que trabalham sobre o mapa de cotação
                 acao = (lambda a: lambda: (self._mostrar_mapa(), a()))(acao)
             self.nav[chave] = self._botao_nav(lat, chave, rotulo, acao)
         # Agente de IA e Histórico continuam acessíveis pela Central de Automações e pelo menu Configurações
@@ -513,7 +519,8 @@ class App(tk.Tk):
         self.tv.bind("<Return>", lambda e: self.editar_item())
         self.tv.bind("<Delete>", lambda e: self.excluir_item())
         self.tv.bind("<Button-3>", self._menu_contexto)
-        self.editor = MCU.EditorCelula(self.tv, self._valor_celula, self._opcoes_fornecedor, self._salvar_celula)
+        self.editor = MCU.EditorCelula(self.tv, self._valor_celula, self._opcoes_fornecedor, self._salvar_celula,
+                                      colunas=("c1", "c2", "c3"))
         self.dica = MCU.DicaTabela(self.tv, self._texto_dica)
         self._aplicar_visao()
 
@@ -965,10 +972,18 @@ class App(tk.Tk):
         """Licitação criada pelo Radar: abre no mapa de cotação, pronta para as 3 cotações."""
         self._mostrar_mapa()
         self.carregar_licitacoes(lid)
+        self._abrir_lista_mapa()
         lic = licitacoes.obter(lid) or {}
         E.info(self, f"Licitação {lic.get('numero', '')} criada com {len(self.itens)} item(ns).\n\n"
                      "Preencha as cotações dos 3 fornecedores de cada item. Custos, despesas, logística, margens e "
                      "limite de lance são calculados somente sobre os itens selecionados.", "Criar Licitação e Cotar")
+
+        if getattr(self,"copiloto",None) and self.copiloto.disponivel():
+            self.copiloto.contexto_mudou("cotacoes")
+            import copiloto_acoes as AC
+            self.copiloto.responder(AC.texto_parecer(self.copiloto.ctx))
+            if not (self.copiloto.painel and self.copiloto.painel.winfo_ismapped()) and self.copiloto.avatar.winfo_ismapped():
+                self.copiloto.mostrar_balao("Licitação copiada. Abra o Copiloto para conferir o diagnóstico inicial e planejar as cotações.")
 
     def editar_licitacao(self):
         if self._exige_licitacao():
@@ -993,6 +1008,11 @@ class App(tk.Tk):
         licitacoes.JanelaLicitacoes(self, ao_alterar=lambda lid=None: self.carregar_licitacoes(self.lic_id),
                                     ao_abrir=self.abrir_licitacao, resumo_func=self.resumo_de)
 
+    def abrir_portfolio(self):
+        import portfolio_ui
+
+        portfolio_ui.JanelaPortfolio(self, ao_alterar=self.recarregar_itens)
+
     def abrir_fornecedores(self):
         fornecedores.JanelaFornecedores(self, ao_alterar=lambda: self.recarregar_itens())
 
@@ -1012,7 +1032,10 @@ class App(tk.Tk):
         if not iid:
             return
         col = self.editor.coluna_em(ev.x)
-        if col in MCU.EDITAVEIS:
+        if col in ("f1", "f2", "f3"):
+            self.painel.nb.select(self.painel.q_portfolio)
+            return "break"
+        if col in self.editor.colunas:
             if self.painel.alterado and self.painel.item and str(self.painel.item["id"]) != iid:
                 if not self._confirmar_descarte():
                     return
@@ -1059,8 +1082,8 @@ class App(tk.Tk):
                                                        MCU.ler_preco(atual) == preco):
                     return True
                 if preco is not None and not it["cotacoes"][pos - 1]["fornecedor_nome"].strip():
-                    E.erro(self, f"Informe primeiro o Fornecedor {pos} deste item.", "Fornecedor obrigatório")
-                    return "fornecedor"
+                    E.info(self, "Adicione uma oferta na aba Portfólio antes de informar o preço.", "Mapa de cotação")
+                    return False
                 kw = {"preco": preco}
             alvos = [it["id"]]
             g = self.grupos.get(it["id"])
@@ -1105,7 +1128,7 @@ class App(tk.Tk):
         if nome in ("f1", "c1", "f2", "c2", "f3", "c3"):
             c = it["cotacoes"][int(nome[1]) - 1]
             if c["preco_unit"] is None and not c["fornecedor_nome"]:
-                return "Sem cotação. Duplo clique para informar fornecedor e preço (Tab avança)."
+                return "Sem cotação. Use a aba Portfólio para adicionar uma oferta."
             linhas = [f"{c['fornecedor_nome'] or 'Fornecedor ' + nome[1]}: {fmt_moeda(c['preco_unit'])} (unit.)"]
             for k, rot in (("marca", "Marca"), ("modelo", "Modelo"), ("prazo_entrega", "Prazo de entrega"),
                            ("condicao_pagamento", "Pagamento"), ("garantia", "Garantia")):
@@ -1249,21 +1272,32 @@ class App(tk.Tk):
         self.after(300, lambda: self._marcar_nav("cotacoes"))
 
     def abrir_analise(self, aba="diagnostico", com_chatgpt=False):
-        if not self._exige_licitacao() or not self._confirmar_descarte():
+        if not self._confirmar_descarte():
+            return
+        disponiveis = licitacoes.listar()
+        if not disponiveis:
+            E.info(self, "Copie uma licitação do Radar para começar a análise de viabilidade.")
             return
         self._marcar_nav("ia")
         janela = analise_ia.JanelaAnaliseIA(self, self.lic_id, aba=aba, com_chatgpt=com_chatgpt,
-                                            ao_alterar=lambda: self.recarregar_itens())
+                                            ao_alterar=self.recarregar_itens, disponiveis=disponiveis)
         janela.bind("<Destroy>", lambda e: self._marcar_nav("cotacoes") if e.widget is janela else None)
 
     def aplicar_percentuais(self):
         if self._exige_licitacao() and self._confirmar_descarte():
             DialogoPercentuais(self, aplicar_em=self.lic_id, ao_salvar=self._apos_config)
 
-    def configuracoes(self):
+    def configuracoes(self, aba="geral"):
+        janela = DialogoPercentuais(self, ao_salvar=self._apos_config, aba=aba)
         self._marcar_nav("config")
-        DialogoPercentuais(self, ao_salvar=self._apos_config)
-        self.after(300, lambda: self._marcar_nav("cotacoes"))
+
+        def ao_fechar(evento):
+            if evento.widget is janela:
+                self._marcar_nav("cotacoes")
+                if getattr(self, "dashboard", None) is not None and self.dashboard.winfo_exists():
+                    self.dashboard.atualizar_aviso_configuracao()
+
+        janela.bind("<Destroy>", ao_fechar)
 
     def seguranca_credenciais(self):
         import credenciais_ui
@@ -1337,7 +1371,7 @@ class App(tk.Tk):
         E.info(self, f"Backup gerado com sucesso:\n{caminho}", "Backup")
 
     def sobre(self, apoio: bool = False):
-        """Janela Sobre (instância única); apoio=True destaca o card "Apoie o AtivaLICITEI"."""
+        """Abre Sobre ou a tela dedicada de contribuição Pix."""
         import sobre_ui
         return sobre_ui.abrir(self, VERSAO, apoio=apoio)
 
@@ -1475,29 +1509,43 @@ class RodapeGlobal(tk.Frame):
 class DialogoPercentuais(E.Dialogo):
     """Configurações (abas Geral e Inteligência Artificial) ou aplicação em massa de percentuais."""
 
-    def __init__(self, master, aplicar_em=None, ao_salvar=None):
+    def __init__(self, master, aplicar_em=None, ao_salvar=None, *, aba="geral"):
         titulo = "Aplicar percentuais a todos os itens" if aplicar_em else "Configurações"
-        super().__init__(master, titulo, 620 if aplicar_em else 1240, 420 if aplicar_em else 780)
+        super().__init__(master, titulo, 620 if aplicar_em else 960, 420 if aplicar_em else 620)
+        self.columnconfigure(0, weight=1)
+        self.rowconfigure(1, weight=1)
         self.aplicar_em, self.ao_salvar = aplicar_em, ao_salvar
         self.aba_ia = None
-        self.v = {k: tk.StringVar() for k in ("impostos_padrao", "margem_padrao", "margem_minima_padrao", "empresa",
+        self.v = {k: tk.StringVar() for k in ("impostos_padrao", "margem_padrao", "margem_minima_padrao",
                                                "lance_margem_ideal", "lance_margem_competitivo",
                                                "margem_minima_referencia")}
         if aplicar_em:
             corpo = ttk.Frame(self, padding=18)
-            corpo.pack(fill="both", expand=True)
+            corpo.grid(row=1, column=0, sticky="nsew")
         else:
+            ttk.Label(self, text=titulo, style="Titulo.TLabel").grid(
+                row=0, column=0, sticky="w", padx=16, pady=(12, 8))
             nb = ttk.Notebook(self)
-            nb.pack(fill="both", expand=True, padx=12, pady=(12, 0))
-            q = E.QuadroRolavel(nb)
-            nb.add(q, text="  Geral  ")
-            corpo = q.interior
-            self.aba_ia = analise_ia.AbaConfigIA(nb)
-            nb.add(self.aba_ia, text="  Inteligência Artificial  ")
-            import credenciais_ui   # v3.2
-            nb.add(credenciais_ui.AbaCredenciais(nb), text="  Segurança e Credenciais  ")
+            nb.grid(row=1, column=0, sticky="nsew", padx=16)
+            geral = E.QuadroRolavel(nb, horizontal=False)
+            emitente = E.QuadroRolavel(nb)
+            ia = E.QuadroRolavel(nb)
+            seguranca = E.QuadroRolavel(nb)
+            nb.add(geral, text="Geral")
+            nb.add(emitente, text="Emitente")
+            self.form_emitente = logistica.FormEmitente(emitente.interior)
+            self.form_emitente.pack(fill="x")
+            nb.add(ia, text="Inteligência Artificial")
+            nb.add(seguranca, text="Segurança e Credenciais")
+            corpo = geral.interior
+            self.aba_ia = analise_ia.AbaConfigIA(ia.interior)
+            self.aba_ia.pack(fill="x")
+            import credenciais_ui
+            aba_credenciais = credenciais_ui.AbaCredenciais(seguranca.interior)
+            aba_credenciais.pack(fill="x")
+            nb.select({"emitente": emitente, "ia": ia, "seguranca": seguranca}.get(aba, geral))
         corpo.columnconfigure(1, weight=1)
-        ttk.Label(corpo, text=titulo if aplicar_em else "Percentuais padrão e empresa",
+        ttk.Label(corpo, text=titulo if aplicar_em else "Percentuais padrão",
                   style="Titulo.TLabel").grid(row=0, column=0, columnspan=2, sticky="w")
         if aplicar_em:
             texto = ("Os percentuais informados serão gravados em TODOS os itens da licitação ativa.\n"
@@ -1505,18 +1553,17 @@ class DialogoPercentuais(E.Dialogo):
         else:
             texto = ("Percentuais padrão usados ao cadastrar novos itens (deixe em branco para não preencher).\n"
                      "Eles não alteram itens já cadastrados.")
-        ttk.Label(corpo, text=texto, style="Suave.TLabel").grid(row=1, column=0, columnspan=2, sticky="w", pady=(4, 12))
+        ttk.Label(corpo, text=texto, style="Suave.TLabel", wraplength=720, justify="left").grid(
+            row=1, column=0, columnspan=2, sticky="w", pady=(4, 12))
         E.campo(corpo, 2, 0, "Impostos sobre faturamento (%)", self.v["impostos_padrao"], 12, sticky="w")
         E.campo(corpo, 3, 0, "Margem de lucro desejada (%)", self.v["margem_padrao"], 12, sticky="w")
         E.campo(corpo, 4, 0, "Margem mínima aceitável (%)", self.v["margem_minima_padrao"], 12, sticky="w")
         if not aplicar_em:
-            E.campo(corpo, 5, 0, "Empresa (relatórios)", self.v["empresa"], 36)
             ttk.Label(corpo, text="Estratégia de lances (administrador)", style="Titulo.TLabel").grid(
                 row=6, column=0, columnspan=2, sticky="w", pady=(18, 0))
-            ttk.Label(corpo, style="Suave.TLabel", wraplength=1100, justify="left", text=(
-                "Margens sobre a receita usadas no relatório estratégico: lance ideal, lance competitivo e a margem "
-                "mínima de referência que define o LANCE MÍNIMO AUTORIZADO (nenhum item fica abaixo dela; se a "
-                "margem mínima do item for maior, vale a do item). Deixe em branco para não usar.")).grid(
+            ttk.Label(corpo, style="Suave.TLabel", wraplength=720, justify="left", text=(
+                "A margem de referência define o lance mínimo autorizado. Se a margem mínima do item for maior, "
+                "ela prevalece. Deixe em branco para não usar.")).grid(
                 row=7, column=0, columnspan=2, sticky="w", pady=(4, 8))
             E.campo(corpo, 8, 0, "Margem do lance ideal (%)", self.v["lance_margem_ideal"], 12, sticky="w")
             E.campo(corpo, 9, 0, "Margem do lance competitivo (%)", self.v["lance_margem_competitivo"], 12, sticky="w")
@@ -1524,12 +1571,41 @@ class DialogoPercentuais(E.Dialogo):
                     sticky="w")
             for k in self.v:
                 val = database.obter_config(k)
-                self.v[k].set(val if k == "empresa" else para_campo(de_db(val)))
-        bt = ttk.Frame(self, padding=(18, 10, 18, 14))
-        bt.pack(fill="x")
-        ttk.Button(bt, text="Aplicar" if aplicar_em else "Salvar", style="Accent.TButton",
-                   command=self.salvar).pack(side="right", padx=4)
-        ttk.Button(bt, text="Cancelar", command=self.destroy).pack(side="right", padx=4)
+                self.v[k].set(para_campo(de_db(val)))
+        ttk.Separator(self).grid(row=2, column=0, sticky="ew", padx=16, pady=(8, 0))
+        bt = ttk.Frame(self, padding=(16, 8, 16, 12))
+        bt.grid(row=3, column=0, sticky="ew")
+        ttk.Button(bt, text="Cancelar" if aplicar_em else "Fechar", command=self.destroy).pack(side="right")
+        self.bt_salvar = ttk.Button(bt, text="Aplicar" if aplicar_em else "Salvar",
+                                    style="Accent.TButton", command=self.salvar)
+        self.bt_salvar.pack(side="right", padx=8)
+        if not aplicar_em:
+            aviso = ttk.Label(bt, style="Suave.TLabel", wraplength=360, justify="left")
+            aviso.pack(side="left", fill="x", expand=True)
+            acoes = {
+                str(geral): (self.salvar, ""),
+                str(emitente): (self.form_emitente.salvar, ""),
+                str(ia): (self.aba_ia.salvar, "As ações dos provedores são gravadas na hora."),
+                str(seguranca): (aba_credenciais.carregar, "As ações de credenciais são gravadas na hora."),
+            }
+
+            def atualizar_rodape(_=None):
+                _, mensagem = acoes[nb.select()]
+                aviso.configure(text=mensagem)
+
+            def salvar_aba(_=None):
+                aba_ativa = nb.select()
+                gravar, mensagem = acoes[aba_ativa]
+                resultado = gravar()
+                if aba_ativa == str(emitente) and resultado:
+                    aviso.configure(text="Dados do emitente salvos.")
+                elif mensagem:
+                    aviso.configure(text="Alterações desta aba já gravadas.")
+                return "break"
+
+            self.bt_salvar.configure(command=salvar_aba)
+            nb.bind("<<NotebookTabChanged>>", atualizar_rodape)
+            self.bind("<Control-s>", salvar_aba)
         self.mostrar()
 
     def salvar(self):
@@ -1573,15 +1649,8 @@ class DialogoPercentuais(E.Dialogo):
                                              vals["margem_minima_padrao"])
             E.info(self, f"Percentuais aplicados em {n} itens.")
         else:
-            if self.aba_ia is not None:
-                try:
-                    self.aba_ia.salvar()
-                except ValueError as exc:
-                    E.erro(self, f"Inteligência Artificial: {exc}")
-                    return
             for k, d in vals.items():
                 database.salvar_config(k, "" if d is None else str(d))
-            database.salvar_config("empresa", self.v["empresa"].get().strip() or "Ativa Soluções Tech")
         self.destroy()
         if self.ao_salvar:
             self.ao_salvar()
@@ -1605,8 +1674,19 @@ def main():
             messagebox.showerror("AtivaLICITEI", f"Não foi possível iniciar o sistema.\n\n{texto[-900:]}")
         finally:
             sys.exit(1)
+    app.after_idle(lambda: logistica.solicitar_primeiro_emitente(app))
     app.mainloop()
 
 
 if __name__ == "__main__":
+    from multiprocessing import freeze_support
+
+    freeze_support()
+    from paths import registrar_mutex_instalador
+
+    registrar_mutex_instalador()
+    if sys.argv[1:2] == ["--worker"]:
+        import worker
+
+        sys.exit(worker.main(sys.argv[2:]))
     main()

@@ -243,8 +243,25 @@ def excluido(texto: str, produto_: dict) -> Optional[str]:
     return None
 
 
+def _triagem_portfolio(resultado, texto, produto_):
+    ficha = produto_.get("portfolio")
+    if ficha:
+        from portfolio import triagem
+
+        resultado["triagem"], resultado["evidencias"] = triagem(texto, ficha)
+        if ficha.get("tipo") == "Serviço" and resultado["modo"] == "Objeto" and resultado["triagem"] == "Divergência técnica":
+            resultado["triagem"] = "Requer revisão"
+            resultado["evidencias"].append("Confira a unidade do item ou lote que será disputado")
+    return resultado
+
+
 def casar_item(item: dict, produto_: dict) -> Optional[dict]:
     """Correspondência de UM item com UM produto (exclusão aplicada somente a este item)."""
+    ficha = produto_.get("portfolio")
+    if ficha:
+        natureza = R.natureza_item(item.get("material_servico"))
+        if natureza and natureza != ficha.get("tipo"):
+            return None
     texto = item.get("descricao") or ""
     if excluido(texto, produto_):
         return None
@@ -254,7 +271,7 @@ def casar_item(item: dict, produto_: dict) -> Optional[dict]:
         return {"modo": "Item (código CATMAT/CATSER)", "termo": cod_item}
     termo = corresponde(texto, produto_)
     if termo:
-        return {"modo": "Item (descrição)", "termo": termo}
+        return _triagem_portfolio({"modo": "Item (descrição)", "termo": termo}, texto, produto_)
     return None
 
 
@@ -263,7 +280,7 @@ def casar_objeto(reg: dict, produto_: dict) -> Optional[dict]:
     if excluido(texto, produto_):
         return None
     termo = corresponde(texto, produto_)
-    return {"modo": "Objeto", "termo": termo} if termo else None
+    return _triagem_portfolio({"modo": "Objeto", "termo": termo}, texto, produto_) if termo else None
 
 
 def casar_itens(itens: list, lista_produtos: list) -> list:
@@ -573,7 +590,10 @@ def linhas_resultado(res: ResultadoItens) -> list:
         if not reg:
             continue
         for a in lst:
-            out.append(dict(a, numero_controle=nc, municipio=reg.get("municipio") or "", uf=reg.get("uf") or "",
+            descricao = a.get("descricao") or ""
+            if a.get("evidencias"):
+                descricao += " | " + "; ".join(a["evidencias"])
+            out.append(dict(a, descricao=descricao, numero_controle=nc, municipio=reg.get("municipio") or "", uf=reg.get("uf") or "",
                             data_encerramento=reg.get("data_encerramento"), orgao=reg.get("orgao") or "",
                             edital=D.numero_edital(reg)))
     out.sort(key=lambda x: (x.get("data_encerramento") or "9999", x["numero_controle"], x["numero_item"]))

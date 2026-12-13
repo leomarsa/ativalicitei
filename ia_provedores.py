@@ -34,6 +34,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -333,9 +334,8 @@ def historico(limite=200) -> list:
 # Elegibilidade e ordem
 # ==========================================================================
 
-def elegibilidade(p: Provedor, agora: datetime = None) -> Optional[str]:
-    """None = pode ser usado; senão o motivo (texto) de não usar."""
-    agora = agora or datetime.now()
+def pendencia_configuracao(p: Provedor) -> Optional[str]:
+    """Motivos que exigem ajuste do usuário, sem considerar limites temporários."""
     if not p.ativo:
         return "inativo"
     if p.nuvem and not nuvem_autorizada():
@@ -346,6 +346,15 @@ def elegibilidade(p: Provedor, agora: datetime = None) -> Optional[str]:
         return "modelo pago sem autorização prévia"
     if p.tipo == "openrouter" and p.modalidade == "gratuita" and not p.modelo.endswith(":free"):
         return "modelo pago bloqueado no modo gratuito do OpenRouter"
+    return None
+
+
+def elegibilidade(p: Provedor, agora: datetime = None) -> Optional[str]:
+    """None = pode ser usado; senão o motivo (texto) de não usar."""
+    motivo = pendencia_configuracao(p)
+    if motivo:
+        return motivo
+    agora = agora or datetime.now()
     if p.indisponivel_ate:
         try:
             ate = datetime.strptime(p.indisponivel_ate, FMT)
@@ -636,7 +645,21 @@ def chamar(p: Provedor, payload, instrucoes, esquema, validar_fn=None):
     return dados, uso
 
 
-def executar(payload, instrucoes, esquema, validar_fn=None, lic_id=None, progresso=None, preferido=None) -> Resultado:
+def _payload_emitente(payload, provedor, emitente):
+    if not emitente:
+        return payload
+    try:
+        host = urlsplit(provedor.endpoint).hostname
+    except ValueError:
+        host = None
+    local = (not provedor.nuvem and host in {"localhost", "127.0.0.1", "::1"}
+             and (not urllib.request.getproxies() or urllib.request.proxy_bypass(host)))
+    autorizado = database.obter_config("emitente_ia_nuvem", "0") == "1" and nuvem_autorizada()
+    dados = emitente if local or autorizado else {k: emitente[k] for k in ("municipio", "uf") if k in emitente}
+    return {**payload, "emitente_DADOS": dados} if dados else payload
+
+
+def executar(payload, instrucoes, esquema, validar_fn=None, lic_id=None, progresso=None, preferido=None, *, emitente=None) -> Resultado:
     """Percorre os provedores na ordem até obter uma resposta válida. preferido = id do provedor a tentar primeiro
     (as mesmas regras de elegibilidade e autorização valem para ele)."""
     tentativas = []
@@ -658,8 +681,9 @@ def executar(payload, instrucoes, esquema, validar_fn=None, lic_id=None, progres
             if p.ativo:
                 tentativas.append({"provedor": p.nome, "modelo": p.modelo, "motivo": f"ignorado: {motivo}"})
             continue
+        dados_envio = _payload_emitente(payload, p, emitente)
         if p.limite_custo_mes is not None and p.modalidade == "paga":
-            maximo = custo_maximo_chamada(p, payload, instrucoes)
+            maximo = custo_maximo_chamada(p, dados_envio, instrucoes)
             if maximo is not None and custo_mes(p) + maximo > p.limite_custo_mes:
                 tentativas.append({"provedor": p.nome, "modelo": p.modelo, "motivo": (
                     f"ignorado: esta análise poderia ultrapassar o limite de gastos do mês (até US$ {maximo:.4f})")})
@@ -678,7 +702,7 @@ def executar(payload, instrucoes, esquema, validar_fn=None, lic_id=None, progres
             avisar(f"Consultando {p.nome} ({p.modelo})" + (f" — tentativa {n}" if n > 1 else "") + "…")
             t0 = time.monotonic()
             try:
-                dados, uso = chamar(p, payload, instrucoes, esquema, validar_fn)
+                dados, uso = chamar(p, dados_envio, instrucoes, esquema, validar_fn)
             except ErroProvedor as exc:
                 ms = int((time.monotonic() - t0) * 1000)
                 registrar(lic_id, p, {}, False, f"{exc.categoria}: {exc}", ms)

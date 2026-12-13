@@ -1200,4 +1200,3 @@ def riscos_capital(g: CapitalGiro) -> list:
         r.append(Risco("moderado", "Licitação", f"Prazo de recebimento longo ({g.prazo_recebimento_dias} dias).",
                        "pagamento"))
     return r
-

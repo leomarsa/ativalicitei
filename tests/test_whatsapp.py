@@ -407,7 +407,7 @@ class TestMigracao(BaseBanco):
         for t in ("whatsapp_mensagens", "automacao_monitores", "worker_estado", "agente_confirmacoes"):
             con.execute(f"SELECT * FROM {t}")
         self.assertEqual(con.execute("PRAGMA journal_mode").fetchone()[0].lower(), "wal")
-        backups = [f for f in os.listdir(self.dir) if "antes_migracao_v10" in f]
+        backups = [f for f in os.listdir(self.dir) if f.startswith("backup_") and f.endswith(".sqlite3")]
         self.assertEqual(len(backups), 1)
         b = sqlite3.connect(os.path.join(self.dir, backups[0]))
         self.assertEqual(b.execute("SELECT COUNT(*) FROM licitacoes WHERE numero='PE 1/2026'").fetchone()[0], 1)

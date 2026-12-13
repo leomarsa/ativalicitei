@@ -195,6 +195,26 @@ class TestPesquisa(BaseBanco):
         # a palavra digitada na busca não foi aplicada à listagem (candidatas sem filtro de objeto)
         self.assertNotIn("painel", str(RD.ultima_consulta() or ""))
 
+    def test_portfolio_busca_produto_e_servico_apenas_nos_itens_oficiais(self):
+        import portfolio
+
+        self.prods = portfolio.produtos_radar([
+            {"nome": "Painel LED", "modelo": "", "tipo": "Produto", "termos": "painel de led"},
+            {"nome": "Locação de som", "modelo": "", "tipo": "Serviço", "termos": "sonorização"},
+        ])
+        self.cont[1]["objetoCompra"] = "Sonorização"
+        self.itens[1] = [
+            item(1, descricao="Painel de LED", materialOuServicoNome="Material"),
+            item(2, descricao="Painel de LED", materialOuServicoNome="Serviço"),
+        ]
+        self.itens[3] = [item(1, descricao="Sonorização de evento", materialOuServicoNome="Serviço")]
+        res, _ = self.pesquisar()
+        linhas = RI.linhas_resultado(res)
+        self.assertEqual({(l["produto"], l["numero_item"]) for l in linhas},
+                         {("Painel LED", 1), ("Locação de som", 1)})
+        self.assertEqual(len(linhas), 2)
+        self.assertEqual(sorted(r["sequencial"] for r in res.registros), [1, 3])
+
     def test_reutiliza_cache_de_itens(self):
         self.pesquisar()
         self.assertEqual(sorted(self.lidas), [1, 2, 3])

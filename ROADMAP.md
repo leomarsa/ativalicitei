@@ -10,3 +10,119 @@
 - [x] Padronizar Dashboard, menu, iconografia e janela Sobre.
 - [x] Remover inclusão manual de licitações da interface.
 - [ ] Certificação visual em monitores 4K e múltiplos monitores.
+
+## Estabilidade e evolução
+
+- [x] Fase 00 — auditoria, backup, conferência de sincronização e regressão isolada.
+- [ ] Fase 01 — estabilizar conectividade, diagnóstico e respostas a indisponibilidade.
+- [ ] Fase 02 — otimizar paginação, filtros, resultados parciais e cache do Radar.
+- [ ] Fase 03 — avaliar processamento e análise de dados com os fluxos reais de exportação.
+- [ ] Fase 04 — validar extração de editais com amostras controladas.
+- [ ] Fase 05 — validar alertas e correspondência inteligente no Radar.
+- [ ] Fase 06 — homologar no Windows e publicar os commits validados.
+
+### Validação de conectividade
+
+- [x] Simular falhas no Radar, Dashboard e Copiloto na regressão isolada.
+- [ ] Homologar consultas às APIs reais em ambiente com acesso externo.
+
+## Configurações
+
+- [x] Compactar o diálogo e manter Salvar acessível em todas as abas.
+- [x] Manter Configurações ativa no menu lateral enquanto o diálogo estiver aberto.
+
+## Dashboard de licitações
+
+- [x] Priorizar indicadores operacionais e rankings no início da tela.
+- [x] Exibir Top 10 por UF e modalidade com seleção entre Radar e carteira local.
+- [x] Reorganizar os widgets em janelas estreitas.
+
+## Apoie o projeto
+
+- [x] Separar a contribuição Pix da janela Sobre e exibir QR Code e chave em uma tela compacta.
+- [x] Explicar como o apoio voluntário contribui com a manutenção e o desenvolvimento do projeto.
+- [x] Unificar o cabeçalho de Sobre e Apoie com a logo oficial e o avatar do Copiloto.
+
+### Cadastro do emitente
+
+- [x] Centralizar o cadastro de identificação, contato e endereço da empresa em Configurações.
+- [x] Preencher o formulário por CNPJ e CEP, com revisão manual antes de salvar.
+- [x] Disponibilizar o contexto do emitente à IA conforme o tipo de provedor e as autorizações.
+
+### Ordenação do Dashboard
+
+- A faixa de clima, hora local e câmbio fica na segunda linha de widgets do Dashboard.
+
+### Bibliotecas de desenvolvimento
+
+- [x] Implantar Pytest como executor opcional da suíte isolada.
+
+### Piloto de conectividade
+
+- [x] Validar TLS, download em fluxo e cancelamento de retentativa em servidor local.
+- [ ] Repetir a homologação das APIs públicas a partir de uma rede com acesso aos serviços.
+
+### Bibliotecas de análise em avaliação
+
+- [x] Instalar BeautifulSoup, Pandas, PyMuPDF e RapidFuzz em ambiente isolado e verificar compatibilidade com Python 3.14 no Windows.
+
+### Instalador Windows
+
+- [x] Incluir as nove bibliotecas no instalador oficial de dependências.
+
+## Empacotamento Windows
+
+- [x] Preparar PyInstaller onedir, Inno Setup e migrações com backup consistente.
+- [ ] Validar o executável e o instalador compilados em outro Windows.
+
+- [x] Solicitar o cadastro do emitente ao abrir o aplicativo com identificação empresarial incompleta.
+
+- [x] Retirar PyMuPDF dos requisitos e do pacote público. A leitura de PDFs usa pypdf.
+
+- [x] Detectar instalações Windows existentes e oferecer atualização na mesma pasta.
+
+- [x] Exibir no Dashboard as configurações pendentes de emitente e IA e mostrar a versão e a data de atualização.
+
+## Instalador Windows
+
+- [x] Adotar o ícone da marca no Setup e nos atalhos do Windows.
+
+## Atualizações do aplicativo
+
+- [x] Monitorar versões estáveis do GitHub dentro do sistema.
+- [ ] Homologar o aviso com uma versão pública mais recente e o instalador anexado.
+
+## Portfólio
+
+- [x] Cadastro local e triagem técnica no Radar.
+- [x] Contexto do catálogo na análise de edital com IA.
+- [ ] Homologar consulta real com editais oficiais e gerar instalador.
+
+- [x] Separar cadastro de produtos e ficha de execução de serviços, com triagem de unidades no Radar.
+
+- [x] Integrar as fichas de produtos e serviços ao Mapa de cotação.
+
+- [x] Ativar a busca por todos os itens do Portfólio diretamente nos filtros do Radar.
+
+- [x] Validar a busca do Portfólio com respostas simuladas de itens oficiais e editais de objeto genérico.
+
+- [x] Validar a organização do cabeçalho e a visibilidade do filtro Portfólio em quatro tamanhos de janela.
+
+- [x] Selecionar a licitação dentro da Viabilidade e incluir Portfólio e municípios no contexto do parecer.
+
+- [x] Exibir andamento do parecer de IA e testar sucesso, falha e fechamento da janela.
+
+- [x] Integrar custo fiscal informado por produto à simulação de lance e ao Mapa.
+
+- [x] Exibir e calcular o frete unitário por rateio no cadastro fiscal.
+
+- [x] Registrar endereço dos fornecedores e conectá-lo à ficha fiscal do produto.
+
+- [x] Incorporar custos, parâmetros fiscais e comparação com o teto no parecer de viabilidade.
+
+- [x] Validar dados mínimos para ativar produtos no Radar e proteger exclusões de fichas vinculadas.
+
+## Preparação da 3.4.0
+
+- [x] Sincronizar versão do código e do script Inno Setup.
+- [ ] Gerar e homologar o instalador Windows 3.4.0.

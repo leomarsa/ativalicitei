@@ -407,4 +407,3 @@ def resumir(lista) -> ResumoLogistica:
             if v:
                 s.por_parte[k] = s.por_parte.get(k, ZERO) + v
     return s
-

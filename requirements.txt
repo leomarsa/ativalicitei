@@ -8,3 +8,8 @@ anthropic>=2.19,<3; python_version >= "3.10"
 apscheduler>=3.10,<4
 Pillow>=10.0
 cryptography>=44
+httpx>=0.28,<1
+tenacity>=9,<10
+beautifulsoup4>=4.13,<5
+pandas>=2.2,<4
+RapidFuzz>=3,<4

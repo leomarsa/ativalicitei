@@ -533,4 +533,3 @@ def _automaticos_e_controles(itens, comp, cobertura, tipos, premissas):
             c.pendencias.append("Despesas essenciais não lançadas: " + ", ".join(c.essenciais_ausentes)
                                 + " (lance como zero ou não aplicável quando for o caso)")
         c.despesas_total = _q(c.despesas_total)
-

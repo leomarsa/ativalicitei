@@ -1,4 +1,5 @@
 """Validação da aplicação sem consultar credenciais ou serviços externos reais."""
+import argparse
 import os
 import socket
 import sys
@@ -7,10 +8,13 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-def main():
+def main(*, usar_pytest=False):
     with tempfile.TemporaryDirectory(prefix="ativalicitei-testes-") as pasta:
         os.environ["APPDATA"] = pasta
         os.environ["LOCALAPPDATA"] = pasta
+        for chave in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+                      "DASH_INTEGRACAO", "RADAR_INTEGRACAO", "PYTEST_ADDOPTS", "PYTEST_PLUGINS"):
+            os.environ.pop(chave, None)
         import database
         import segredos
         database.DB_DIR = str(Path(pasta) / "database")
@@ -39,10 +43,24 @@ def main():
                  mock.patch.object(segredos, "_cred_apagar", lambda n: cofre.pop(n, None)), \
                  mock.patch.object(socket.socket, "connect", connect), \
                  mock.patch.object(socket.socket, "connect_ex", connect_ex):
+                if usar_pytest:
+                    os.environ["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
+                    try:
+                        import pytest
+                    except ModuleNotFoundError as exc:
+                        if exc.name != "pytest":
+                            raise
+                        print("Instale as dependências de desenvolvimento com "
+                              "python -m pip install -r requirements-dev.txt.", file=sys.stderr)
+                        return 2
+                    return int(pytest.main(["-p", "no:cacheprovider", "--capture=sys", "-ra", "tests"]))
                 result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.discover("tests"))
                 return 0 if result.wasSuccessful() else 1
         finally:
             database.fechar()
 
 if __name__ == "__main__":
-    sys.exit(main())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pytest", action="store_true", help="executa a suíte isolada com Pytest")
+    args = parser.parse_args()
+    sys.exit(main(usar_pytest=args.pytest))

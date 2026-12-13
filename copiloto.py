@@ -182,6 +182,7 @@ class Copiloto:
         if modulo is not None:
             if modulo not in CD.MODULOS:
                 return            # telas auxiliares (ex.: Configurações) não mudam o contexto
+            if modulo != self.modulo: self._fechar_balao()
             self.modulo = modulo
         try:
             self.ctx = self._montar_contexto()
@@ -212,18 +213,37 @@ class Copiloto:
         r = getattr(self.app, "radar", None)
         if self.modulo != "radar" or r is None:
             return ""
-        d = getattr(r, "detalhes", None)
         try:
-            return getattr(d, "nc", "") if d is not None and d.winfo_ismapped() else ""
-        except tk.TclError:
+            for nome in ("detalhes", "importacao"):
+                d = getattr(r,nome,None)
+                if d is not None and d.winfo_ismapped(): return getattr(d,"nc","")
+            sel=r.busca.tv.selection()
+            return str(sel[0]) if sel else ""
+        except (tk.TclError, AttributeError):
             return ""
 
     def _montar_contexto(self) -> CC.Contexto:
         com_mapa = self.modulo in ("cotacoes", "custo", "logistica", "ia", "relatorios", "licitacoes")
-        return CC.montar(self.modulo, getattr(self.app, "lic_id", None) if self.modulo != "radar" else None,
-                         getattr(self.app, "itens", []) if com_mapa else [],
-                         getattr(self.app, "resultados", {}) if com_mapa else {},
-                         self._item_atual() if com_mapa else None, self._radar_nc())
+        ctx=CC.montar(self.modulo, getattr(self.app,"lic_id",None) if com_mapa else None,
+                      getattr(self.app,"itens",[]) if com_mapa else [], getattr(self.app,"resultados",{}) if com_mapa else {},
+                      self._item_atual() if com_mapa else None,self._radar_nc())
+        if self.modulo == "cotacoes":
+            p=self.app.painel
+            abas={str(getattr(self.app,"aba_lista_mapa","")):"lista",str(getattr(self.app,"aba_resumo_mapa","")):"resumo",
+                  str(p.q_detalhes):"detalhes",str(p.q_cot):"fornecedores",str(p.q_cus):"custos",str(p.q_pre):"preco",str(p.q_lan):"lance"}
+            ctx.etapa=abas.get(p.nb.select(),"")
+            ctx.alteracoes_nao_salvas=bool(p.alterado)
+        elif self.modulo == "radar" and getattr(self.app,"radar",None):
+            r=self.app.radar
+            ctx.etapa="importacao" if r.importacao is not None and r.importacao.winfo_ismapped() else "edital" if r.detalhes is not None and r.detalhes.winfo_ismapped() else "busca"
+            b=r.busca
+            ctx.filtros_radar={"estado":b.v_estado.get(),"cidade":b.v_cidade.get(),"palavra":b._palavra(),"modalidade":b.v_modalidade.get(),"fonte":b.v_fonte.get(),"situacao":b.v_situacao.get(),"pesquisar_em":b.v_pesq.get()}
+            ctx.status_radar=b.lb_prog.cget("text") or b.lb_fonte.cget("text")
+            ctx.total_radar=len(b.visiveis)
+            import radar_dados as D
+            ctx.resultados_radar=[{"edital":D.numero_edital(x),"objeto":(x.get("objeto") or "")[:220],"municipio":x.get("municipio"),"encerramento":x.get("data_encerramento"),"fonte":x.get("fonte")} for x in b.visiveis[:12]]
+        ctx.memoria = CD.memoria_contexto(ctx)
+        return ctx
 
     # ------------------------------------------------------------ balão de dicas
     def mostrar_balao(self, texto: str, segundos: int = 12):
@@ -342,10 +362,11 @@ class Copiloto:
                 pass
             self._after_fila = None
 
-    def responder(self, texto: str, origem: str = "local", tokens: int = 0):
-        if self.painel is not None:
+    def responder(self, texto: str, origem: str = "local", tokens: int = 0, ctx=None):
+        ctx = ctx or self.ctx
+        if self.painel is not None and ctx.chave == self.ctx.chave:
             self.painel.mensagem("copiloto", texto)
-        CD.registrar_mensagem("copiloto", texto, self.modulo, self.ctx.lic_id, self.ctx.item_id, origem, tokens)
+        CD.registrar_mensagem("copiloto", texto, ctx.modulo, ctx.lic_id, ctx.item_id, origem, tokens)
 
     def executar(self, acao_id: str):
         self.contexto_mudou()
@@ -357,12 +378,27 @@ class Copiloto:
         CD.registrar_mensagem("usuario", a.rotulo, self.modulo, self.ctx.lic_id, self.ctx.item_id, "acao")
         motivo = AC.disponivel(acao_id, self.ctx)
         if motivo:
-            self.responder(f"Para isso, {motivo}.")
+            self.responder(motivo if motivo == AC.AVISO_PRAZO_ENCERRADO else f"Para isso, {motivo}.")
             return
         if a.tipo == "local" and acao_id != "buscar_fornecedores":
             self.responder(AC.executar_local(acao_id, self.ctx))
         elif acao_id == "buscar_fornecedores":
             self._buscar_fornecedores()
+        elif acao_id == "abrir_radar":
+            self.app.abrir_radar()
+        elif acao_id == "abrir_selecao_itens":
+            self.app.radar.mostrar_importacao(self.ctx.radar["numero_controle"])
+            self.responder("Selecione os itens que pretende cotar e confirme a criação da licitação na tela. Nada foi importado automaticamente.")
+        elif acao_id == "buscar_licitacoes":
+            r = self.app.radar
+            r.mostrar_busca()
+            termo = getattr(self,"_termo_busca","")
+            self._termo_busca = ""
+            if termo:
+                r.busca.en_palavra._ph=False
+                r.busca.v_palavra.set(termo)
+            self.responder("Vou consultar as fontes oficiais com os filtros atuais. A consulta nacional exige confirmação.")
+            r.busca.buscar()
         elif acao_id == "preparar_pedido":
             self.responder("Abri o pedido de cotação. Confira os itens e fornecedores; nada é enviado sem a sua "
                            "confirmação.")
@@ -371,8 +407,9 @@ class Copiloto:
             self.responder("Abri os preços de referência do item (Compras.gov.br e editais do Radar).")
             self.app.precos_referencia()
         elif a.tipo == "ia":
+            if acao_id == "parecer_final": self.responder(AC.texto_parecer(self.ctx))
             import copiloto_ia as CI
-            self._perguntar_ia(CI.PEDIDOS[acao_id], incluir_documentos=acao_id == "analisar_edital")
+            self._perguntar_ia(CI.PEDIDOS[acao_id], incluir_documentos=acao_id in ("analisar_edital","parecer_final"))
 
     def enviar(self, texto: str):
         texto = (texto or "").strip()
@@ -383,9 +420,40 @@ class Copiloto:
             self.painel.mensagem("usuario", texto)
         CD.registrar_mensagem("usuario", texto, self.modulo, self.ctx.lic_id, self.ctx.item_id, "chat")
         if texto.lower() in ("ajuda", "help", "?", "o que você faz", "o que voce faz"):
-            self.responder(AC.ajuda())
+            self.responder(AC.ajuda(self.ctx))
             return
+        if texto.lower().startswith(("memorizar:","memorizar global:")):
+            global_=texto.lower().startswith("memorizar global:")
+            nota=texto.split(":",1)[1].strip()
+            if not nota:
+                self.responder("Informe a orientação a memorizar."); return
+            if not global_ and not self.ctx.lic_id:
+                self.responder("Abra uma licitação ou use Memorizar global: para uma preferência geral."); return
+            if CD.memorizar(nota,self.ctx,global_): self.responder("Orientação guardada na memória local.")
+            else: self.responder("Histórico local está desativado; a nota não foi guardada.")
+            return
+        if texto.lower() in ("memória","memoria","mostrar memória"):
+            self.responder(AC.executar_local("memoria",self.ctx)); return
         acao = AC.rotear(texto)
+        if acao in AC.ACOES_COTACAO_ENCERRADA and self.ctx.prazo_encerrado:
+            self.responder(AC.AVISO_PRAZO_ENCERRADO)
+            return
+        if acao in ("parecer_final","buscar_licitacoes") and AC.disponivel(acao,self.ctx) is not None:
+            self.responder("Para isso, " + AC.disponivel(acao,self.ctx) + "."); return
+        if texto.lower() in ("diagnóstico","diagnostico","diagnóstico da cotação"):
+            self.responder(AC.executar_local("diagnostico_cotacao", self.ctx)); return
+        if acao == "parecer_final" and AC.disponivel(acao,self.ctx) is None:
+            import copiloto_ia as CI
+            self.responder(AC.texto_parecer(self.ctx))
+            self._perguntar_ia(CI.PEDIDOS[acao], incluir_documentos=True)
+            return
+        if acao == "buscar_licitacoes" and AC.disponivel(acao,self.ctx) is None:
+            import re
+            m=re.search(r"(?:licitaç(?:ão|ões)|editais|oportunidades)\s+(?:de|sobre|para)\s+(.+)",texto,re.I)
+            self._termo_busca=m.group(1).strip()[:180] if m else ""
+            self.responder("Posso executar a busca com os filtros da página" + (f" e palavra-chave: {self._termo_busca}" if self._termo_busca else "") + ". Confirme abaixo.")
+            if self.painel is not None: self.painel.oferecer(acao)
+            return
         if acao in ("comparar_fornecedores", "informacoes_faltantes", "perguntas_comerciais", "analise_financeira") \
                 and AC.disponivel(acao, self.ctx) is None:
             self.responder(AC.executar_local(acao, self.ctx))
@@ -409,26 +477,26 @@ class Copiloto:
                        lambda: AC.buscar_fornecedores(ctx, cliente_fabrica=lambda: R.ClienteHTTP(timeout=30),
                                                       pesquisa_web=web),
                        lambda res, exc: self.responder(
-                           AC.texto_busca(res) if exc is None else f"Não consegui buscar agora: {exc}", "busca"))
+                           AC.texto_busca(res) if exc is None else f"Não consegui buscar agora: {exc}", "busca",ctx=ctx))
 
     def _perguntar_ia(self, pergunta: str, incluir_documentos: bool = False):
         import copiloto_ia as CI
         import ia_provedores as IP
         ctx = self.ctx
-        conversa = CD.historico(8) if CD.ligado("copiloto_historico") else []
+        if pergunta == CI.PEDIDOS["parecer_final"]:
+            from dataclasses import replace
+            ctx = replace(ctx, memoria=CD.memoria_contexto(ctx, todos_itens=True))
+        conversa = CD.historico_contexto(ctx,8) if CD.ligado("copiloto_historico") else []
 
         def fim(res, exc):
             if exc is None:
-                self.responder(res.formatada(), "ia", res.tokens)
+                self.responder(res.formatada(), "ia", res.tokens,ctx=ctx)
             elif isinstance(exc, CI.LimiteCopiloto):
-                self.responder(str(exc))
+                self.responder(str(exc),ctx=ctx)
             elif isinstance(exc, IP.SemIADisponivel):
-                motivos = "; ".join(f"{t['provedor']}: {t['motivo']}" for t in exc.tentativas[:4]) or \
-                    "nenhum provedor ativo"
-                self.responder("A IA não está disponível agora (" + motivos + "). Configure em Configurações › "
-                               "Provedores de IA. Enquanto isso: " + AC.ajuda())
+                self.responder(CI.aviso_indisponivel(exc) + " Os recursos locais do Copiloto continuam disponíveis.", ctx=ctx)
             else:
-                self.responder(f"Não consegui consultar a IA: {str(exc)[:300]}")
+                self.responder(f"Não consegui consultar a IA: {str(exc)[:300]}",ctx=ctx)
 
         self._em_fundo("Consultando a IA…", lambda: CI.perguntar(pergunta, ctx, conversa, incluir_documentos), fim)
 
@@ -459,7 +527,9 @@ class PainelCopiloto(tk.Frame):
             anchor="w", padx=10, pady=(6, 0))
         self.lb_ctx = tk.Label(cc, text="", bg="#EEF5FB", fg=AZUL, font=(E.FONTE, 10, "bold"), wraplength=310,
                                justify="left")
-        self.lb_ctx.pack(anchor="w", padx=10, pady=(0, 6))
+        self.lb_ctx.pack(anchor="w", padx=10, pady=(0, 3))
+        self.lb_perfil=tk.Label(cc,text="",bg="#EEF5FB",fg=E.VERDE_PETROLEO,font=E.F_PEQUENA,wraplength=310,justify="left")
+        self.lb_perfil.pack(anchor="w",padx=10,pady=(0,5))
         # dica
         self.fr_dica = tk.Frame(corpo, bg=FUNDO_DICA, highlightbackground=BORDA_DICA, highlightthickness=1)
         self.lb_dica = tk.Label(self.fr_dica, text="", bg=FUNDO_DICA, fg=E.TEXTO, font=E.F_PEQUENA, wraplength=300,
@@ -506,7 +576,7 @@ class PainelCopiloto(tk.Frame):
         tk.Label(corpo, text="Sugestões da IA exigem a sua validação. Nada é alterado ou enviado sem confirmação.",
                  bg=E.BRANCO, fg=E.TEXTO_SUAVE, font=(E.FONTE, 7), wraplength=320, justify="left").pack(
             anchor="w", pady=(4, 0))
-        self._carregar_historico()
+        self._chave_conversa = None
 
     # ---------------------------------------------------------------- apoio
     def _placeholder(self, mostrar: bool):
@@ -532,13 +602,13 @@ class PainelCopiloto(tk.Frame):
 
     def _carregar_historico(self):
         if not CD.ligado("copiloto_historico"):
-            self.mensagem("copiloto", "Olá! Sou o Copiloto AtivaLICITEI. " + AC.ajuda())
+            self.mensagem("copiloto", "Olá! Sou o Copiloto AtivaLICITEI. " + AC.ajuda(self.cop.ctx))
             return
-        msgs = CD.historico(30)
+        msgs = CD.historico_contexto(self.cop.ctx,30)
         for m in msgs:
             self.mensagem(m["papel"], m["texto"])
         if not msgs:
-            self.mensagem("copiloto", "Olá! Sou o Copiloto AtivaLICITEI. " + AC.ajuda())
+            self.mensagem("copiloto", "Olá! Sou o Copiloto AtivaLICITEI. " + AC.ajuda(self.cop.ctx))
 
     def mensagem(self, papel: str, texto: str):
         self.txt.configure(state="normal")
@@ -576,6 +646,13 @@ class PainelCopiloto(tk.Frame):
     def atualizar_contexto(self):
         ctx = self.cop.ctx
         self.lb_ctx.configure(text=ctx.resumo())
+        self.lb_perfil.configure(text="Consultor sênior • " + ctx.perfil)
+        if self._chave_conversa != ctx.chave:
+            self._chave_conversa = ctx.chave
+            self.limpar_conversa()
+            self._limpar_oferta()
+            self.cop._termo_busca = ""
+            self._carregar_historico()
         dicas = self.cop.dicas
         if dicas:
             self.lb_dica.configure(text=("⚠ " if dicas[0].nivel == "alerta" else "💡 ") + dicas[0].texto)
@@ -595,6 +672,12 @@ class PainelCopiloto(tk.Frame):
                          highlightbackground=TEAL, padx=4, pady=6, height=2)
             b.grid(row=0, column=i, sticky="nsew", padx=(0 if i == 0 else 4, 0))
             b.bind("<Button-1>", lambda e, x=a.id: self.cop.executar(x))
+        extras = ttk.Menubutton(self.fr_acoes, text="Mais ações")
+        menu = tk.Menu(extras, tearoff=False)
+        for a in AC.complementares(ctx):
+            if a not in rap: menu.add_command(label=a.rotulo,command=lambda x=a.id:self.cop.executar(x))
+        extras.configure(menu=menu)
+        extras.grid(row=1,column=0,columnspan=3,sticky="ew",pady=(4,0))
 
 
 class DialogoConfigCopiloto(E.Dialogo):

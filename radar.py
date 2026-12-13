@@ -17,6 +17,7 @@ import threading
 import time
 import tkinter as tk
 import webbrowser
+from dataclasses import replace
 from datetime import datetime
 from decimal import Decimal
 from tkinter import filedialog, simpledialog, ttk
@@ -189,6 +190,8 @@ class PainelRadar(ttk.Frame):
             if t is not None and t is not tela:
                 t.grid_remove()
         tela.grid(row=0, column=0, sticky="nsew")
+        cop=getattr(self.app,"copiloto",None)
+        if cop is not None: E.agendar(self,0,lambda:cop.contexto_mudou())
 
     def mostrar_busca(self):
         for t in (self.detalhes, self.importacao):
@@ -246,6 +249,7 @@ class TelaBusca(ttk.Frame):
         self.ultima = None
         self.estados = []
         self.municipios = []
+        self._ultima_busca_portfolio = None
         self.achados = None        # pesquisa por itens: nc -> correspondências (None = pesquisa só pelo objeto)
         self.res_itens = None
         self.columnconfigure(0, weight=1)
@@ -256,78 +260,93 @@ class TelaBusca(ttk.Frame):
 
     # ---------------------------------------------------------------- layout
     def _montar(self):
-        topo = ttk.Frame(self)
+        topo = ttk.Frame(self, padding=(2, 4, 2, 6))
         topo.grid(row=0, column=0, sticky="ew")
         topo.columnconfigure(0, weight=1)
-        tk.Label(topo, text="Radar Licitei", font=(E.FONTE, 17, "bold"), bg=E.FUNDO, fg=E.TEXTO).grid(row=0, column=0,
-                                                                                                    sticky="w")
-        tk.Label(topo, text="Compras públicas • PNCP e Compras.gov.br",
-                 font=(E.FONTE, 9), bg=E.FUNDO, fg=E.TEXTO_SUAVE).grid(row=1, column=0, sticky="w")
+        ttk.Label(topo, text="Radar Licitei", style="Titulo.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(topo, text="PNCP e Compras.gov.br", style="Suave.TLabel").grid(row=1, column=0, sticky="w")
         bt = ttk.Frame(topo)
         bt.grid(row=0, column=1, rowspan=2, sticky="e")
-        self.bt_favs = ttk.Button(bt, text="★ Favoritas", command=self.mostrar_favoritas)
-        self.bt_favs.pack(side="left", padx=(0, 8))
-        ttk.Button(bt, text="⚙ Configurações do radar", command=lambda: DialogoConfigRadar(self)).pack(side="left")
+        self.bt_favs = ttk.Button(bt, text="Favoritas", command=self.mostrar_favoritas)
+        self.bt_favs.pack(side="left", padx=(0, 6))
+        ttk.Button(bt, text="Configurações", command=lambda: DialogoConfigRadar(self)).pack(side="left")
         self.banner = tk.Label(self, text="", bg=AMARELO_CLARO, fg=E.TEXTO, font=E.F_NEGRITO, anchor="w", padx=12,
                                pady=6)
 
-        # ---- filtros
-        f = tk.Frame(self, bg=E.BRANCO, highlightbackground=E.BORDA, highlightthickness=1)
-        f.grid(row=2, column=0, sticky="ew", pady=(3, 3))
-        for c, w in enumerate((3, 3, 2, 2)):
-            f.columnconfigure(c, weight=w, uniform="filtro")
-        p = {"padx": (16, 8)}
-        rotulo_campo(f, "Estado", obrigatorio=True).grid(row=0, column=0, sticky="w", pady=(2, 0), **p)
-        rotulo_campo(f, "Cidade", obrigatorio=True).grid(row=0, column=1, sticky="w", pady=(2, 0), **p)
-        self.v_estado, self.v_cidade = tk.StringVar(value=TODOS_ESTADOS), tk.StringVar(value=TODAS_CIDADES)
-        self.cb_estado = ttk.Combobox(f, textvariable=self.v_estado, state="readonly", font=(E.FONTE, 9))
-        self.cb_estado.grid(row=1, column=0, sticky="ew", **p)
-        self.cb_estado.bind("<<ComboboxSelected>>", lambda e: self._estado_alterado())
-        self.cb_cidade = ttk.Combobox(f, textvariable=self.v_cidade, font=(E.FONTE, 9))
-        self.cb_cidade.grid(row=1, column=1, sticky="ew", **p)
-        self.cb_cidade.bind("<KeyRelease>", self._filtrar_cidades)
-        self.bt_buscar = ttk.Button(f, text="🔍  Buscar licitações", style="Accent.TButton", command=self.buscar)
-        self.bt_buscar.grid(row=0, column=2, rowspan=2, sticky="sew", padx=(8, 8), ipady=0)
-        # v2.9: pesquisa pela descrição dos itens (sem palavra-chave: produtos do Monitoramento de itens)
-        rotulo_campo(f, "Pesquisar em").grid(row=0, column=3, sticky="w", pady=(2, 0), padx=(4, 6))
-        self.v_pesq = tk.StringVar(value=dict(RI.MODOS)["objeto"])
-        ttk.Combobox(f, textvariable=self.v_pesq, state="readonly", font=(E.FONTE, 9),
-                     values=[t for _, t in RI.MODOS]).grid(row=1, column=3, sticky="ew", padx=(4, 6))
+        filtros = ttk.Frame(self, style="Branco.TFrame", padding=(10, 7))
+        filtros.grid(row=2, column=0, sticky="ew", pady=(0, 4))
+        filtros.columnconfigure(0, weight=1)
 
-        rotulo_campo(f, "Palavra-chave", opcional=True).grid(row=2, column=0, sticky="w", pady=(2, 0), **p)
-        rotulo_campo(f, "Modalidade").grid(row=2, column=1, sticky="w", pady=(2, 0), **p)
-        rotulo_campo(f, "Fonte").grid(row=2, column=2, sticky="w", pady=(2, 0), padx=(8, 8))
-        rotulo_campo(f, "Situação").grid(row=2, column=3, sticky="w", pady=(2, 0), padx=(4, 6))
+        busca = ttk.Frame(filtros, style="Branco.TFrame")
+        busca.grid(row=0, column=0, sticky="ew")
+        busca.columnconfigure(0, weight=1)
         self.v_palavra = tk.StringVar()
-        self.en_palavra = ttk.Entry(f, textvariable=self.v_palavra, font=(E.FONTE, 9))
-        self.en_palavra.grid(row=3, column=0, sticky="ew", **p)
-        self._placeholder(self.en_palavra, self.v_palavra, "Ex.: painéis LED, computadores, totens…")
+        self.en_palavra = ttk.Entry(busca, textvariable=self.v_palavra, font=(E.FONTE, 9))
+        self.en_palavra.grid(row=0, column=0, sticky="ew", padx=(0, 10))
+        self._placeholder(self.en_palavra, self.v_palavra, "Palavra-chave: tela interativa, sonorização, totens…")
         self.en_palavra.bind("<Return>", lambda e: self.buscar())
-        self.v_modalidade = tk.StringVar(value=TODAS_MODALIDADES)
-        ttk.Combobox(f, textvariable=self.v_modalidade, state="readonly", font=(E.FONTE, 9),
-                     values=[TODAS_MODALIDADES] + [n for _, n in sorted(R.MODALIDADES_PNCP.items())]).grid(
-            row=3, column=1, sticky="ew", **p)
-        self.v_fonte = tk.StringVar(value=R.FONTES[0][1])
-        ttk.Combobox(f, textvariable=self.v_fonte, state="readonly", font=(E.FONTE, 9),
-                     values=[n for _, n in R.FONTES]).grid(row=3, column=2, sticky="ew", padx=(8, 8))
-        self.v_situacao = tk.StringVar(value=R.SITUACOES_FILTRO[0][1])
-        ttk.Combobox(f, textvariable=self.v_situacao, state="readonly", font=(E.FONTE, 9),
-                     values=[n for _, n in R.SITUACOES_FILTRO]).grid(row=3, column=3, sticky="ew", padx=(4, 6))
+        self.v_portfolio = tk.BooleanVar(self, value=False)
+        self.v_pesq = tk.StringVar(value=dict(RI.MODOS)["objeto"])
+        self._escopo_sem_portfolio = self.v_pesq.get()
+        ttk.Checkbutton(busca, text="Portfólio", variable=self.v_portfolio, style="Branco.TCheckbutton",
+                        command=self._alterar_modo_portfolio).grid(row=0, column=1, padx=(0, 10))
+        self.bt_buscar = ttk.Button(busca, text="Buscar licitações", style="Accent.TButton", command=self.buscar)
+        self.bt_buscar.grid(row=0, column=2, sticky="e")
 
-        mais = tk.Frame(f, bg=E.BRANCO)
-        mais.grid(row=5, column=0, columnspan=4, sticky="ew", padx=6, pady=(2, 2))
+        campos = ttk.Frame(filtros, style="Branco.TFrame")
+        campos.grid(row=1, column=0, sticky="ew", pady=(6, 0))
+        self.v_estado = tk.StringVar(value=TODOS_ESTADOS)
+        self.v_cidade = tk.StringVar(value=TODAS_CIDADES)
+        self.v_modalidade = tk.StringVar(value=TODAS_MODALIDADES)
+        self.v_situacao = tk.StringVar(value=R.SITUACOES_FILTRO[0][1])
+        self.v_fonte = tk.StringVar(value=R.FONTES[0][1])
+        definicoes = (
+            ("Estado", self.v_estado, (), 2, 12),
+            ("Cidade", self.v_cidade, (), 3, 14),
+            ("Modalidade", self.v_modalidade, [TODAS_MODALIDADES] + [n for _, n in sorted(R.MODALIDADES_PNCP.items())], 2, 9),
+            ("Situação", self.v_situacao, [n for _, n in R.SITUACOES_FILTRO], 2, 8),
+            ("Fonte", self.v_fonte, [n for _, n in R.FONTES], 2, 10),
+            ("Pesquisar em", self.v_pesq, [t for _, t in RI.MODOS], 3, 19),
+        )
+        combos = []
+        for col, (titulo, var, opcoes, peso, largura) in enumerate(definicoes):
+            campos.columnconfigure(col, weight=peso)
+            padx = (0, 8) if col < len(definicoes) - 1 else 0
+            ttk.Label(campos, text=titulo, style="SuaveBranco.TLabel").grid(row=0, column=col, sticky="w", padx=padx)
+            combo = ttk.Combobox(campos, textvariable=var, values=opcoes, width=largura,
+                                 state="normal" if var is self.v_cidade else "readonly", font=(E.FONTE, 9))
+            combo.grid(row=1, column=col, sticky="ew", padx=padx)
+            combos.append(combo)
+        self.cb_estado, self.cb_cidade, _, _, _, self.cb_pesq = combos
+        self.cb_estado.bind("<<ComboboxSelected>>", lambda e: self._estado_alterado())
+        self.cb_cidade.bind("<KeyRelease>", self._filtrar_cidades)
+
+        acoes = ttk.Frame(filtros, style="Branco.TFrame")
+        acoes.grid(row=2, column=0, sticky="ew", pady=(6, 0))
+        mais = ttk.Frame(filtros, style="Branco.TFrame")
+        mais.grid(row=3, column=0, sticky="ew", pady=(6, 1))
         self.v_pub_ini, self.v_pub_fim, self.v_vmin, self.v_vmax = (tk.StringVar() for _ in range(4))
-        for texto, var, larg in (("Publicação de", self.v_pub_ini, 10), ("até", self.v_pub_fim, 10),
-                                 ("Valor mín. (R$)", self.v_vmin, 10), ("Valor máx. (R$)", self.v_vmax, 10)):
-            tk.Label(mais, text=texto, bg=E.BRANCO, fg=E.TEXTO_SUAVE, font=E.F_NORMAL).pack(side="left", padx=(0, 4))
-            ttk.Entry(mais, textvariable=var, width=larg).pack(side="left", padx=(0, 10))
-        ttk.Button(f, text="Exportar Excel", command=self.exportar).grid(row=4, column=3, sticky="e")
-        ttk.Button(f, text="Limpar filtros", command=self.limpar).grid(row=4, column=2, sticky="e")
-        ttk.Button(f, text="Filtros avançados ▾", command=lambda: alternar(mais)).grid(row=4, column=0, sticky="w")
-        def alternar(frame):
-            if frame.winfo_manager(): frame.grid_remove()
-            else: frame.grid()
+        for col, (titulo, var) in enumerate((
+                ("Publicação de", self.v_pub_ini), ("Publicação até", self.v_pub_fim),
+                ("Valor mínimo (R$)", self.v_vmin), ("Valor máximo (R$)", self.v_vmax))):
+            mais.columnconfigure(col, weight=1)
+            ttk.Label(mais, text=titulo, style="SuaveBranco.TLabel").grid(row=0, column=col, sticky="w", padx=(0, 8))
+            ttk.Entry(mais, textvariable=var, width=12).grid(row=1, column=col, sticky="ew", padx=(0, 8))
         mais.grid_remove()
+
+        def alternar(quadro, botao, titulo):
+            if quadro.winfo_manager():
+                quadro.grid_remove()
+                botao.configure(text=f"{titulo} ▸")
+            else:
+                quadro.grid()
+                botao.configure(text=f"{titulo} ▾")
+
+        avancados = ttk.Button(acoes, text="Filtros avançados ▸",
+                               command=lambda: alternar(mais, avancados, "Filtros avançados"))
+        avancados.pack(side="left")
+        ttk.Button(acoes, text="Exportar Excel", command=self.exportar).pack(side="right")
+        ttk.Button(acoes, text="Limpar filtros", command=self.limpar).pack(side="right", padx=(6, 6))
 
         # ---- progresso
         prog = ttk.Frame(self)
@@ -359,7 +378,9 @@ class TelaBusca(ttk.Frame):
         # ---- cartões
         cards = ttk.Frame(self)
         cards.grid(row=4, column=0, sticky="ew", pady=(2, 2))
-        ttk.Button(f, text="Indicadores ▾", command=lambda: alternar(cards)).grid(row=4, column=1, sticky="w")
+        indicadores = ttk.Button(acoes, text="Indicadores ▸",
+                                 command=lambda: alternar(cards, indicadores, "Indicadores"))
+        indicadores.pack(side="left", padx=(6, 0))
         self.cards = {}
         for i, (k, t, ic, cor, fundo) in enumerate((
                 ("total", "Licitações encontradas", "▤", E.POSITIVO, VERDE_CLARO),
@@ -412,6 +433,7 @@ class TelaBusca(ttk.Frame):
         self.tv.bind("<Button-1>", self._clique)
         self.tv.bind("<Double-1>", lambda e: self.visualizar() if self.tv.identify_region(e.x, e.y) == "cell" else None)
         self.tv.bind("<Button-3>", self._menu_contexto)
+        self.tv.bind("<<TreeviewSelect>>", lambda e: getattr(self.painel.app,"copiloto",None) and self.painel.app.copiloto.contexto_mudou(), add="+")
 
         # ---- rodapé: paginação + ações
         rod = ttk.Frame(self)
@@ -613,7 +635,22 @@ class TelaBusca(ttk.Frame):
             self.lb_fonte.configure(text="Nenhuma consulta realizada ainda. Escolha o estado e a cidade e clique em "
                                          "Buscar licitações.")
 
+    def _alterar_modo_portfolio(self):
+        ativo = self.v_portfolio.get()
+        if ativo:
+            self._escopo_sem_portfolio = self.v_pesq.get()
+            self.v_pesq.set(dict(RI.MODOS)["itens"])
+        else:
+            self.v_pesq.set(self._escopo_sem_portfolio)
+        self.cb_pesq.configure(state="disabled" if ativo else "readonly")
+        self.en_palavra.configure(state="disabled" if ativo else "normal")
+        self.bt_buscar.configure(text="Buscar no Portfólio" if ativo else "Buscar licitações")
+
     def limpar(self):
+        if self.v_portfolio.get():
+            self.v_portfolio.set(False)
+            self._alterar_modo_portfolio()
+        self._ultima_busca_portfolio = None
         self.v_estado.set(TODOS_ESTADOS)
         self.v_cidade.set(TODAS_CIDADES)
         self.cb_cidade.configure(values=[TODAS_CIDADES])
@@ -690,6 +727,10 @@ class TelaBusca(ttk.Frame):
             if erros:
                 E.erro(self, "\n".join(erros))
                 return
+        if self.v_portfolio.get():
+            self.buscar_portfolio(filtros, forcar=forcar)
+            return
+        self._ultima_busca_portfolio = None
         modo = next((k for k, t in RI.MODOS if t == self.v_pesq.get()), "objeto")
         if modo != "objeto":
             self.buscar_itens(filtros, modo, forcar)
@@ -792,7 +833,17 @@ class TelaBusca(ttk.Frame):
 
         self.tarefa = Tarefa(self, trabalho, self._mostrar_progresso, ok, falha)
 
-    def buscar_itens(self, filtros, modo, forcar=False):
+    def buscar_portfolio(self, filtros, forcar=False):
+        import portfolio
+
+        produtos = portfolio.produtos_e_servicos_radar()
+        if not produtos:
+            E.info(self, "Nenhum item está disponível para a busca pelo Portfólio. Ative um serviço ou complete e ative um produto.", "Radar Licitei")
+            return
+        self.buscar_itens(replace(filtros, palavra=""), "itens", forcar=forcar,
+                          produtos_portfolio=produtos)
+
+    def buscar_itens(self, filtros, modo, forcar=False, *, produtos_portfolio=None):
         """Pesquisa pela descrição dos ITENS (e/ou objeto): não descarta a licitação porque o objeto não cita o
         produto. Usa o termo digitado ou os produtos monitorados; listas de itens do cache quando válidas."""
         if D.EM_ANDAMENTO.get("painel"):
@@ -800,7 +851,9 @@ class TelaBusca(ttk.Frame):
                          "Aguarde alguns instantes e tente novamente.", "Radar Licitei")
             return
         palavra = filtros.palavra.strip()
-        produtos = [RI.produto_avulso(palavra)] if palavra else RI.produtos(somente_ativos=True)
+        produtos = produtos_portfolio
+        if produtos is None:
+            produtos = [RI.produto_avulso(palavra)] if palavra else RI.produtos(somente_ativos=True)
         if not produtos:
             E.info(self, "Digite uma palavra-chave ou cadastre produtos em ⚙ Configurações do radar › Monitoramento "
                          "de itens.", "Pesquisa por itens")
@@ -817,6 +870,9 @@ class TelaBusca(ttk.Frame):
         self._progresso_visivel(True)
         self._inicio = time.monotonic()
         rot = f"“{palavra}”" if palavra else f"{len(produtos)} produto(s) monitorado(s)"
+        if produtos_portfolio is not None:
+            self._ultima_busca_portfolio = filtros
+            rot = f"{len(produtos_portfolio)} item(ns) do Portfólio"
         self._mostrar_progresso({"etapa": f"Pesquisa por itens: {rot}", "percentual": 1})
         self._id_relogio = self.after(1000, self._relogio)
 
@@ -828,10 +884,11 @@ class TelaBusca(ttk.Frame):
             self._fim_consulta()
             self.res_itens, self.achados = res, res.achados
             self.cb_so_itens.configure(state="normal")
-            self.registros = res.todas
+            self.registros = res.registros if produtos_portfolio is not None else res.todas
             status = "cancelada" if res.cancelada else ("incompleta" if res.incompleta else "concluida")
             self._mostrar_resultado(datetime.now().strftime("%Y-%m-%d %H:%M:%S"), status)
-            n_itens = sum(1 for lst in res.achados.values() for a in lst if a.get("numero_item"))
+            n_itens = len({(nc, a["numero_item"]) for nc, lst in res.achados.items()
+                           for a in lst if a.get("numero_item")})
             self.bt_itens.configure(state="normal" if res.achados else "disabled",
                                     text=f"📦 Itens encontrados ({n_itens})")
             self._progresso_visivel(True)
@@ -902,7 +959,11 @@ class TelaBusca(ttk.Frame):
 
     def atualizar(self):
         """Refaz a última consulta com os mesmos filtros, ignorando o cache (dados atualizados das APIs)."""
-        if self.ultima:
+        if self.tarefa is not None and self.tarefa.ativa:
+            return
+        if self._ultima_busca_portfolio is not None:
+            self.buscar_portfolio(self._ultima_busca_portfolio, forcar=True)
+        elif self.ultima:
             self.buscar(self.ultima["filtros"], forcar=True)
         else:
             self.buscar(forcar=True)
@@ -936,6 +997,11 @@ class TelaBusca(ttk.Frame):
         if self.achados is None:
             return ""
         lst = self.achados.get(nc) or []
+        comparados = [a for a in lst if a.get("triagem")]
+        por_item = [a for a in comparados if a.get("numero_item")]
+        status = {a["triagem"] for a in por_item or comparados}
+        if status:
+            return next(s for s in ("Potencial", "Requer revisão", "Divergência técnica") if s in status)
         n = len({a["numero_item"] for a in lst if a.get("numero_item")})
         if n:
             return f"{n} item" + ("s" if n > 1 else "")
@@ -1033,7 +1099,7 @@ class TelaBusca(ttk.Frame):
         self.cards["valor"]["sub"].configure(text=f"{fmt_moeda(total)}" + (f" · {sem_valor} sem valor (sigiloso)"
                                                                             if sem_valor else ""))
         self.cards["fav"]["valor"].configure(text=str(len(self.favs)))
-        self.bt_favs.configure(text=f"★ Favoritas ({len(self.favs)})")
+        self.bt_favs.configure(text=f"Favoritas ({len(self.favs)})")
         self.cards["fav"]["sub"].configure(text=f"{sum(1 for r in regs if r['numero_controle'] in self.favs)} "
                                                 "nesta consulta")
 
@@ -1629,7 +1695,10 @@ class TelaDetalhes(ttk.Frame):
                                          "publicados na API (sem o texto do edital).\n\nDeseja continuar mesmo assim?"
                                          "\n(Para incluir o edital, clique em Não e use “Baixar anexos”.)"):
             return
-        reg, itens, docs, portfolio = dict(self.reg), list(self.itens), list(self.docs), D.obter("portfolio")
+        import portfolio as catalogo
+
+        reg, itens, docs = dict(self.reg), list(self.itens), list(self.docs)
+        portfolio = "\n\n".join(filter(None, (D.obter("portfolio"), catalogo.contexto_ia(reg, itens))))
         self._ocupado("Analisando o edital com IA…")
         self.bt_ia.configure(state="disabled")
 
@@ -2443,7 +2512,7 @@ class DialogoPesquisaItens(E.Dialogo):
     """Pesquisa por itens com progresso real (0–100 %), cancelamento seguro e a lista dos itens encontrados.
     Com `resultado` pronto, apenas mostra os itens (botão “Itens encontrados” da busca)."""
 
-    COLS = (("produto", "Produto monitorado", 140, "w"), ("edital", "Edital", 130, "w"), ("item", "Item", 56, "center"),
+    COLS = (("produto", "Produto ou serviço", 190, "w"), ("edital", "Edital", 130, "w"), ("item", "Item", 56, "center"),
             ("desc", "Descrição do item", 300, "w"), ("qtd", "Quantidade", 90, "e"), ("vu", "Valor unitário", 110, "e"),
             ("vt", "Valor total", 120, "e"), ("modo", "Correspondência", 150, "w"), ("mun", "Município/UF", 140, "w"),
             ("enc", "Encerramento", 120, "center"))
@@ -2535,7 +2604,7 @@ class DialogoPesquisaItens(E.Dialogo):
                 l["produto"], l["edital"], l["numero_item"] or "—", " ".join((l.get("descricao") or "").split()),
                 f"{fmt_qtd(q)} {l.get('unidade') or ''}".strip() if q is not None else "—",
                 _valor_item(l.get("valor_unitario")), _valor_item(l.get("valor_total")),
-                l["modo"], f"{l['municipio']}/{l['uf']}", data_br(l.get("data_encerramento"))),
+                l.get("triagem") or l["modo"], f"{l['municipio']}/{l['uf']}", data_br(l.get("data_encerramento"))),
                 tags=("par" if n % 2 == 0 else "impar",))
 
     def cancelar(self):

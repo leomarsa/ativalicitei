@@ -102,6 +102,46 @@ class TestContexto(Base):
         self.assertEqual(d["cotacoes"][0]["frete_incluso"], "não informado")   # vazio != zero
         self.assertEqual(str(d["licitacao"]["prazo_entrega_dias"]), "30")
 
+    def test_perfil_radar_e_parecer_consolidado(self):
+        from calculos import ResultadoItem
+        radar=CC.Contexto(modulo="radar",etapa="busca",filtros_radar={"palavra":"tela"},total_radar=2)
+        self.assertIn("Pesquisa",radar.perfil)
+        self.assertIn("tela",AC.executar_local("orientar_busca",radar))
+        self.assertIn("buscar_licitacoes",[a.id for a in AC.rapidas("radar",radar)])
+        it=self.item([cot(1,"Alfa","100",conformidade="nao")])
+        r=ResultadoItem(custo_total=D("2000"),venda_total=D("2500"),lucro=D("500"),idx_usado=0)
+        ctx=self.ctx(it,r);ctx.etapa="resumo"
+        d=CC.resumo_cotacao(ctx)
+        self.assertIn("01",d["itens_risco"])
+        self.assertIn("01",d["itens_pendentes"])
+        self.assertEqual(d["lucro_apurado_parcial"],"500")
+        self.assertIn("Alfa",repr(CI.montar_payload(CI.PEDIDOS["parecer_final"],ctx)))
+        ctx.alteracoes_nao_salvas=True
+        self.assertIn("salve",AC.disponivel("parecer_final",ctx))
+
+    def test_memoria_isolada_por_licitacao_e_item(self):
+        ctx=self.ctx(self.item())
+        self.assertTrue(CD.memorizar("Conferir garantia",ctx))
+        self.assertTrue(CD.memorizar("Preferir propostas formais",ctx,global_=True))
+        outro=CC.Contexto(modulo="cotacoes",licitacao={"id":999},item={"id":8})
+        self.assertEqual([m["nota"] for m in CD.memoria_contexto(outro)],["Preferir propostas formais"])
+        self.assertEqual(len(CD.memoria_contexto(ctx)),2)
+        CD.registrar_mensagem("usuario","Pergunta privada",ctx.modulo,ctx.lic_id,ctx.item_id)
+        self.assertEqual(CD.historico_contexto(outro),[])
+        self.assertEqual(len(CD.historico_contexto(ctx)),1)
+        CD.salvar("copiloto_historico",False)
+        self.assertFalse(CD.memorizar("Não gravar",ctx))
+        self.assertEqual(CD.memoria_contexto(ctx),[])
+
+    def test_prazo_encerrado_e_mensagens_de_disponibilidade(self):
+        ctx = CC.Contexto(modulo="cotacoes", situacao_edital="Encerrada")
+        self.assertIn("Não precisa mais fazer cotação", CDI.verificar(ctx)[0].texto)
+        self.assertEqual(AC.disponivel("preparar_pedido", ctx), AC.AVISO_PRAZO_ENCERRADO)
+        self.assertTrue(CC.para_ia(ctx)["prazo_encerrado"])
+        self.assertIn("Nenhum provedor", CI.aviso_indisponivel(IP.SemIADisponivel([])))
+        erro = IP.SemIADisponivel([{"provedor": "Teste", "motivo": "falha de rede (sem rota)"}])
+        self.assertIn("Verifique a internet", CI.aviso_indisponivel(erro))
+
     def test_prazos(self):
         self.assertEqual(CC.dias_prazo("15 dias úteis"), 15)
         self.assertIsNone(CC.dias_prazo("imediato"))

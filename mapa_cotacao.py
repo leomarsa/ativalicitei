@@ -730,3 +730,56 @@ def resumo_pedidos(licitacao_id: int, hoje: date = None) -> dict:
     ag = [p for p in pedidos(licitacao_id) if p["situacao"] == "aguardando"]
     atrasados = [p for p in ag if _data(p["prazo_resposta"]) and _data(p["prazo_resposta"]) < hoje]
     return {"aguardando": len(ag), "atrasados": len(atrasados)}
+
+def unidade_portfolio(texto):
+    chave = "".join(c for c in unicodedata.normalize("NFKD", (texto or "").casefold())
+                    if not unicodedata.combining(c)).strip().rstrip(".")
+    return {
+        "unidade": "un", "unidades": "un", "und": "un",
+        "meses": "mes", "mensalidade": "mes",
+        "h": "hora", "horas": "hora",
+        "quilometro": "km", "quilometros": "km", "km rodado": "km",
+        "dias": "dia", "diarias": "diaria",
+    }.get(chave, chave)
+
+
+def ficha_portfolio(item, oferta, copiar_preco=False):
+    """Copia a referência e valida a unidade antes de transferir um custo."""
+    import portfolio
+
+    if item.get("natureza") and item["natureza"] != oferta["tipo"]:
+        raise ValueError("Selecione uma oferta com a mesma natureza do item do edital.")
+    if copiar_preco:
+        unidade = unidade_portfolio(item.get("unidade"))
+        if not unidade or unidade != unidade_portfolio(oferta.get("unidade")):
+            raise ValueError("O custo só pode ser copiado quando as unidades de medição coincidirem.")
+        custo = portfolio.custo_unitario(oferta)
+        if custo is None or custo < ZERO:
+            raise ValueError("A oferta não tem custo de referência completo. Confira os valores no Portfólio.")
+    campos = portfolio.SERVICO if oferta["tipo"] == "Serviço" else ("marca", "modelo", *portfolio.TECNICOS)
+    ficha = {k: oferta.get(k) for k in (
+        "id", "tipo", "nome", "fornecedor", "unidade", "ficha", "oferta", "datasheet",
+        "compra", "venda", "imposto", "data_preco", "nota_comercial", *campos)}
+    custo_final = portfolio.custo_unitario(oferta)
+    if oferta.get("fiscal_ativo"):
+        from portfolio_fiscal import CAMPOS_PARECER
+
+        ficha.update({k: oferta.get(k) for k in CAMPOS_PARECER})
+    ficha.update(custo_final=str(custo_final) if custo_final is not None else None,
+                 custo_copiado=bool(copiar_preco), unidade_edital=item.get("unidade") or "")
+    return ficha
+
+
+def texto_ficha_portfolio(ficha):
+    import portfolio
+
+    origem = ficha.get("fornecedor") or "Execução própria"
+    custo = fmt_moeda(de_db(ficha.get("custo_final", ficha.get("compra"))), "a confirmar")
+    cabecalho = f"{ficha['nome']} · {origem}\nCusto de referência: {custo} por {ficha.get('unidade') or 'unidade a conferir'}"
+    if ficha.get("data_preco"):
+        cabecalho += f" · {ficha['data_preco']}"
+    campos = portfolio.SERVICO if ficha["tipo"] == "Serviço" else {"marca": "Marca", "modelo": "Modelo", **portfolio.TECNICOS}
+    linhas = [cabecalho]
+    linhas.extend(f"{rotulo}: {ficha[chave]}" for chave, rotulo in campos.items() if ficha.get(chave))
+    linhas.extend(ficha[chave] for chave in ("ficha", "nota_comercial", "oferta", "datasheet") if ficha.get(chave))
+    return "\n".join(linhas)

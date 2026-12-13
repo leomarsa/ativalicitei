@@ -85,6 +85,28 @@ class TestCopilotoUI(BaseBanco):
     def texto(self):
         return self.app.copiloto.painel.txt.get("1.0", "end")
 
+    def test_radar_busca_confirmada_e_abas_contextuais(self):
+        from unittest.mock import patch, Mock
+        import radar
+        app=self.app; cop=app.copiloto
+        with patch.object(radar.TelaBusca,"_carregar_estados"), patch.object(radar.TelaBusca,"_restaurar"):
+            app.abrir_radar(); self.girar(); cop.abrir(); self.girar()
+            self.assertEqual(cop.ctx.modulo,"radar")
+            app.radar.busca.buscar=Mock()
+            cop.enviar("busque licitações de tela interativa")
+            app.radar.busca.buscar.assert_not_called()
+            cop.executar("buscar_licitacoes")
+            app.radar.busca.buscar.assert_called_once()
+            self.assertEqual(app.radar.busca._palavra(),"tela interativa")
+        app.abrir_licitacao(self.lid); app._mostrar_mapa(); self.girar()
+        app.painel.nb.select(app.painel.q_cot); self.girar()
+        self.assertEqual(cop.ctx.etapa,"fornecedores")
+        cop.enviar("Memorizar: confirmar garantia de 36 meses")
+        self.assertIn("guardada",self.texto())
+        app.painel.nb.select(app.aba_resumo_mapa); self.girar()
+        self.assertEqual(cop.ctx.etapa,"resumo")
+        self.assertIn("confirmar garantia",repr(cop.ctx.memoria))
+
     def test_avatar_painel_contexto_e_acoes(self):
         app = self.app
         cop = app.copiloto

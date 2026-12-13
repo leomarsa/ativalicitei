@@ -14,7 +14,7 @@ from tkinter import ttk
 import database
 import estilo as E
 import mapa_cotacao as MC
-from calculos import fmt_moeda, fmt_numero, fmt_qtd, parse_decimal
+from calculos import de_db, fmt_moeda, fmt_numero, fmt_qtd, parse_decimal
 
 #: colunas editáveis direto na tabela, na ordem do Tab
 EDITAVEIS = ("f1", "c1", "f2", "c2", "f3", "c3")
@@ -89,9 +89,10 @@ class EditorCelula:
     Tab/Shift+Tab gravam e avançam; Enter grava; Esc cancela. Salvar(iid, coluna, texto) devolve
     a próxima ação: True = gravou, False = manter o campo aberto (erro), "fornecedor" = ir ao fornecedor."""
 
-    def __init__(self, tv: ttk.Treeview, valor_de, opcoes_de, salvar, ao_fechar=None):
+    def __init__(self, tv: ttk.Treeview, valor_de, opcoes_de, salvar, ao_fechar=None, colunas=EDITAVEIS):
         self.tv, self.valor_de, self.opcoes_de, self.salvar = tv, valor_de, opcoes_de, salvar
         self.ao_fechar = ao_fechar
+        self.colunas = colunas
         self.widget = None
         self.iid = self.col = None
         self.var = tk.StringVar()
@@ -105,7 +106,7 @@ class EditorCelula:
         disp = self.tv["displaycolumns"]
         if disp in ("#all", ("#all",)):
             disp = self.tv["columns"]
-        return [c for c in disp if c in EDITAVEIS]
+        return [c for c in disp if c in self.colunas]
 
     def coluna_em(self, x) -> str:
         return self.nome_coluna(self.tv.identify_column(x))
@@ -122,7 +123,7 @@ class EditorCelula:
 
     def abrir(self, iid, col, _tentativa=0) -> bool:
         self.cancelar()
-        if not iid or col not in EDITAVEIS or not self.tv.exists(iid):
+        if not iid or col not in self.colunas or not self.tv.exists(iid):
             return False
         self.tv.see(iid)
         self._mostrar_coluna(col)
@@ -741,3 +742,51 @@ class DialogoPedidos(E.Dialogo):
             E.abrir_no_sistema(pdf)
         else:
             E.erro(self, "Arquivo não encontrado (pode ter sido movido ou apagado).")
+
+
+class EscolherOfertaPortfolio(E.Dialogo):
+    """Seleciona a ficha e, mediante opção explícita, seu custo de referência."""
+    def __init__(self, master, item, aplicar):
+        import portfolio
+
+        super().__init__(master, "Adicionar oferta do Portfólio", 920, 520)
+        corpo = ttk.Frame(self, padding=12)
+        corpo.pack(fill="both", expand=True)
+        ttk.Label(corpo, text=f"Item {item['numero_item']} · {item.get('natureza') or 'Natureza a conferir'} · Unidade do edital: {item.get('unidade') or '—'}",
+                  style="Titulo.TLabel").pack(anchor="w")
+        registrados = {str(f["id"]) for f in master.referencias_portfolio.values()}
+        ofertas = {str(o["id"]): o for o in portfolio.itens(ativos=True)
+                   if (not item.get("natureza") or item["natureza"] == o["tipo"]) and str(o["id"]) not in registrados}
+        busca = tk.StringVar(self)
+        ttk.Entry(corpo, textvariable=busca).pack(fill="x", pady=6)
+        caixa, tabela = E.tabela_com_rolagem(corpo, [
+            ("nome", "Oferta do Portfólio", 250, "w"), ("tipo", "Tipo", 80, "w"),
+            ("fornecedor", "Origem", 170, "w"), ("medicao", "Unidade", 85, "w"),
+            ("custo", "Custo de referência", 130, "e"),
+        ])
+        caixa.pack(fill="both", expand=True)
+        copiar = tk.BooleanVar(self)
+        ttk.Checkbutton(corpo, text="Copiar também o custo de referência, se a unidade coincidir",
+                        variable=copiar).pack(anchor="w", pady=8)
+
+        def carregar(*_):
+            tabela.delete(*tabela.get_children())
+            for chave, oferta in ofertas.items():
+                rotulo = " ".join(filter(None, (oferta["nome"], oferta["modelo"])))
+                origem = oferta["fornecedor"] or ("Execução própria" if oferta["tipo"] == "Serviço" else "Fornecedor a cadastrar")
+                if busca.get().strip().casefold() in f"{rotulo} {origem} {oferta.get('termos') or ''}".casefold():
+                    tabela.insert("", "end", iid=chave, values=(rotulo, oferta["tipo"], origem, oferta["unidade"],
+                                                                fmt_moeda(portfolio.custo_unitario(oferta), "A confirmar")))
+
+        def confirmar():
+            sel = tabela.selection()
+            if not sel:
+                E.info(self, "Selecione uma oferta do Portfólio.")
+                return
+            if aplicar(ofertas[sel[0]], copiar.get()):
+                self.destroy()
+
+        busca.trace_add("write", carregar)
+        ttk.Button(corpo, text="Usar oferta", style="Accent.TButton", command=confirmar).pack(side="right")
+        carregar()
+        self.mostrar()

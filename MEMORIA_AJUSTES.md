@@ -41,3 +41,8 @@ Dashboard e menu: `ui_icons.py` ícones próprios lineares via Tk Canvas e Pillo
 
 Padronização global: estilos TTK comuns em `responsive_layout.py`; `estilo.QuadroRolavel` com rolagem horizontal/vertical condicional e eventos de roda isolados; `painel_ui` com grids bidirecionais. Formulários de licitação, provedor IA, despesas, empresa/logística, configurações Dashboard/Radar, item e Copiloto recebem rolagem. WhatsApp, Automações, Agente e Histórico testados em viewport 1090×584. Radar importação, análise IA e janelas financeiras compactados. Inclusão manual retirada de todas as entradas da interface: `App.nova_licitacao` abre Radar em modo cópia; diálogos de edição exigem ID. Funções de persistência preservadas.
 Dashboard: indicadores com larguras equivalentes (diferença máxima de 1 px), altura uniforme; três blocos operacionais alinhados, Radar em matriz 2×2 e recentes em linha própria. Sobre 700×465, sem avatares redundantes, ações essenciais e PIX mantidos. Regressão global 499 testes, 484 aprovados, 15 ignorados, zero falhas; após os últimos ajustes, Dashboard 34 e Sobre 8 aprovados. Backup local em backups/ui_global_20261211_204213 e backups/sobre_clean. Não houve certificação física de todos os DPIs/monitores.
+
+## Preparação da 3.4.0
+
+Migrações 19 a 21, Portfólio integrado a Radar, Mapa e Viabilidade, custo fiscal, seleção de licitação, progresso do parecer e radar de versões. Artefatos de execução e dados comerciais ficam na instalação local.
+Validação da versão candidata: 206 testes isolados, 196 aprovados e 10 ignorados, sem falhas. Build e homologação pendentes.

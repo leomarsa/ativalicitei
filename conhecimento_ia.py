@@ -138,4 +138,3 @@ def restaurar_padrao() -> None:
 def instrucoes() -> str:
     """Instrução de sistema enviada a TODOS os provedores: base de conhecimento + regras fixas."""
     return base_atual() + "\n\n" + REGRAS_FIXAS
-

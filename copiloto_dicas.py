@@ -40,6 +40,8 @@ def verificar(ctx: CC.Contexto, hoje: date = None, dias_alerta_edital: int = 3) 
     """Lista de dicas, da mais grave para a mais leve."""
     hoje = hoje or date.today()
     dicas = []
+    if ctx.prazo_encerrado:
+        return [Dica("edital_encerrado", "alerta", "O prazo de propostas encerrou. Não precisa mais fazer cotação para este edital.")]
     d = _dias_limite_edital(ctx, hoje)
     if d is not None and 0 <= d <= dias_alerta_edital:
         quando = "hoje" if d == 0 else ("amanhã" if d == 1 else f"em {d} dias")

@@ -3,6 +3,14 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
+## 3.4.0 — Portfólio, Radar e Viabilidade
+
+- Portfólio com fichas de produtos e serviços, endereços de fornecedores, custo fiscal e frete por unidade ou rateado.
+- Radar pesquisa itens oficiais a partir de serviços ativos e produtos com cadastro comercial completo.
+- Mapa de cotação vincula fichas e oferece cópia do custo quando a unidade coincide.
+- Viabilidade permite escolher a licitação e reúne localização, composição fiscal, cenários e parecer com IA com indicador de andamento.
+- Atualização Windows com migrações SQLite e backup, ícone nos atalhos e aviso sobre novas versões no GitHub.
+
 ## Em desenvolvimento — Adaptive UI (2026-12-11)
 - Gerenciador central de densidade automática, compacta, normal e confortável; preferência em `ui_densidade`.
 - Menu lateral recolhível e Radar com filtros avançados e indicadores recolhíveis, tabela expansível e ações no rodapé.
@@ -64,3 +72,125 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
 ## 2.3 — Radar Licitei (2026-12-10) · esquema 7
 ## 2.2 — Base de conhecimento da IA e análise complementar · esquema 6
 
+
+## Preparação do roadmap — 2026-12-12
+
+- Inventário das dependências, backup completo e verificação de integridade do SQLite.
+- Comparação da cópia local com a main e preparação da branch de desenvolvimento.
+- Registro técnico da Fase 00 em `docs/FASE_00_AUDITORIA.md`.
+- Radar: falhas de validação do certificado HTTPS são informadas sem retentativa. A correção foi validada com uma falha TLS simulada.
+
+## Estabilidade do Dashboard — 2026-12-12
+
+- O Dashboard diferencia tempo limite de falha de conexão e mantém as retentativas existentes para falhas temporárias.
+- Novos testes do cliente externo cobrem tempo limite e interrupção imediata em falhas TLS.
+
+## Configurações adaptativas — 2026-12-12
+
+- Diálogo menor com abas roláveis e rodapé fixo para salvar ou fechar.
+- Salvar na aba Geral persiste seus campos. IA e Segurança confirmam as operações gravadas pelas próprias ações.
+- O menu lateral destaca Configurações até o fechamento do diálogo.
+
+## Panorama do Dashboard — 2026-12-12
+
+- Indicadores operacionais no topo com grade responsiva.
+- Top 10 por UF e modalidade, com seletor de fonte, recorte e aviso de resultado parcial.
+- Resumo da base SQLite no Dashboard. Clima, relógio e câmbio movidos para a área inferior.
+
+## Tela Apoie — 2026-12-12
+
+- O atalho Apoie abre uma janela compacta com QR Code Pix, beneficiário e chave selecionável.
+- O QR Code é gerado localmente, com valor livre e a chave Pix já cadastrada.
+
+- A tela Apoie traz um convite breve à contribuição, com informação sobre gratuidade, finalidade e valor livre.
+
+- Os diálogos Sobre e Apoie usam um cabeçalho compacto com a logo oficial e o avatar do Copiloto.
+
+## Cadastro do emitente — 2026-12-12
+
+- Nova aba Emitente em Configurações, com o cadastro único já usado pela Logística.
+- Busca de CNPJ pela BrasilAPI e endereço por CEP pelo ViaCEP. Campos podem ser revisados antes da gravação.
+- Copiloto e análise de licitações passam a receber dados do emitente de acordo com o provedor e as permissões.
+
+## Organização do Dashboard — 2026-12-12
+
+- Dashboard: clima, hora local e câmbio aparecem abaixo dos indicadores principais.
+
+## Validação com Pytest — 2026-12-12
+
+- Pytest é uma dependência de desenvolvimento. Execute `validar.bat --pytest` para usar a suíte existente com o isolamento do aplicativo.
+
+## Homologação do transporte — 2026-12-12
+
+- Piloto HTTPX e Tenacity ampliado com verificação TLS, download em fluxo e cancelamento antes da próxima tentativa.
+
+## Bibliotecas de análise em avaliação — 2026-12-12
+
+- BeautifulSoup, Pandas, PyMuPDF e RapidFuzz disponíveis no piloto local. A instalação e os testes de amostra foram concluídos, sem alterar o manifesto do aplicativo.
+
+## Dependências do instalador — 2026-12-12
+
+- Instalador Windows inclui HTTPX, Tenacity, BeautifulSoup, Pandas, PyMuPDF e RapidFuzz, além de APScheduler, OpenPyXL e Pytest.
+- A instalação valida conflitos de dependências antes da regressão.
+
+## Empacotamento Windows e atualização segura — 2026-12-13
+
+- Configuração PyInstaller e Inno Setup com dados persistentes no perfil do usuário.
+- Migrações SQLite transacionais, com backup pela API SQLite e retenção dos dez backups automáticos mais recentes.
+
+- A primeira abertura solicita o cadastro do emitente, com busca por CNPJ e CEP e opção de configurar depois.
+
+## Distribuição Windows — remoção do PyMuPDF
+
+- PyMuPDF removido do manifesto e excluído do build. O instalador recusa empacotar uma saída antiga com a biblioteca.
+
+## Atualização pelo instalador Windows
+
+- O Setup detecta uma instalação existente, oferece atualizar ou cancelar e preserva a pasta de dados do usuário.
+- O instalador recebe a versão declarada em `main.py` e impede instalar uma versão inferior quando consegue comparar com a versão registrada.
+
+## AtivaLICITEI 3.3.1
+
+- Dashboard exibe pendências do emitente e da IA até a configuração, com atalhos para as abas correspondentes. O Radar permanece disponível.
+- Dashboard mostra a versão em execução e a data da última instalação ou atualização registrada pelo Setup.
+- README separa o instalador Windows para usuários finais da instalação pelo código-fonte para usuários avançados.
+
+## Instalador 3.3.1
+
+- Ícone da marca no Setup, na Área de Trabalho e no Menu Iniciar.
+
+## Em desenvolvimento — Radar de versões
+
+- O Dashboard sinaliza versões estáveis mais recentes publicadas no GitHub e permite abrir a página de lançamentos.
+
+## Em desenvolvimento — Portfólio
+
+- Cadastro de produtos e serviços com ficha técnica, valores e vínculos a categorias e fornecedores. Busca pelo Portfólio no Radar e fichas candidatas na análise de edital com IA.
+
+- O Portfólio exibe observações comerciais por item para registrar condições da oferta e preços históricos.
+
+- Portfólio separa Produtos e Serviços em abas e fichas próprias. A busca considera a unidade de medição e destaca objetos com medição mista.
+
+- Mapa de cotação vincula ofertas de produtos e serviços do Portfólio, exibe fornecedor somente para leitura e guarda a ficha aplicada com a cotação.
+
+- Radar usa o checkbox Portfólio para pesquisar todos os produtos e serviços ativos pela ação Buscar licitações.
+
+- O modo Portfólio do Radar cruza o catálogo com as descrições dos itens oficiais e respeita a natureza de produto ou serviço quando informada.
+
+- Cabeçalho do Radar reúne palavra-chave, Portfólio e ação de busca na mesma faixa. Filtros oficiais ficam em uma linha, com filtros avançados e indicadores recolhíveis.
+
+- Viabilidade tem seletor de licitação, ações de parecer e exportação agrupadas e painel das fichas e localização consideradas pela IA.
+
+- Viabilidade exibe progresso animado por etapa e tempo decorrido ao gerar o parecer, e abre o resultado quando concluído.
+
+- A ficha de produtos ganhou composição fiscal unitária, custo de entrada, DAS após exclusões e simulação de lance mínimo. O Mapa usa o custo final quando solicitado.
+
+- Campo de frete da compra em destaque na ficha fiscal, com opção de rateio pela quantidade.
+
+- Fornecedores têm razão social, endereço estruturado e busca de CEP. A ficha fiscal do produto mostra a localização cadastrada e permite copiar a UF para o campo de emissão.
+
+- O parecer recebe a composição fiscal por item e os cenários calculados localmente, com tributos pendentes e comparação de teto por unidade equivalente.
+
+- Ficha do produto exibe o endereço do fornecedor vinculado e permite registrar preço histórico separado do custo de compra.
+
+- Produtos incompletos ficam fora da busca pelo Portfólio. A aba Produtos ganhou exclusão com proteção de referências em cotações.

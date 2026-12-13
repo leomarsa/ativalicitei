@@ -3,4 +3,3 @@ Para trocar, substitua o arquivo por outro PNG com fundo transparente e cerca de
 Sem o arquivo, a marca é exibida em texto.
 logo_original.png = logotipo oficial (azul sobre fundo transparente), usado como referência.
 icone.png / icone.ico = símbolo do logotipo, usado como ícone da janela e da barra de tarefas.
-
