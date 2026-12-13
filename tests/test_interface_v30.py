@@ -152,19 +152,23 @@ class TestMapaV30(BaseBanco):
         self.assertTrue(app.editor.abrir(str(a), "c1"))
         self.girar()
         app.editor.var.set("50,00")
-        app.editor._confirmar()                       # preço sem fornecedor: vai para o fornecedor
+        app.editor._confirmar()                       # preço sem fornecedor: orienta a usar o Portfólio
         self.girar()
-        self.assertEqual(self.msgs[-1][0], "erro")
-        self.assertEqual(self.cot(a, 1), ("", None))
-        self.assertEqual(app.editor.col, "f1")
-        app.editor.var.set("Alfa")
-        app.editor._avancar(1)                         # Tab: grava e abre Cotação 1
+        self.assertEqual(self.msgs[-1][0], "info")
+        self.assertIn("Portfólio", self.msgs[-1][1])
+        self.assertEqual(self.cot(a, 1), ("", None))  # nada gravado
+        self.assertEqual(app.editor.col, "c1")        # campo continua aberto no preço
+        app.editor.cancelar()
+        self.assertFalse(app.editor.abrir(str(a), "f1"))   # fornecedor vem do Portfólio: não editável na tabela
+        import mapa_cotacao as MC
+        MC.salvar_cotacao_rapida(a, 1, fornecedor="Alfa")   # oferta aplicada só no item 01
+        app.recarregar_itens()
+        self.assertTrue(app.editor.abrir(str(a), "c1"))
         self.girar()
-        self.assertEqual(app.editor.col, "c1")
         app.editor.var.set("80,00")
-        app.editor._avancar(1)
+        app.editor._avancar(1)                         # Tab: grava e abre a Cotação 2
         self.girar()
-        self.assertEqual(app.editor.col, "f2")
+        self.assertEqual(app.editor.col, "c2")
         app.editor.cancelar()
         for i in (a, b, c):                            # idênticos vazios recebem a mesma cotação
             self.assertEqual(self.cot(i, 1), ("Alfa", D("80.00")))

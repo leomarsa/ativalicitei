@@ -1237,6 +1237,10 @@ class App(tk.Tk):
                     return False
                 kw = {"preco": preco}
             alvos = [it["id"]]
+            extra_vazio = {}   # idêntico vazio recebe o preço junto com o fornecedor (preço exige fornecedor)
+            if "preco" in kw and kw["preco"] is not None:
+                extra_vazio = {"fornecedor": it["cotacoes"][pos - 1]["fornecedor_nome"].strip()}
+            vazios = set()
             g = self.grupos.get(it["id"])
             if g and self.var_replicar.get():
                 # só nos idênticos que estavam iguais a este item nessa posição (ou vazios): nunca sobrescreve
@@ -1252,8 +1256,10 @@ class App(tk.Tk):
                              and c["fornecedor_nome"].strip().lower() == antes["fornecedor_nome"].strip().lower())
                     if vazio or igual:
                         alvos.append(i)
+                        if vazio:
+                            vazios.add(i)
             for a in alvos:
-                MC.salvar_cotacao_rapida(a, pos, **kw)
+                MC.salvar_cotacao_rapida(a, pos, **kw, **(extra_vazio if a in vazios else {}))
         except (ValueError, ErroValor) as exc:
             E.erro(self, str(exc))
             return False
