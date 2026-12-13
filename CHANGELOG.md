@@ -3,7 +3,7 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
-## Próxima versão — Mapa de cotação em páginas (2026-12-13)
+## 3.5.0 — Mapa de cotação em páginas e Copiloto no menu (2026-12-13)
 
 - **Nova navegação do Mapa de cotação em três níveis**, com trilha clicável *Licitações › Licitação › Item* e Alt+← para voltar:
   1. **Licitações**: grade com número, órgão, objeto, abertura com contagem regressiva, status, itens, progresso das cotações (■■□□□ 2/5), valor do edital, lucro, margem, alertas, venda e município. Busca, filtro por status (padrão *Em andamento*, sem as perdidas/canceladas/arquivadas), ordenação por coluna, menu de contexto e indicadores no topo. Duplo clique ou Enter abre os itens.
@@ -18,6 +18,7 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
 - **Dica de cada tela**: ao abrir uma tela (Dashboard, Radar, Licitações, Portfólio, cada etapa do Mapa de cotação, Despesas, Logística, Viabilidade, Relatórios, Automações, WhatsApp, Configurações) o Copiloto mostra uma dica curta de uso, em rodízio a cada visita. Alertas do contexto (ex.: prazo do edital) têm prioridade. Em telas que abrem em janela própria (Portfólio, Despesas…) o balão aparece por cima dela. Opção *Dica de uso ao abrir cada tela* para desligar.
 - O avatar ajusta o tamanho ao espaço disponível (menor com o menu recolhido ou na densidade Compacta), continua visível com o painel aberto (clique abre/fecha) e o balão de dicas aparece logo à direita do menu. O arraste e a opção *Voltar à posição padrão* foram retirados; a posição antiga salva é ignorada.
 - Correção: recolher e expandir o menu lateral não desloca mais a logomarca e os itens para cima.
+- Catálogo `ativa_servicos.json` com 9 serviços próprios (rascunho, sem preço) a partir do texto "Portfólio da empresa"; AtivaSGA passa para a categoria Sistemas de atendimento.
 
 ## 3.4.0 — Portfólio: cadastro completo (2026-12-13)
 
@@ -27,7 +28,6 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
 - Fornecedores editados dentro do Portfólio (com Buscar CEP) e coluna de itens vinculados; categorias com contagem de uso e exclusão protegida.
 - **Importar fichas** (JSON) com fornecedores e categorias; catálogos em `catalogos/`: Totens Qualipix 32″/43″/55″, Totem Novalogi FT3 (com o fornecedor NOVALOGI) e o serviço AtivaSGA (fornecedor ATIVA SOLUÇÕES TECH). Fichas entram como rascunho e não duplicam se reimportadas.
 - Correção: imposto, custo ou venda iguais a 0 não são mais apagados ao salvar a ficha.
-- Catálogo `ativa_servicos.json` com 9 serviços próprios (rascunho, sem preço) a partir do texto "Portfólio da empresa"; AtivaSGA passa para a categoria Sistemas de atendimento.
 
 ## 3.4.0 — Portfólio, Radar e Viabilidade
 
