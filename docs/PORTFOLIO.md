@@ -88,5 +88,6 @@ As colunas Venda, Imposto e Margem ficam com "—" enquanto a ficha não tiver v
 - `qualipix_totens.json`: Totem Touch Qualipix 32″, 43″ e 55″ (preço de tabela do site, consultado em 19/11/2026).
 - `novalogi_totem_ft3.json`: fornecedor NOVALOGI e o Totem de Autoatendimento FT3 (preço "a partir de" da configuração de entrada).
 - `ativa_ativasga.json`: fornecedor ATIVA SOLUÇÕES TECH e o serviço AtivaSGA (assinatura mensal; preço por proposta).
+- `ativa_servicos.json`: 9 serviços próprios do texto "Portfólio da empresa" (painéis de LED, AtivaSGE, iluminação cênica, estruturas e palcos, geradores, climatização, internet Starlink/fibra, infraestrutura de TI e AtivaPOS), sem preço.
 
 Confirme custo, frete e imposto com o fornecedor antes de ativar as fichas no Radar.

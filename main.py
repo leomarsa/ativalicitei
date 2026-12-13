@@ -555,7 +555,7 @@ class App(tk.Tk):
         if recolhida:
             self._marca.pack_forget()
         elif not self._marca.winfo_manager():
-            self._marca.pack(fill='x', padx=8, pady=4, after=self._lateral.winfo_children()[1])
+            self._marca.pack(fill='x', padx=14, pady=(5, 10), after=self._toggle_nav)
         for b in [*self.nav.values(), self.bt_sair]:
             if recolhida:
                 b['label'].pack_forget()
@@ -1159,7 +1159,9 @@ class App(tk.Tk):
     def abrir_portfolio(self):
         import portfolio_ui
 
-        portfolio_ui.JanelaPortfolio(self, ao_alterar=self.recarregar_itens)
+        self._marcar_nav("fornecedores")   # Copiloto: dica da tela do Portfólio
+        janela = portfolio_ui.JanelaPortfolio(self, ao_alterar=self.recarregar_itens)
+        janela.bind("<Destroy>", lambda e: self._marcar_nav("cotacoes") if e.widget is janela else None)
 
     def abrir_fornecedores(self):
         fornecedores.JanelaFornecedores(self, ao_alterar=lambda: self.recarregar_itens())

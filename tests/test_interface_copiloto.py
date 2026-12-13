@@ -1,4 +1,4 @@
-"""Interface do Copiloto v3.1: avatar acima do rodapé, painel integrado à janela, contexto do item selecionado,
+"""Interface do Copiloto v3.1: avatar fixo no menu lateral, painel integrado à janela, contexto do item selecionado,
 ação local (comparar fornecedores), pergunta à IA com executar falso em thread, ação de tela que só abre o diálogo
 existente e configurações. Nenhuma chamada real de IA ou rede. Exige tkinter e display."""
 
@@ -120,9 +120,22 @@ class TestCopilotoUI(BaseBanco):
         app._selecionou()
         self.girar()
         self.assertTrue(cop.avatar.winfo_ismapped())
-        # acima do rodapé, no canto direito
-        self.assertLessEqual(cop.avatar.winfo_y() + cop.avatar.winfo_height(), app.winfo_height() - 28)
-        self.assertGreater(cop.avatar.winfo_x(), app.winfo_width() // 2)
+        # fixo no menu lateral, centralizado no espaço azul livre abaixo do botão Sair
+        lat = app._lateral
+        self.assertIs(cop.avatar.master, lat)
+        topo = app.bt_sair["frame"].winfo_y() + app.bt_sair["frame"].winfo_height()
+        self.assertGreaterEqual(cop.avatar.winfo_y(), topo)
+        self.assertLessEqual(cop.avatar.winfo_y() + cop.avatar.winfo_height(), lat.winfo_height())
+        centro_x = cop.avatar.winfo_x() + cop.avatar.winfo_width() / 2
+        self.assertLessEqual(abs(centro_x - lat.winfo_width() / 2), 2)
+        centro_y = cop.avatar.winfo_y() + cop.avatar.winfo_height() / 2
+        self.assertLessEqual(abs(centro_y - (topo + (lat.winfo_height() - topo) / 2)), 2)
+        # menu recolhido: avatar menor, ainda centralizado e dentro do menu
+        app._alternar_lateral(); self.girar()
+        self.assertTrue(cop.avatar.winfo_ismapped())
+        self.assertLessEqual(cop.avatar.winfo_width(), lat.winfo_width())
+        self.assertLessEqual(abs(cop.avatar.winfo_x() + cop.avatar.winfo_width() / 2 - lat.winfo_width() / 2), 2)
+        app._alternar_lateral(); self.girar()
         self.assertIn("Item 01", cop.ctx.resumo())
         cop.abrir()
         self.girar()
@@ -151,6 +164,34 @@ class TestCopilotoUI(BaseBanco):
         self.girar()
         self.assertFalse(cop.painel.winfo_ismapped())
         self.assertTrue(cop.avatar.winfo_ismapped())
+
+    def test_dica_de_cada_tela(self):
+        import copiloto_dicas as CDI
+        app, cop = self.app, self.app.copiloto
+        cop._fechar_balao()
+        app.abrir_portfolio(); self.girar(); time.sleep(0.5); self.girar()
+        self.assertIsNotNone(cop._balao)
+        textos = [w.cget("text") for w in cop._balao.winfo_children()]
+        self.assertIn(CDI.DICAS_TELA[("fornecedores", "")][0], textos)
+        # Portfólio abre em janela própria: o balão fica por cima dela, logo à direita do menu lateral
+        self.assertIsNotNone(cop._balao_top)
+        self.assertGreaterEqual(cop._balao.winfo_rootx(), app._lateral.winfo_rootx() + app._lateral.winfo_width())
+        janela = cop._janela_sobreposta()
+        janela.destroy(); self.girar()
+        self.assertIsNone(cop._balao)                                    # voltou à tela anterior: balão fechado
+        # tela dentro da janela principal: balão integrado, à direita do menu
+        app.mostrar_lista_licitacoes(); self.girar(); time.sleep(0.5); self.girar()
+        self.assertIsNotNone(cop._balao)
+        self.assertIsNone(cop._balao_top)
+        self.assertGreaterEqual(cop._balao.winfo_x(), app._lateral.winfo_width())
+        # mesma tela de novo (sem trocar): não repete
+        cop._fechar_balao(); cop.contexto_mudou(); self.girar(); time.sleep(0.5); self.girar()
+        self.assertIsNone(cop._balao)
+        # desligada nas configurações: nenhuma dica de tela
+        import copiloto_dados as CD
+        CD.salvar("copiloto_dicas_tela", False)
+        app.abrir_dashboard(); self.girar(); time.sleep(0.5); self.girar()
+        self.assertIsNone(cop._balao)
 
     def test_modulo_desativado_e_configuracao(self):
         import copiloto

@@ -14,6 +14,10 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
 - Duplo clique numa coluna que não é de cotação e Enter abrem o item; *Editar item* continua abrindo o cadastro.
 - Copiloto reconhece a nova etapa *Lista de licitações*.
 - Novos módulos `mapa_lista.py` (dados, sem widgets) e `mapa_lista_ui.py`; sem mudança no banco de dados.
+- **Copiloto fixo no menu lateral**: o avatar (imagem do agente em fundo transparente) saiu de cima do conteúdo e fica centralizado no espaço azul livre abaixo de *Sair*, com flutuação suave, sombra e a legenda *Copiloto IA* (ao passar o mouse ele "levanta" e para; animação desligável em *Configurações › Copiloto IA*). O painel de conversa continua abrindo do lado direito.
+- **Dica de cada tela**: ao abrir uma tela (Dashboard, Radar, Licitações, Portfólio, cada etapa do Mapa de cotação, Despesas, Logística, Viabilidade, Relatórios, Automações, WhatsApp, Configurações) o Copiloto mostra uma dica curta de uso, em rodízio a cada visita. Alertas do contexto (ex.: prazo do edital) têm prioridade. Em telas que abrem em janela própria (Portfólio, Despesas…) o balão aparece por cima dela. Opção *Dica de uso ao abrir cada tela* para desligar.
+- O avatar ajusta o tamanho ao espaço disponível (menor com o menu recolhido ou na densidade Compacta), continua visível com o painel aberto (clique abre/fecha) e o balão de dicas aparece logo à direita do menu. O arraste e a opção *Voltar à posição padrão* foram retirados; a posição antiga salva é ignorada.
+- Correção: recolher e expandir o menu lateral não desloca mais a logomarca e os itens para cima.
 
 ## 3.4.0 — Portfólio: cadastro completo (2026-12-13)
 
@@ -23,6 +27,7 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
 - Fornecedores editados dentro do Portfólio (com Buscar CEP) e coluna de itens vinculados; categorias com contagem de uso e exclusão protegida.
 - **Importar fichas** (JSON) com fornecedores e categorias; catálogos em `catalogos/`: Totens Qualipix 32″/43″/55″, Totem Novalogi FT3 (com o fornecedor NOVALOGI) e o serviço AtivaSGA (fornecedor ATIVA SOLUÇÕES TECH). Fichas entram como rascunho e não duplicam se reimportadas.
 - Correção: imposto, custo ou venda iguais a 0 não são mais apagados ao salvar a ficha.
+- Catálogo `ativa_servicos.json` com 9 serviços próprios (rascunho, sem preço) a partir do texto "Portfólio da empresa"; AtivaSGA passa para a categoria Sistemas de atendimento.
 
 ## 3.4.0 — Portfólio, Radar e Viabilidade
 
