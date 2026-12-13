@@ -13,6 +13,7 @@ trajeto, aplicação por item/lote/licitação com rateio). O custo logístico e
 pelo mesmo caminho das demais despesas — não existe um segundo cálculo paralelo.
 """
 
+import os
 import tkinter as tk
 from decimal import Decimal
 from tkinter import ttk
@@ -625,15 +626,6 @@ class FormEndereco(ttk.Frame):
         if d["uf"] and len(d["uf"]) != 2:
             erros.append("UF deve ter 2 letras.")
         return d
-
-
-def _card(pai, coluna, rotulo, valor, cor=None):
-    f = tk.Frame(pai, bg=E.BRANCO, highlightbackground=E.BORDA, highlightthickness=1)
-    f.grid(row=0, column=coluna, sticky="nsew", padx=(0, 8))
-    pai.columnconfigure(coluna, weight=1)
-    tk.Label(f, text=rotulo, bg=E.BRANCO, fg=E.TEXTO_SUAVE, font=E.F_PEQUENA).pack(anchor="w", padx=10, pady=(6, 0))
-    tk.Label(f, text=valor, bg=E.BRANCO, fg=cor or E.TEXTO, font=(E.FONTE, 12, "bold")).pack(anchor="w", padx=10,
-                                                                                            pady=(0, 6))
 
 
 # ==========================================================================
@@ -1416,6 +1408,45 @@ class DialogoTrajeto(E.Dialogo):
 # Janela: Logística e deslocamento da licitação
 # ==========================================================================
 
+AZUL = "#102B49"          # padrão visual atual (menu lateral, Sobre, Conectividade)
+VERDE = "#16A34A"
+VERDE_HOVER = "#12873D"
+
+
+def _estilos_logistica(widget):
+    st = ttk.Style(widget)
+    st.configure("LogVerde.TButton", background=VERDE, foreground=E.BRANCO, bordercolor=VERDE, lightcolor=VERDE,
+                 darkcolor=VERDE, font=E.F_NEGRITO)
+    st.map("LogVerde.TButton", background=[("active", VERDE_HOVER), ("disabled", "#9CCFAE")],
+           lightcolor=[("active", VERDE_HOVER)], darkcolor=[("active", VERDE_HOVER)],
+           foreground=[("disabled", E.BRANCO)])
+
+
+def _link(pai, texto, comando):
+    lb = tk.Label(pai, text=texto, bg=AZUL, fg=E.BRANCO, font=(E.FONTE, 10, "underline"), cursor="hand2")
+    lb.bind("<Button-1>", lambda e: comando())
+    lb.bind("<Enter>", lambda e: lb.configure(fg="#86EFAC"))
+    lb.bind("<Leave>", lambda e: lb.configure(fg=E.BRANCO))
+    return lb
+
+
+def _cartao(pai, coluna, rotulo, valor, cor, icone):
+    """Cartão de indicador no padrão atual: faixa colorida, ícone, rótulo e valor."""
+    f = tk.Frame(pai, bg=E.BRANCO, highlightbackground=E.BORDA, highlightthickness=1)
+    f.grid(row=0, column=coluna, sticky="nsew", padx=(0, 10) if coluna < 4 else 0)
+    pai.columnconfigure(coluna, weight=1, uniform="cartao")
+    tk.Frame(f, bg=cor, height=3).pack(fill="x")
+    corpo = tk.Frame(f, bg=E.BRANCO)
+    corpo.pack(fill="both", expand=True, padx=12, pady=(8, 10))
+    tk.Label(corpo, text=icone, bg=E.BRANCO, fg=cor, font=(E.FONTE, 16, "bold"), width=2).pack(side="left")
+    txt = tk.Frame(corpo, bg=E.BRANCO)
+    txt.pack(side="left", fill="x", expand=True, padx=(6, 0))
+    tk.Label(txt, text=rotulo, bg=E.BRANCO, fg=E.TEXTO_SUAVE, font=E.F_PEQUENA, anchor="w").pack(anchor="w")
+    tk.Label(txt, text=valor, bg=E.BRANCO, fg=cor if cor != AZUL else E.TEXTO, font=(E.FONTE, 14, "bold"),
+             anchor="w").pack(anchor="w")
+    return f
+
+
 class JanelaLogistica(tk.Toplevel):
     COLS = [("fin", "Finalidade", 150, "w"), ("orig", "Origem", 150, "w"), ("dest", "Destino", 190, "w"),
             ("veic", "Veículo", 130, "w"), ("km", "Km ida", 70, "e"), ("ret", "Retorno", 65, "center"),
@@ -1433,34 +1464,46 @@ class JanelaLogistica(tk.Toplevel):
         E.centralizar(self, master.winfo_toplevel(), min(1480, self.winfo_screenwidth() - 40),
                       min(860, self.winfo_screenheight() - 80))
         self.bind("<Escape>", lambda e: self.destroy())
-        topo = tk.Frame(self, bg=E.AZUL_PETROLEO)
-        topo.pack(fill="x")
-        tk.Label(topo, text="Logística e deslocamento", bg=E.AZUL_PETROLEO, fg=E.BRANCO,
-                 font=(E.FONTE, 16, "bold")).pack(side="left", padx=18, pady=10)
-        tk.Label(topo, text=f"Licitação {self.lic['numero']} · {(self.lic['objeto'] or '')[:80]}",
-                 bg=E.AZUL_PETROLEO, fg="#C9D6DF", font=E.F_NORMAL).pack(side="left")
+        _estilos_logistica(self)
+        self._cabecalho()
+        # rodapé informativo antes do conteúdo: fica sempre visível
+        nota = tk.Frame(self, bg=E.FUNDO)
+        nota.pack(side="bottom", fill="x", padx=16, pady=(0, 10))
+        lb_nota = tk.Label(nota, bg=E.FUNDO, fg=E.TEXTO_SUAVE, font=E.F_PEQUENA, wraplength=1400, justify="left",
+                           anchor="w",
+                 text=("ⓘ  Cada trajeto vira um lançamento na Composição de custos (frete, instalação, manutenção ou "
+                       "deslocamento). Viagens compartilhadas por vários itens são lançadas uma única vez no "
+                       "lote/licitação e rateadas. Qualquer alteração recalcula a precificação e marca as análises "
+                       "salvas como desatualizadas."))
+        lb_nota.pack(fill="x")
+        nota.bind("<Configure>", lambda e: lb_nota.configure(wraplength=max(300, e.width - 8)))
         self.cards = tk.Frame(self, bg=E.FUNDO)
-        self.cards.pack(fill="x", padx=16, pady=10)
+        self.cards.pack(fill="x", padx=16, pady=(12, 6))
+        self.etapas = tk.Frame(self, bg=E.FUNDO)
+        self.etapas.pack(fill="x", padx=16, pady=(0, 8))
         self.nb = ttk.Notebook(self)
-        self.nb.pack(fill="both", expand=True, padx=16, pady=(0, 6))
+        self.nb.pack(fill="both", expand=True, padx=16, pady=(0, 8))
 
-        f1 = ttk.Frame(self.nb, padding=8)
+        f1 = ttk.Frame(self.nb, padding=10)
         self.nb.add(f1, text="  Trajetos  ")
         barra = ttk.Frame(f1)
-        barra.pack(fill="x", pady=(0, 6))
-        ttk.Button(barra, text="+ Novo trajeto", style="Accent.TButton", command=self.novo).pack(side="left")
+        barra.pack(fill="x", pady=(0, 8))
+        ttk.Button(barra, text="+ Novo trajeto", style="LogVerde.TButton", command=self.novo).pack(side="left")
         ttk.Button(barra, text="Editar", command=self.editar).pack(side="left", padx=6)
         ttk.Button(barra, text="Duplicar", command=self.duplicar).pack(side="left")
         ttk.Button(barra, text="Excluir", style="Perigo.TButton", command=self.excluir).pack(side="left", padx=6)
-        ttk.Button(barra, text="Veículos…", command=lambda: JanelaVeiculos(self, self._alterou)).pack(side="right")
-        ttk.Button(barra, text="Dados da empresa…", command=lambda: JanelaEmpresa(self, self._alterou)).pack(
-            side="right", padx=6)
-        q, self.tv = E.tabela_com_rolagem(f1, self.COLS, 12)
+        tk.Label(barra, text="Duplo clique em um trajeto para editar.", bg=E.FUNDO, fg=E.TEXTO_SUAVE,
+                 font=E.F_PEQUENA).pack(side="right")
+        resumo = tk.Frame(f1, bg=E.BRANCO, highlightthickness=1, highlightbackground=E.BORDA)
+        resumo.pack(side="bottom", fill="x", pady=(10, 0))          # resumo sempre visível, a tabela encolhe
+        q, self.tv = E.tabela_com_rolagem(f1, self.COLS, 8)
         q.pack(fill="both", expand=True)
         self.tv.bind("<Double-1>", lambda e: self.editar())
         self.tv.tag_configure("pend", foreground=E.LARANJA)
-        self.txt = tk.Text(f1, wrap="word", font=E.F_NORMAL, bg=E.BRANCO, relief="flat", padx=12, pady=8, height=7)
-        self.txt.pack(fill="x", pady=(8, 0))
+        tk.Frame(resumo, bg=VERDE, width=4).pack(side="left", fill="y")
+        self.txt = tk.Text(resumo, wrap="word", font=E.F_NORMAL, bg=E.BRANCO, relief="flat", padx=14, pady=10,
+                           height=6, bd=0, highlightthickness=0)
+        self.txt.pack(fill="x", side="left", expand=True)
         self.txt.tag_configure("tit", foreground=E.AZUL_PETROLEO, font=E.F_NEGRITO)
         self.txt.tag_configure("pend", foreground=E.LARANJA)
         self.txt.tag_configure("suave", foreground=E.TEXTO_SUAVE)
@@ -1473,7 +1516,7 @@ class JanelaLogistica(tk.Toplevel):
         le.grid(row=0, column=0, sticky="we")
         self.end = FormLicitacaoEndereco(le, self.lic)
         self.end.pack(fill="x")
-        ttk.Button(le, text="Salvar endereços", style="Accent.TButton", command=self._salvar_end).pack(anchor="e",
+        ttk.Button(le, text="Salvar endereços", style="LogVerde.TButton", command=self._salvar_end).pack(anchor="e",
                                                                                                     pady=(6, 0))
         ld = ttk.LabelFrame(f2, text="Destinos específicos por item ou lote", padding=10)
         ld.grid(row=1, column=0, sticky="nsew", pady=(10, 0))
@@ -1519,14 +1562,75 @@ class JanelaLogistica(tk.Toplevel):
         ba.grid(row=3, column=0, columnspan=4, sticky="e", pady=(6, 0))
         ttk.Button(ba, text="Novo", command=self._nova_alt).pack(side="left")
         ttk.Button(ba, text="Excluir", style="Perigo.TButton", command=self._excluir_alt).pack(side="left", padx=6)
-        ttk.Button(ba, text="Salvar alternativa", style="Accent.TButton", command=self._salvar_alt).pack(side="left")
+        ttk.Button(ba, text="Salvar alternativa", style="LogVerde.TButton", command=self._salvar_alt).pack(side="left")
         self.alt_id = None
-
-        ttk.Label(self, style="Suave.TLabel", padding=(16, 0, 16, 10), wraplength=1400, justify="left", text=(
-            "Cada trajeto vira um lançamento na Composição de custos (frete, instalação, manutenção ou deslocamento). "
-            "Viagens compartilhadas por vários itens são lançadas uma única vez no lote/licitação e rateadas. "
-            "Qualquer alteração recalcula a precificação e marca as análises salvas como desatualizadas.")).pack(fill="x")
         self.recarregar()
+
+    # ------------------------------------------------------------------ visual (v3.4.2)
+    def _cabecalho(self):
+        cab = tk.Frame(self, bg=AZUL, height=64)
+        cab.pack(fill="x")
+        cab.pack_propagate(False)
+        try:
+            self._logo = tk.PhotoImage(master=self, file=os.path.join(database.ASSETS_DIR, "logo.png"))
+            fator = max(1, -(-self._logo.height() // 36))
+            if fator > 1:
+                self._logo = self._logo.subsample(fator, fator)
+            tk.Label(cab, image=self._logo, bg=AZUL).pack(side="left", padx=(18, 14))
+        except tk.TclError:
+            pass
+        textos = tk.Frame(cab, bg=AZUL)
+        textos.pack(side="left", fill="y", pady=8)
+        tk.Label(textos, text="Logística e deslocamento", bg=AZUL, fg=E.BRANCO, font=(E.FONTE, 15, "bold"),
+                 anchor="w").pack(anchor="w")
+        objeto = (self.lic.get("objeto") or "").strip()
+        tk.Label(textos, text=f"Licitação {self.lic['numero']}" + (f" · {objeto[:110]}" if objeto else ""),
+                 bg=AZUL, fg="#BFD3E6", font=E.F_PEQUENA, anchor="w").pack(anchor="w")
+        atalhos = tk.Frame(cab, bg=AZUL)
+        atalhos.pack(side="right", padx=16)
+        self.lk_veiculos = _link(atalhos, "Veículos", lambda: JanelaVeiculos(self, self._alterou))
+        self.lk_veiculos.pack(side="right", padx=(12, 0))
+        self.lk_emitente = _link(atalhos, "Emitente", lambda: JanelaEmpresa(self, self._alterou))
+        self.lk_emitente.pack(side="right")
+        tk.Label(atalhos, text="Configurações:", bg=AZUL, fg="#8FA8C2", font=E.F_PEQUENA).pack(side="right", padx=8)
+
+    def _montar_etapas(self, s):
+        """Fluxo em 4 etapas, com o que falta em cada uma (clique abre o lugar certo)."""
+        for w in self.etapas.winfo_children():
+            w.destroy()
+        emp = obter_empresa()
+        origem_ok = bool((emp.get("municipio") and emp.get("uf")) or
+                         (emp.get("latitude") not in (None, "") and emp.get("longitude") not in (None, "")))
+        n_veic = len(listar_veiculos(incluir_inativos=False))
+        destino = endereco_licitacao(self.lic)
+        destino_ok = bool(destino.get("municipio") or destino.get("logradouro") or destino.get("latitude"))
+        etapas = (
+            ("1", "Origem (Emitente)", "Endereço da sede informado" if origem_ok else "Informe o endereço da sede",
+             origem_ok, lambda: JanelaEmpresa(self, self._alterou)),
+            ("2", "Veículos", f"{n_veic} ativo(s)" if n_veic else "Cadastre ao menos um veículo",
+             n_veic > 0, lambda: JanelaVeiculos(self, self._alterou)),
+            ("3", "Destino da licitação", "Endereço de entrega informado" if destino_ok else "Informe o endereço",
+             destino_ok, lambda: self.nb.select(1)),
+            ("4", "Trajetos", (f"{s.trajetos} cadastrado(s)" + (f", {s.pendentes} pendente(s)" if s.pendentes else ""))
+             if s.trajetos else "Clique em “+ Novo trajeto”", bool(s.trajetos) and not s.pendentes,
+             lambda: self.nb.select(0)),
+        )
+        self.etapa_ok = {}
+        for i, (num, titulo, detalhe, ok, acao) in enumerate(etapas):
+            self.etapas.columnconfigure(i, weight=1, uniform="etapa")
+            cor = VERDE if ok else E.LARANJA
+            f = tk.Frame(self.etapas, bg=E.BRANCO, highlightthickness=1, highlightbackground=E.BORDA, cursor="hand2")
+            f.grid(row=0, column=i, sticky="nsew", padx=(0, 8) if i < len(etapas) - 1 else 0)
+            bola = tk.Label(f, text="✓" if ok else num, bg=cor, fg=E.BRANCO, font=(E.FONTE, 10, "bold"), width=2)
+            bola.pack(side="left", padx=(10, 8), pady=8)
+            txt = tk.Frame(f, bg=E.BRANCO)
+            txt.pack(side="left", fill="x", expand=True, pady=6)
+            tk.Label(txt, text=titulo, bg=E.BRANCO, fg=AZUL, font=E.F_NEGRITO, anchor="w").pack(anchor="w")
+            tk.Label(txt, text=detalhe, bg=E.BRANCO, fg=E.TEXTO_SUAVE if ok else E.LARANJA, font=E.F_PEQUENA,
+                     anchor="w").pack(anchor="w")
+            for w in (f, bola, txt) + tuple(txt.winfo_children()):
+                w.bind("<Button-1>", lambda e, a=acao: a())
+            self.etapa_ok[titulo] = ok
 
     def _itens(self):
         import cotacoes
@@ -1559,12 +1663,13 @@ class JanelaLogistica(tk.Toplevel):
                 fmt_moeda(r.total), apl, tp.descricao if tp else "—", sit))
         for w in self.cards.winfo_children():
             w.destroy()
-        for i, (rot, val, cor) in enumerate((
-                ("Trajetos", str(s.trajetos), None), ("Viagens", fmt_qtd(s.viagens) or "0", None),
-                ("Km rodados (total)", fmt_numero(s.km_total, 1), None),
-                ("Custo logístico total", fmt_moeda(s.total), E.VERDE_PETROLEO),
-                ("Trajetos pendentes", str(s.pendentes), E.LARANJA if s.pendentes else E.POSITIVO))):
-            _card(self.cards, i, rot, val, cor)
+        for i, (rot, val, cor, icone) in enumerate((
+                ("Trajetos", str(s.trajetos), AZUL, "⇄"), ("Viagens", fmt_qtd(s.viagens) or "0", AZUL, "↻"),
+                ("Km rodados (total)", fmt_numero(s.km_total, 1), AZUL, "⛟"),
+                ("Custo logístico total", fmt_moeda(s.total), VERDE, "R$"),
+                ("Trajetos pendentes", str(s.pendentes), E.LARANJA if s.pendentes else VERDE, "!"))):
+            _cartao(self.cards, i, rot, val, cor, icone)
+        self._montar_etapas(s)
         self.txt.configure(state="normal")
         self.txt.delete("1.0", "end")
         if s.por_finalidade:
@@ -1579,8 +1684,10 @@ class JanelaLogistica(tk.Toplevel):
             for p in s.pendencias:
                 self.txt.insert("end", "● " + p + "\n", "pend")
         if not linhas:
-            self.txt.insert("end", "Nenhum trajeto cadastrado. Cadastre a empresa (origem), os veículos e o endereço "
-                                   "de entrega/execução e clique em “+ Novo trajeto”.", "suave")
+            self.txt.insert("end", "Nenhum trajeto cadastrado. Siga as etapas acima: endereço da sede em "
+                                   "Configurações › Emitente, veículos em Configurações › Veículos, endereço de "
+                                   "entrega/execução na aba “Endereços e destinos” e clique em “+ Novo trajeto”.",
+                            "suave")
         self.txt.configure(state="disabled")
         self.tv_d.delete(*self.tv_d.get_children())
         for n, d in enumerate(listar_destinos(self.lic_id)):

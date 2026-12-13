@@ -33,7 +33,7 @@ import mapa_cotacao_ui as MCU  # noqa: E402
 import relatorios  # noqa: E402
 from calculos import ErroValor, ZERO, fmt_moeda, fmt_pct, fmt_qtd, para_campo, resumir_licitacao  # noqa: E402
 
-VERSAO = "3.4.1"
+VERSAO = "3.4.2"
 LOG = os.path.join(BASE_DIR, "database", "erros.log")
 
 # Ícones (fonte Segoe MDL2 Assets do Windows; símbolos simples como alternativa)

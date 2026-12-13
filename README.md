@@ -154,6 +154,10 @@ Capturas reais renovadas com dados demonstrativos em instalação isolada do Ati
 
 ![Configurações › Veículos](telas/v341_03_configuracoes_veiculos.png)
 
+**Logística e deslocamento no padrão visual atual (versão 3.4.2)**
+
+![Logística e deslocamento](telas/v342_01_logistica.png)
+
 **Segurança e credenciais**
 
 ![Segurança e credenciais](telas/13_credenciais.png)
@@ -333,7 +337,7 @@ Qualquer alteração recalcula a precificação e marca as análises salvas como
 1. *Configurações › Emitente* (desde a versão 3.4.1; antes ficava na Logística): razão social, CNPJ, endereço da sede (origem padrão; **Buscar CEP** usa o ViaCEP), locais de saída (depósitos, filiais, fornecedores) e o serviço de rotas: **manual**, **Google Maps Routes API** (distância, tempo e pedágios) ou **OpenRouteService** (distância e tempo, sem pedágios).
 2. *Configurações › Veículos* (aba da janela Configurações): descrição, placa, tipo, combustível, consumo km/l, preço do litro, manutenção, depreciação e outros custos por km.
 3. Na licitação (*Editar licitação* ou aba *Endereços e destinos* da Logística): CEP, município, UF, endereço de entrega e de execução, coordenadas, e destinos diferentes por item ou lote.
-4. *Licitações › Logística e deslocamento* (ou botão **Logística**): cada **trajeto** tem modal (**rodoviário próprio**, **aéreo** com passagens + locação de veículo + transporte local, ou **transportadora** com o frete cotado), seguro de carga e carga/descarga, finalidade (entrega, instalação, manutenção preventiva/corretiva, visita técnica), origem, destino, veículo, distância de ida (**Calcular rota** ou digitada), retorno, número de viagens ou, em contrato continuado, visitas por mês × meses, profissionais, horas de deslocamento, dias de trabalho, diárias, alimentação, pedágios, estacionamento e outros custos.
+4. *Licitações › Logística e deslocamento* (ou botão **Logística**; desde a versão 3.4.2 a janela mostra as etapas origem → veículos → destino → trajetos e o que falta em cada uma): cada **trajeto** tem modal (**rodoviário próprio**, **aéreo** com passagens + locação de veículo + transporte local, ou **transportadora** com o frete cotado), seguro de carga e carga/descarga, finalidade (entrega, instalação, manutenção preventiva/corretiva, visita técnica), origem, destino, veículo, distância de ida (**Calcular rota** ou digitada), retorno, número de viagens ou, em contrato continuado, visitas por mês × meses, profissionais, horas de deslocamento, dias de trabalho, diárias, alimentação, pedágios, estacionamento e outros custos.
 
 O sistema calcula combustível, desgaste, depreciação, equipe, hospedagem, alimentação, pedágios, custo por viagem e total. A distância usada é sempre a **rodoviária**; a linha reta só aparece como referência. Campos ausentes não são inventados: o trajeto fica **pendente** e a análise, inconclusiva.
 

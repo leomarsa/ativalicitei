@@ -3,6 +3,12 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
+## 3.4.2 — Logística e deslocamento no padrão visual atual (2026-12-13)
+- Cabeçalho azul-marinho com a logomarca oficial e atalhos discretos para *Configurações › Emitente* e *Veículos*.
+- Cartões de indicadores com faixa de cor e ícone; etapas do fluxo (origem, veículos, destino, trajetos) mostram o
+  que falta e levam ao lugar certo com um clique; resumo e pendências sempre visíveis em 1366×768.
+- Botões principais em verde. Os cálculos, os lançamentos na Composição de custos e os dados não mudaram.
+
 ## 3.4.1 — Configurações reorganizadas e testes isolados (2026-12-13)
 - **Configurações**: a barra *Salvar / Cancelar* fica sempre visível (antes sumia quando a aba de IA era mais alta que
   a tela com a escala do Windows). Abas longas ganharam rolagem; fechar com alterações pede confirmação.
