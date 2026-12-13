@@ -3,6 +3,7 @@ no banco, chave mestra fora do banco, migração idempotente do armazenamento an
 adulteração detectada, falhas de decifragem, caminho DPAPI (simulado), exportação por senha, instalação limpa,
 preservação dos dados, provedores de IA e Worker usando o cofre. Somente credenciais fictícias."""
 
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import os
 import sys
 import unittest

@@ -4,6 +4,7 @@ Cenários: normal, offline, falha de DNS, falha de HTTPS, conexão lenta, API fo
 esgotado, queda no meio da consulta, recuperação, cache offline, preservação de dados, sem mensagens duplicadas,
 interface responsiva e encerramento durante a verificação.
 """
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import os
 import sys
 import threading

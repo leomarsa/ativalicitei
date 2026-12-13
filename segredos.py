@@ -71,7 +71,15 @@ def _windows() -> bool:
     return sys.platform.startswith("win")
 
 
+def modo_teste() -> bool:
+    """Durante os testes automáticos (tests/isolamento.py) o Gerenciador de Credenciais REAL nunca é lido, gravado
+    nem apagado: as funções abaixo se comportam como se ele estivesse vazio."""
+    return os.environ.get("ATIVALICITEI_TESTES") == "1"
+
+
 def _advapi():
+    if modo_teste():
+        raise RuntimeError("Gerenciador de Credenciais desativado durante os testes")
     import ctypes
     from ctypes import wintypes
 

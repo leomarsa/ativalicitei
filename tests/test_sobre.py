@@ -2,6 +2,7 @@
 ESC/✕/Fechar, cópia da chave PIX e do endereço do projeto, links (navegador simulado), botão do Dashboard com
 dica e destaque do card de apoio, crédito do rodapé abrindo a janela. Nada é aberto de verdade no navegador."""
 
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import os
 import re
 import sys
@@ -144,7 +145,9 @@ class TestJanelaSobre(BaseBanco):
         import sobre_ui
         d = sobre_ui.abrir(self.raiz, "3.3", apoio=True)
         self.girar(10)
-        self.assertEqual(d.focus_get(), d.bt_pix)
+        # o foco pedido fica com o botão PIX; no Windows, se outra janela (ex.: o console dos testes) estiver em
+        # primeiro plano, focus_get() devolve None e o Tk guarda o pedido em focus_lastfor()
+        self.assertIn(d.bt_pix, (d.focus_get(), d.focus_lastfor()))
         self.assertLessEqual(d.winfo_height(), d.winfo_screenheight())
         # chamar de novo com apoio=True apenas destaca o card na mesma janela
         self.assertIs(sobre_ui.abrir(self.raiz, "3.3", apoio=True), d)
@@ -216,7 +219,9 @@ class TestSobreNoApp(BaseBanco):
         self.girar(10)
         d = sobre_ui._instancia
         self.assertIsNotNone(d)
-        self.assertEqual(d.focus_get(), d.bt_pix)                 # abriu destacando a contribuição
+        # o foco pedido fica com o botão PIX; no Windows, se outra janela (ex.: o console dos testes) estiver em
+        # primeiro plano, focus_get() devolve None e o Tk guarda o pedido em focus_lastfor()
+        self.assertIn(d.bt_pix, (d.focus_get(), d.focus_lastfor()))                 # abriu destacando a contribuição
         self.assertIn(main_versao(), d.lb_versao.cget("text"))
         d.fechar()
         self.girar()

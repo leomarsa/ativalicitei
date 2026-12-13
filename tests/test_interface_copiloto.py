@@ -2,6 +2,7 @@
 ação local (comparar fornecedores), pergunta à IA com executar falso em thread, ação de tela que só abre o diálogo
 existente e configurações. Nenhuma chamada real de IA ou rede. Exige tkinter e display."""
 
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import os
 import sys
 import time

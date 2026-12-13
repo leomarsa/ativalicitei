@@ -49,8 +49,16 @@ if errorlevel 1 (
 )
 
 echo.
-echo Testando o modulo de calculos ...
-".venv\Scripts\python.exe" -m unittest discover -s tests
+echo Executando os testes automatizados (nao usam suas credenciais nem o banco real) ...
+if not exist "logs" mkdir "logs"
+".venv\Scripts\python.exe" -m unittest discover -s tests > "logs\testes_instalacao.txt" 2>&1
+if errorlevel 1 (
+  type "logs\testes_instalacao.txt"
+  echo.
+  echo Alguns testes falharam. O resultado completo ficou em logs\testes_instalacao.txt
+) else (
+  echo Testes concluidos sem falhas. Resultado em logs\testes_instalacao.txt
+)
 echo.
 echo Instalacao concluida. Use iniciar.bat para abrir o AtivaLICITEI.
 pause

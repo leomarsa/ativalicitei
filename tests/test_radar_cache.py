@@ -1,5 +1,6 @@
 """Radar Licitei — cache inteligente das buscas e progresso percentual (HTTP simulado; sem internet)."""
 
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import os
 import shutil
 import sqlite3
