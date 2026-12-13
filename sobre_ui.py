@@ -122,10 +122,10 @@ class DialogoSobre(E.Dialogo):
     """Sobre o AtivaLICITEI + Apoie o AtivaLICITEI (modal, instância única)."""
 
     def __init__(self, master, versao: str, apoio: bool = False):
-        super().__init__(master, "Sobre o AtivaLICITEI", 800, 700)
+        super().__init__(master, "Sobre o AtivaLICITEI", 700, 465)
         self.versao = versao
         self.configure(bg=BRANCO)
-        self.minsize(660, 420)
+        self.minsize(520, 360)
         self._imagens = []
         self._aviso_id = None
         self.protocol("WM_DELETE_WINDOW", self.fechar)
@@ -137,7 +137,7 @@ class DialogoSobre(E.Dialogo):
         corpo = tk.Frame(self.rolagem.interior, bg=BRANCO, padx=8, pady=4)
         corpo.pack(fill="both", expand=True)
         self._identidade(corpo)
-        ttk.Separator(corpo).pack(fill="x", pady=12)
+        ttk.Separator(corpo).pack(fill="x", pady=8)
         self._desenvolvedor(corpo)
         self._apoio(corpo)
         tk.Label(corpo, text=f"{creditos.COPYRIGHT} · Licença {creditos.LICENCA} · {creditos.SITE_CURTO}",
@@ -149,10 +149,10 @@ class DialogoSobre(E.Dialogo):
 
     # ------------------------------------------------------------------ estrutura
     def _cabecalho(self):
-        cab = tk.Frame(self, bg=AZUL, height=48)
+        cab = tk.Frame(self, bg=AZUL, height=36)
         cab.pack(fill="x", side="top")
         cab.pack_propagate(False)
-        tk.Label(cab, text="Sobre o AtivaLICITEI", bg=AZUL, fg=BRANCO, font=(E.FONTE, 14, "bold")).pack(
+        tk.Label(cab, text="Sobre o AtivaLICITEI", bg=AZUL, fg=BRANCO, font=(E.FONTE, 12, "bold")).pack(
             side="left", padx=20)
         x = tk.Label(cab, text="✕", bg=AZUL, fg=BRANCO, font=(E.FONTE, 14), cursor="hand2", padx=16, takefocus=1)
         x.pack(side="right", fill="y")
@@ -163,7 +163,7 @@ class DialogoSobre(E.Dialogo):
         self.bt_x = x
 
     def _rodape(self):
-        rod = tk.Frame(self, bg=BRANCO, padx=24, pady=12)
+        rod = tk.Frame(self, bg=BRANCO, padx=12, pady=6)
         rod.pack(fill="x", side="bottom")
         ttk.Separator(self).pack(fill="x", side="bottom")
         self.bt_fechar = ttk.Button(rod, text="Fechar", command=self.fechar)
@@ -175,115 +175,64 @@ class DialogoSobre(E.Dialogo):
 
     def _identidade(self, pai):
         topo = tk.Frame(pai, bg=BRANCO)
-        topo.pack(fill="x", pady=(8, 0))
-        logo = imagem(os.path.join(database.ASSETS_DIR, "logo_original.png"), 70, BRANCO)
+        topo.pack(fill="x", pady=(2, 4))
+        logo = imagem(os.path.join(database.ASSETS_DIR, "logo_original.png"), 45, BRANCO)
         if logo is not None:
             self._imagens.append(logo)
-            tk.Label(topo, image=logo, bg=BRANCO).pack(side="left")
-        else:
-            tk.Label(topo, text="AtivaLICITEI", bg=BRANCO, fg=AZUL, font=(E.FONTE, 26, "bold")).pack(side="left")
-        tk.Frame(topo, bg=E.BORDA, width=1).pack(side="left", fill="y", padx=16, pady=4)
-        avatar = imagem(os.path.join(database.ASSETS_DIR, "copiloto_ia.png"), 120, BRANCO)
-        if avatar is not None:
-            self._imagens.append(avatar)
-            tk.Label(topo, image=avatar, bg=BRANCO).pack(side="right")
+            tk.Label(topo, image=logo, bg=BRANCO).pack(side="left", padx=(0,14))
         info = tk.Frame(topo, bg=BRANCO)
         info.pack(side="left", fill="both", expand=True)
-        self.lb_versao = tk.Label(info, text=f"AtivaLICITEI {self.versao}", bg=BRANCO, fg=AZUL,
-                                  font=(E.FONTE, 18, "bold"))
+        self.lb_versao = tk.Label(info, text=f"AtivaLICITEI {self.versao}", bg=BRANCO, fg=AZUL, font=(E.FONTE,16,"bold"))
         self.lb_versao.pack(anchor="w")
-        tk.Label(info, text=creditos.DESCRICAO, bg=BRANCO, fg=SUAVE, font=E.F_NORMAL, wraplength=250,
-                 justify="left").pack(anchor="w", pady=(2, 0))
-        linha = tk.Frame(pai, bg=BRANCO)
-        linha.pack(fill="x", pady=(8, 0))
-        selo = tk.Label(linha, text=f"</>  {creditos.SELO}", bg=FUNDO_SELO, fg=PETROLEO,
-                        font=(E.FONTE, 11, "bold"), padx=16, pady=5)
-        selo.pack(side="left")
-        self.lb_banco = tk.Label(linha, text=f"Estrutura do banco de dados: versão {versao_banco()}", bg=BRANCO,
-                                 fg=SUAVE, font=E.F_PEQUENA)
-        self.lb_banco.pack(side="left", padx=14)
+        tk.Label(info, text="Gestão de licitações e cotações públicas", bg=BRANCO, fg=SUAVE, font=E.F_PEQUENA).pack(anchor="w")
+        tk.Label(info, text=creditos.SELO, bg=BRANCO, fg=PETROLEO, font=E.F_NEGRITO).pack(anchor="w", pady=(3,0))
+        self.lb_banco = tk.Label(info, text=f"Banco de dados: versão {versao_banco()}", bg=BRANCO, fg=SUAVE, font=E.F_PEQUENA)
+        self.lb_banco.pack(anchor="w")
 
     def _desenvolvedor(self, pai):
         dev = tk.Frame(pai, bg=BRANCO)
         dev.pack(fill="x")
-        dev.columnconfigure(1, weight=1)
-        quem = tk.Frame(dev, bg=BRANCO)
-        quem.grid(row=0, column=0, sticky="nw", padx=(0, 18))
-        icone_pessoa(quem).pack(side="left", padx=(0, 8), anchor="n")
-        txt = tk.Frame(quem, bg=BRANCO)
-        txt.pack(side="left")
-        tk.Label(txt, text="Desenvolvido por", bg=BRANCO, fg=SUAVE, font=E.F_PEQUENA).pack(anchor="w")
-        tk.Label(txt, text=creditos.DESENVOLVEDOR, bg=BRANCO, fg=AZUL, font=(E.FONTE, 12, "bold")).pack(anchor="w")
-        contatos = tk.Frame(dev, bg=BRANCO)
-        contatos.grid(row=0, column=1, sticky="nw")
-        self.lk_whatsapp = Link(contatos, f"✆  WhatsApp: {creditos.WHATSAPP}", creditos.abrir_whatsapp)
-        self.lk_whatsapp.pack(anchor="w")
-        self.lk_email = Link(contatos, f"✉  E-mail: {creditos.EMAIL}", creditos.abrir_email)
-        self.lk_email.pack(anchor="w", pady=(2, 0))
-        self.lk_github = Link(contatos, f"⌂  GitHub: {creditos.SITE_CURTO}", creditos.abrir_site)
-        self.lk_github.pack(anchor="w", pady=(2, 0))
+        tk.Label(dev, text="Desenvolvido por", bg=BRANCO, fg=SUAVE, font=E.F_PEQUENA).pack(anchor="w")
+        tk.Label(dev, text=creditos.DESENVOLVEDOR, bg=BRANCO, fg=AZUL, font=E.F_NEGRITO).pack(anchor="w", pady=(0,4))
         acoes = tk.Frame(dev, bg=BRANCO)
-        acoes.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(10, 0))
+        acoes.pack(fill="x")
         self.botoes = {}
-        for i, (chave, texto, cmd, estilo) in enumerate((
-                ("whatsapp", "✆  WhatsApp", creditos.abrir_whatsapp, "verde"),
-                ("email", "✉  E-mail", creditos.abrir_email, "claro"),
-                ("github", "GitHub", creditos.abrir_site, "azul"),
-                ("documentacao", "Documentação", creditos.abrir_documentacao, "claro"),
-                ("versoes", "Versões disponíveis", creditos.abrir_versoes, "claro"))):
-            if estilo == "azul":
-                b = botao(acoes, texto, cmd, padx=6)
-            elif estilo == "verde":
-                b = botao(acoes, texto, cmd, fundo=VERDE, hover=VERDE_HOVER, padx=6)
-            else:
-                b = botao(acoes, texto, cmd, fundo=BRANCO, frente=AZUL, hover="#EEF3F8", borda=E.BORDA, padx=6)
-            b.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 6, 0))
-            acoes.columnconfigure(i, weight=1, uniform="a")
+        defs = (("whatsapp", "WhatsApp", creditos.abrir_whatsapp), ("email", "E-mail", creditos.abrir_email),
+                ("github", "GitHub", creditos.abrir_site), ("documentacao", "Documentação", creditos.abrir_documentacao),
+                ("versoes", "Versões", creditos.abrir_versoes))
+        for i,(chave,texto,cmd) in enumerate(defs):
+            b = ttk.Button(acoes, text=texto, command=cmd)
+            b.grid(row=0,column=i,sticky="ew",padx=(0 if i==0 else 4,0))
+            acoes.columnconfigure(i,weight=1,uniform="acoes")
             self.botoes[chave] = b
+        self.lk_whatsapp = self.botoes["whatsapp"]
+        self.lk_email = self.botoes["email"]
+        self.lk_github = self.botoes["github"]
+        for b in (self.lk_whatsapp,self.lk_email,self.lk_github):
+            b.bind("<Button-1>", lambda e,b=b: (b.invoke(), "break")[1])
 
     def _apoio(self, pai):
-        card = self.card_apoio = tk.Frame(pai, bg=FUNDO_APOIO, padx=16, pady=14, highlightthickness=2,
+        card = self.card_apoio = tk.Frame(pai, bg=FUNDO_APOIO, padx=12, pady=9, highlightthickness=1,
                                           highlightbackground=BORDA_APOIO, highlightcolor=BORDA_APOIO)
-        card.pack(fill="x", pady=(14, 0))
-        card.columnconfigure(1, weight=1)
-        icone_coracao(card, 44).grid(row=0, column=0, rowspan=2, sticky="n", padx=(0, 12))
-        tk.Label(card, text=creditos.APOIO_TITULO, bg=FUNDO_APOIO, fg=VERDE_ESCURO,
-                 font=(E.FONTE, 15, "bold")).grid(row=0, column=1, sticky="w")
-        avatar = imagem(os.path.join(database.ASSETS_DIR, "copiloto_ia.png"), 74, FUNDO_APOIO)
-        if avatar is not None:
-            self._imagens.append(avatar)
-            tk.Label(card, image=avatar, bg=FUNDO_APOIO).grid(row=0, column=2, rowspan=2, sticky="ne")
-        self.lb_mensagem = tk.Label(card, text=creditos.APOIO_MENSAGEM, bg=FUNDO_APOIO, fg=E.TEXTO,
-                                    font=E.F_NORMAL, wraplength=560, justify="left")
-        self.lb_mensagem.grid(row=1, column=1, sticky="w", pady=(4, 0))
-        tk.Label(card, text=creditos.APOIO_CHAMADA, bg=FUNDO_APOIO, fg=VERDE_ESCURO,
-                 font=(E.FONTE, 12, "bold")).grid(row=2, column=1, columnspan=2, sticky="w", pady=(10, 4))
-        dados = tk.Frame(card, bg=FUNDO_APOIO)
-        dados.grid(row=3, column=1, columnspan=2, sticky="ew")
-        for i, (rot, val) in enumerate((("Beneficiário", creditos.PIX_BENEFICIARIO),
-                                        ("Tipo de chave", creditos.PIX_TIPO))):
-            tk.Label(dados, text=f"{rot}:", bg=FUNDO_APOIO, fg=SUAVE, font=E.F_NORMAL).grid(
-                row=i, column=0, sticky="w")
-            tk.Label(dados, text=val, bg=FUNDO_APOIO, fg=AZUL, font=E.F_NEGRITO).grid(
-                row=i, column=1, sticky="w", padx=(6, 0))
-        caixa = tk.Frame(card, bg=BRANCO, highlightthickness=1, highlightbackground=BORDA_APOIO, padx=10, pady=6)
-        caixa.grid(row=4, column=1, columnspan=2, sticky="ew", pady=(8, 0))
-        tk.Label(caixa, text="Chave PIX:", bg=BRANCO, fg=SUAVE, font=E.F_NORMAL).pack(side="left")
+        card.pack(fill="x", pady=(10, 0))
+        card.columnconfigure(0, weight=1)
+        tk.Label(card, text=creditos.APOIO_TITULO, bg=FUNDO_APOIO, fg=VERDE_ESCURO, font=(E.FONTE,12,"bold")).grid(row=0,column=0,sticky="w")
+        self.lb_mensagem = tk.Label(card, text="Contribua voluntariamente para manter o projeto gratuito e em evolução.", bg=FUNDO_APOIO, fg=E.TEXTO, font=E.F_PEQUENA, justify="left", wraplength=530)
+        self.lb_mensagem.grid(row=1,column=0,sticky="w",pady=(3,4))
+        tk.Label(card,text=f"Beneficiário: {creditos.PIX_BENEFICIARIO}",bg=FUNDO_APOIO,fg=SUAVE,font=E.F_PEQUENA).grid(row=2,column=0,sticky="w")
+        caixa = tk.Frame(card,bg=BRANCO,padx=8,pady=4,highlightthickness=1,highlightbackground=BORDA_APOIO)
+        caixa.grid(row=3,column=0,sticky="ew",pady=(3,0))
+        tk.Label(caixa,text="PIX (e-mail)",bg=BRANCO,fg=SUAVE,font=E.F_PEQUENA).pack(side="left")
         self.var_pix = tk.StringVar(value=creditos.PIX)
-        ent = tk.Entry(caixa, textvariable=self.var_pix, state="readonly", readonlybackground=BRANCO, fg=AZUL,
-                       relief="flat", bd=0, highlightthickness=0, font=(E.FONTE, 13, "bold"), width=24)
-        ent.pack(side="left", padx=(8, 0), fill="x", expand=True)
-        acoes = tk.Frame(card, bg=FUNDO_APOIO)
-        acoes.grid(row=5, column=1, columnspan=2, sticky="ew", pady=(10, 0))
-        self.bt_pix = botao(acoes, "⧉  Copiar chave PIX", self.copiar_pix, fundo=VERDE, hover=VERDE_HOVER,
-                            padx=18, pady=7)
+        tk.Entry(caixa,textvariable=self.var_pix,state="readonly",readonlybackground=BRANCO,fg=AZUL,relief="flat",bd=0,font=E.F_NEGRITO).pack(side="left",fill="x",expand=True,padx=8)
+        acoes = tk.Frame(card,bg=FUNDO_APOIO)
+        acoes.grid(row=4,column=0,sticky="ew",pady=(6,0))
+        self.bt_pix = botao(acoes,"Copiar chave PIX",self.copiar_pix,fundo=VERDE,hover=VERDE_HOVER,padx=10,pady=4)
         self.bt_pix.pack(side="left")
-        self.bt_compartilhar = botao(acoes, "↗  Compartilhar projeto", self.compartilhar, fundo=BRANCO,
-                                     frente=AZUL, hover="#EEF3F8", borda=BORDA_APOIO, padx=16, pady=7)
-        self.bt_compartilhar.pack(side="left", padx=(8, 0))
-        self.lb_aviso = tk.Label(card, text="", bg=FUNDO_APOIO, fg=VERDE_ESCURO, font=E.F_NEGRITO,
-                                 wraplength=600, justify="left")
-        self.lb_aviso.grid(row=6, column=1, columnspan=2, sticky="w", pady=(8, 0))
+        self.bt_compartilhar = ttk.Button(acoes,text="Compartilhar projeto",command=self.compartilhar)
+        self.bt_compartilhar.pack(side="left",padx=6)
+        self.lb_aviso = tk.Label(card,text="",bg=FUNDO_APOIO,fg=VERDE_ESCURO,font=E.F_PEQUENA,wraplength=530,justify="left")
+        self.lb_aviso.grid(row=5,column=0,sticky="w")
 
     def _ajustar_altura(self):
         """A janela cabe na tela em qualquer escala do Windows; o conteúdo rola quando faltar espaço."""

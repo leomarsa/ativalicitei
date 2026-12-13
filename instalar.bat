@@ -54,15 +54,12 @@ if errorlevel 1 (
 )
 
 echo.
-echo Executando os testes automatizados (nao usam suas credenciais nem o banco real) ...
-if not exist "logs" mkdir "logs"
-".venv\Scripts\python.exe" -m unittest discover -s tests > "logs\testes_instalacao.txt" 2>&1
+echo Validando a aplicacao ...
+call validar.bat
 if errorlevel 1 (
-  type "logs\testes_instalacao.txt"
-  echo.
-  echo Alguns testes falharam. O resultado completo ficou em logs\testes_instalacao.txt
-) else (
-  echo Testes concluidos sem falhas. Resultado em logs\testes_instalacao.txt
+  echo Dependencias instaladas, mas a validacao falhou.
+  pause
+  exit /b 1
 )
 echo.
 echo Instalacao concluida. Use iniciar.bat para abrir o AtivaLICITEI.

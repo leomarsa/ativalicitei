@@ -1,0 +1,43 @@
+# Memória técnica — estabilização Windows (2026-12-11)
+
+## Contexto
+No Windows/Python 3.14, a validação anterior executava 485 testes com quatro falhas e um erro. A instalação não verificava o código de retorno. Também havia callbacks Tkinter pendentes após destruição dos widgets.
+
+## Correções
+- `tests/apoio_automacao.py`: cofre legado Windows simulado por teste e variáveis de ambiente isoladas; APPDATA não isola o Gerenciador de Credenciais do Windows.
+- `tests/test_credenciais.py`: valida DPAPI + AES-256-GCM no Windows e chave local em outros sistemas; testa perda/corrupção da chave apenas em banco temporário.
+- `tests/test_sobre.py`: valida o último foco interno do diálogo, sem exigir foco global da janela no Windows.
+- `estilo.py`, `main.py`, `radar.py`, `credenciais_ui.py`, `copiloto.py`: cancelamento de callbacks ao destruir widgets, preservando eventos de outros widgets; Radar sinaliza cancelamento ao fechar.
+- `tests/test_agendamentos.py`: dois testes de regressão.
+- `validar_isolado.py`, `validar.bat`, `instalar.bat`: ambiente temporário, bloqueio de conexões externas, cofre simulado, log e código de saída coerente.
+- Nenhuma modificação no algoritmo criptográfico de produção ou no esquema SQLite.
+
+## Validação
+487 testes em 112,338 s; 472 aprovados, 15 ignorados (integrações reais opt-in), zero falhas e zero erros. Sem mensagens de callback Tcl inválido nem ResourceWarning no log final. Worker duplicado é recusado intencionalmente no teste de instância única.
+O backup prévio do código e do SQLite foi mantido localmente, fora do repositório; a cópia do banco passou em PRAGMA quick_check. Dados e credenciais reais não foram incluídos nas alterações.
+
+## Continuidade para Claude Code
+Ler este documento antes de retomar. Sincronizar a revisão remota preservando modificações locais, banco e credenciais. Executar validar.bat. Não reverter DPAPI nem reintroduzir acesso a credenciais reais nos testes. A central global de conectividade e o backup completo da aplicação continuam sendo funcionalidades separadas a implementar/validar. Testes de integração real exigem autorização e ambiente isolado.
+
+
+## Adaptive UI — 2026-12-11
+Implementação local em C:/AtivaLICITEI. Backup integral de código/recursos e banco em C:/workspace/AtivaLICITEI_adaptive_backup_20261211_194652 (não publicar).
+Tkinter/TTK: estilos globais gerenciados por responsive_layout.py, menu Configurações > Densidade visual, lateral 56/190/236 px, Radar com filtros avançados e indicadores recolhíveis, avatar compacto e área útil Win32.
+Banco original SHA256 preservado: BCB2DAF3EEC2284B1870A31D5CFF9E413357C762985E04C2AB4EE999845493EF. Sem mudanças nas APIs/comportamento comercial.
+Regressão isolada inicial: 487 testes, 15 ignorados, zero falhas. Dois testes adicionais de densidade e geometria aprovados. Radar isolado com dados fictícios, viewport 1176×650: antes uma linha parcialmente visível, depois 13 linhas (12 completas).
+Limitações: matriz de 21 combinações verifica seleção de densidade, não certifica todas as telas em monitores físicos. Auditoria visual individual dos formulários e DPI real ainda necessária.
+
+
+Regressão final: 489 testes em 141,867 s; 474 aprovados, 15 ignorados, zero falhas e erros. SHA256 do banco conferido novamente, idêntico.
+
+Detalhes do Radar: cabeçalho reduzido, resumo com objeto integral na Visão geral, rolagem explícita, tabela com colunas prioritárias e faixa de documentos compacta; rodapé com ações em linha própria. Teste geométrico em 1176×650 e regressão da interface v2.9 aprovados.
+
+Mapa de cotação: `main.py` e `cotacoes.py` reorganizados; controle Ampliar edição/lista, divisória ajustável conforme número de itens, cartão selecionado rolável e abas com rolagem horizontal/vertical. Nenhuma alteração de cálculo. Regressão isolada 491 testes, 15 ignorados, sem erros. Teste específico de geometria e foco em 1350×680 aprovado. Backup de código em backups/mapa_redesign_20261211_200829.
+
+Mapa de cotação por abas: removido PanedWindow e botão Ampliar edição. Notebook único com Itens/Mapa, Resumo financeiro, Detalhes do item, Cotações, Composição de custos, Precificação e Simular lance. Rodapé de gravação apenas nas abas do item. Teste em viewport 1350×680: grid principal 430 px, formulário cotações 442 px e grid despesas 203 px. Regressão isolada: 492 testes, 477 aprovados, 15 ignorados, zero falhas. Backup em backups/mapa_abas_20261211_201604. Capturas docs/mapa_abas_*.png com dados fictícios.
+
+Radar e Dashboard: `radar_api.py` trata Retry-After (segundos/data HTTP), espera progressiva 15/30/60 s sem cabeçalho, pausa por host em processo, interrompe uma fonte após 429 persistente sem impedir a outra. Consulta nacional PNCP: intervalo mínimo 1 s. Respostas inválidas e páginas vazias inesperadas preservam registros anteriores como parciais. `radar_dados.py` reaproveita registros locais dos últimos 30 dias como indicação parcial, sem promover a cache completa. `radar.py` diferencia origem e desabilita filtro de compatibilidade na busca por objeto. Limite PNCP mantido em 50 conforme implementação/contrato atual; não realizamos consultas reais em massa.
+Dashboard e menu: `ui_icons.py` ícones próprios lineares via Tk Canvas e Pillow já existente; cabeçalho, cards e faixa compactados, menu com estado ativo discreto. Geometria 1350×680, menu 190/56 px confirmado, captura docs/dashboard_redesign.png com dados fictícios. Regressão inicial 492 testes (15 ignorados); testes específicos finais Radar 53, cache 24 e Dashboard 34 aprovados. Backup backups/radar_dashboard_20261211_202821.
+
+Padronização global: estilos TTK comuns em `responsive_layout.py`; `estilo.QuadroRolavel` com rolagem horizontal/vertical condicional e eventos de roda isolados; `painel_ui` com grids bidirecionais. Formulários de licitação, provedor IA, despesas, empresa/logística, configurações Dashboard/Radar, item e Copiloto recebem rolagem. WhatsApp, Automações, Agente e Histórico testados em viewport 1090×584. Radar importação, análise IA e janelas financeiras compactados. Inclusão manual retirada de todas as entradas da interface: `App.nova_licitacao` abre Radar em modo cópia; diálogos de edição exigem ID. Funções de persistência preservadas.
+Dashboard: indicadores com larguras equivalentes (diferença máxima de 1 px), altura uniforme; três blocos operacionais alinhados, Radar em matriz 2×2 e recentes em linha própria. Sobre 700×465, sem avatares redundantes, ações essenciais e PIX mantidos. Regressão global 499 testes, 484 aprovados, 15 ignorados, zero falhas; após os últimos ajustes, Dashboard 34 e Sobre 8 aprovados. Backup local em backups/ui_global_20261211_204213 e backups/sobre_clean. Não houve certificação física de todos os DPIs/monitores.

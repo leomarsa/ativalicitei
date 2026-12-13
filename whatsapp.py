@@ -32,7 +32,7 @@ class PainelWhatsApp(tk.Frame):
         self._qr_img = None
         self._poll = None
 
-        corpo = tk.Frame(self, bg=FUNDO, padx=22, pady=14)
+        corpo = tk.Frame(self, bg=FUNDO, padx=10, pady=8)
         corpo.pack(fill="both", expand=True)
         topo, self.selo, _ = U.cabecalho(corpo, "WhatsApp Connect", "Integração com Evolution API")
         topo.pack(fill="x", pady=(0, 10))

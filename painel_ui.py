@@ -29,20 +29,22 @@ def estilos(widget):
     _estilos(widget)
     st = ttk.Style(widget)
     st.configure("Contorno.Verde.TButton", background=BRANCO, foreground=VERDE_ESC, bordercolor=VERDE,
-                 lightcolor=BRANCO, darkcolor=BRANCO, font=(FONTE, 10, "bold"), padding=(14, 7))
+                 lightcolor=BRANCO, darkcolor=BRANCO, font=(FONTE, 10, "bold"), padding=(8, 4))
     st.map("Contorno.Verde.TButton", background=[("active", "#F0FDF4"), ("disabled", BRANCO)],
            foreground=[("disabled", CINZA)], bordercolor=[("disabled", BORDA)])
     st.configure("Cinza.TButton", background="#E2E8F0", foreground="#64748B", bordercolor="#E2E8F0",
-                 lightcolor="#E2E8F0", darkcolor="#E2E8F0", font=(FONTE, 10, "bold"), padding=(14, 8))
+                 lightcolor="#E2E8F0", darkcolor="#E2E8F0", font=(FONTE, 10, "bold"), padding=(8, 4))
     st.map("Cinza.TButton", background=[("active", "#CBD5E1")])
     st.configure("Perigo.Mini.TButton", background=BRANCO, foreground=CRITICO, bordercolor="#FECACA",
                  padding=(6, 2), font=(FONTE, 9))
     st.configure("Painel.TNotebook", background=FUNDO, bordercolor=BORDA, tabmargins=(0, 0, 0, 0))
-    st.configure("Painel.TNotebook.Tab", padding=(16, 7), background="#E8EEF4", foreground=SUAVE,
+    st.configure("Painel.TNotebook.Tab", padding=(8, 4), background="#E8EEF4", foreground=SUAVE,
                  font=(FONTE, 10, "bold"))
     st.map("Painel.TNotebook.Tab", background=[("selected", BRANCO)], foreground=[("selected", AZUL)])
     st.configure("Branco.TCheckbutton", background=BRANCO, foreground=TEXTO)
     st.configure("Branco.TRadiobutton", background=BRANCO, foreground=TEXTO)
+    from responsive_layout import aplicar_estilos
+    aplicar_estilos(widget)
 
 
 # ==========================================================================
@@ -187,20 +189,20 @@ class Interruptor(tk.Canvas):
 def cabecalho(pai, titulo: str, subtitulo: str, tipo_icone="whatsapp") -> tuple:
     """Cabeçalho das telas: ícone grande + título + subtítulo + selo. Retorna (frame, selo, area_direita)."""
     topo = tk.Frame(pai, bg=FUNDO)
-    cv = tk.Canvas(topo, width=64, height=64, bg=FUNDO, highlightthickness=0, bd=0)
-    cv.grid(row=0, column=0, rowspan=2, padx=(0, 16))
+    cv = tk.Canvas(topo, width=38, height=38, bg=FUNDO, highlightthickness=0, bd=0)
+    cv.grid(row=0, column=0, rowspan=2, padx=(0, 8))
     if tipo_icone == "whatsapp":
-        icone_whatsapp(cv, 32, 30, 24, VERDE, FUNDO)
+        icone_whatsapp(cv, 19, 18, 14, VERDE, FUNDO)
     else:
-        c = icone(topo, tipo_icone, 52, VERDE, FUNDO)
+        c = icone(topo, tipo_icone, 34, VERDE, FUNDO)
         cv.destroy()
-        c.grid(row=0, column=0, rowspan=2, padx=(4, 18))
+        c.grid(row=0, column=0, rowspan=2, padx=(2, 8))
     linha = tk.Frame(topo, bg=FUNDO)
     linha.grid(row=0, column=1, sticky="w")
-    tk.Label(linha, text=titulo, bg=FUNDO, fg=TEXTO, font=(FONTE, 22, "bold")).pack(side="left")
+    tk.Label(linha, text=titulo, bg=FUNDO, fg=TEXTO, font=(FONTE, 17, "bold")).pack(side="left")
     selo = Selo(linha, "", "neutro", FUNDO)
-    selo.pack(side="left", padx=(22, 0), pady=(6, 0))
-    tk.Label(topo, text=subtitulo, bg=FUNDO, fg="#475569", font=(FONTE, 12)).grid(row=1, column=1, sticky="w")
+    selo.pack(side="left", padx=(10, 0), pady=(2, 0))
+    tk.Label(topo, text=subtitulo, bg=FUNDO, fg="#475569", font=(FONTE, 9)).grid(row=1, column=1, sticky="w")
     direita = tk.Frame(topo, bg=FUNDO)
     direita.grid(row=0, column=2, rowspan=2, sticky="e")
     topo.columnconfigure(2, weight=1)
@@ -211,16 +213,16 @@ def cartao(pai, titulo: str, tipo_icone: str = "", compacto=False, obrigatorio=F
     """Cartão branco com título e ícone. Retorna (cartao, corpo, cabecalho)."""
     c = caixa(pai, **kw)
     cab = tk.Frame(c, bg=BRANCO)
-    px, py = (14, (10, 4)) if compacto else (20, (16, 8))
+    px, py = (8, (5, 3)) if compacto else (10, (8, 4))
     cab.pack(fill="x", padx=px, pady=py)
     if tipo_icone:
-        icone(cab, tipo_icone, 22 if compacto else 28, VERDE_ESC if compacto else AZUL).pack(
+        icone(cab, tipo_icone, 18 if compacto else 22, VERDE_ESC if compacto else AZUL).pack(
             side="left", padx=(0, 10 if compacto else 12))
-    tk.Label(cab, text=titulo, bg=BRANCO, fg=TEXTO, font=(FONTE, 12 if compacto else 14, "bold")).pack(side="left")
+    tk.Label(cab, text=titulo, bg=BRANCO, fg=TEXTO, font=(FONTE, 11 if compacto else 12, "bold")).pack(side="left")
     if obrigatorio:
         tk.Label(cab, text="*", bg=BRANCO, fg=CRITICO, font=(FONTE, 12, "bold")).pack(side="left", padx=(2, 0))
     corpo = tk.Frame(c, bg=BRANCO)
-    corpo.pack(fill="both", expand=True, padx=px, pady=(0, 12 if compacto else 16))
+    corpo.pack(fill="both", expand=True, padx=px, pady=(0, 6 if compacto else 8))
     return c, corpo, cab
 
 
@@ -293,9 +295,13 @@ def tabela(pai, colunas, altura=10):
         tv.heading(chave, text=tit, anchor="w" if anc == "w" else "center")
         tv.column(chave, width=larg, minwidth=40, anchor=anc, stretch=(anc == "w"))
     sb = ttk.Scrollbar(f, orient="vertical", command=tv.yview)
-    tv.configure(yscrollcommand=sb.set)
-    tv.pack(side="left", fill="both", expand=True)
-    sb.pack(side="right", fill="y")
+    hs = ttk.Scrollbar(f, orient="horizontal", command=tv.xview)
+    tv.configure(yscrollcommand=sb.set, xscrollcommand=hs.set)
+    tv.grid(row=0, column=0, sticky="nsew")
+    sb.grid(row=0, column=1, sticky="ns")
+    hs.grid(row=1, column=0, sticky="ew")
+    f.rowconfigure(0, weight=1)
+    f.columnconfigure(0, weight=1)
     tv.tag_configure("falha", foreground=CRITICO)
     tv.tag_configure("ok", foreground="#166534")
     tv.tag_configure("suave", foreground=SUAVE)
@@ -332,7 +338,8 @@ class AreaRolavel(tk.Frame):
         self.largura_min = largura_min
         self.canvas = tk.Canvas(self, bg=fundo, highlightthickness=0, bd=0)
         self.barra = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
-        self.canvas.configure(yscrollcommand=self.barra.set)
+        self.barra_h = ttk.Scrollbar(self, orient="horizontal", command=self.canvas.xview)
+        self.canvas.configure(yscrollcommand=self.barra.set, xscrollcommand=self.barra_h.set)
         self.canvas.grid(row=0, column=0, sticky="nsew")
         self.rowconfigure(0, weight=1)
         self.columnconfigure(0, weight=1)
@@ -343,7 +350,13 @@ class AreaRolavel(tk.Frame):
         self.bind_all("<MouseWheel>", self._roda, add="+")
 
     def _ajustar(self, _=None):
-        self.canvas.itemconfigure(self._janela, width=max(self.canvas.winfo_width(), self.largura_min))
+        largura = max(self.canvas.winfo_width(), self.largura_min, self.corpo.winfo_reqwidth())
+        self.canvas.itemconfigure(self._janela, width=largura)
+        if largura > self.canvas.winfo_width()+2:
+            self.barra_h.grid(row=1, column=0, sticky="ew")
+        else:
+            self.barra_h.grid_remove()
+            self.canvas.xview_moveto(0)
         self.canvas.configure(scrollregion=self.canvas.bbox("all"))
         precisa = self.corpo.winfo_reqheight() > self.canvas.winfo_height() + 2
         if precisa:

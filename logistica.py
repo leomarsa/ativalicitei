@@ -999,8 +999,9 @@ class DialogoDestino(E.Dialogo):
         self.lic_id, self.did, self.ao_salvar = lic_id, did, ao_salvar
         self.rot_item = {f"Item {it['numero_item']} — {it['descricao'][:50]}": it["id"] for it in itens}
         lotes = sorted({(it.get("lote") or "").strip() for it in itens if (it.get("lote") or "").strip()})
-        c = ttk.Frame(self, padding=16)
-        c.pack(fill="both", expand=True)
+        q = E.QuadroRolavel(self)
+        q.pack(fill="both", expand=True)
+        c = q.interior
         c.columnconfigure(1, weight=1)
         self.nome, self.item, self.lote = tk.StringVar(), tk.StringVar(), tk.StringVar()
         self.escopo = tk.StringVar(value="item" if itens else "licitacao")
@@ -1889,4 +1890,3 @@ class FormLicitacaoEndereco(ttk.Frame):
         if d["uf"] and len(d["uf"]) != 2:
             erros.append("UF deve ter 2 letras.")
         return d
-

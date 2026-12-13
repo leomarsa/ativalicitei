@@ -45,7 +45,7 @@ class PainelAutomacoes(tk.Frame):
         U.estilos(self)
         self._timer = None
         self.cadastro = None
-        self.central = tk.Frame(self, bg=FUNDO, padx=22, pady=12)
+        self.central = tk.Frame(self, bg=FUNDO, padx=10, pady=8)
         self.central.pack(fill="both", expand=True)
         corpo = self.central
         topo, self.selo, direita = U.cabecalho(corpo, "Central de Automações",
@@ -683,12 +683,12 @@ class CadastroAutomacao(tk.Frame):
         m = A.monitor(mid) if mid else dict(NOVO_PADRAO)
         self._mun_cache = {}
 
-        topo = tk.Frame(self, bg=FUNDO, padx=22)
+        topo = tk.Frame(self, bg=FUNDO, padx=10)
         topo.pack(fill="x", pady=(12, 6))
         tit = tk.Frame(topo, bg=FUNDO)
         tit.pack(side="left")
         tk.Label(tit, text="Editar automação" if mid else "Cadastro de automação", bg=FUNDO, fg=TEXTO,
-                 font=(FONTE, 22, "bold")).pack(anchor="w")
+                 font=(FONTE, 17, "bold")).pack(anchor="w")
         tk.Label(tit, text="Configure uma automação para monitorar licitações, analisar com IA e enviar alertas pelo "
                            "WhatsApp.", bg=FUNDO, fg="#475569", font=(FONTE, 11)).pack(anchor="w")
         dir_ = tk.Frame(topo, bg=FUNDO)
@@ -701,7 +701,7 @@ class CadastroAutomacao(tk.Frame):
         cb.pack()
         cb.bind("<<ComboboxSelected>>", self._usar_modelo)
 
-        rod = tk.Frame(self, bg=FUNDO, padx=22)
+        rod = tk.Frame(self, bg=FUNDO, padx=10)
         rod.pack(side="bottom", fill="x", pady=(6, 12))
         ttk.Button(rod, text="Salvar automação", style="Verde.TButton", command=self.salvar).pack(side="right")
         ttk.Button(rod, text="Cancelar", style="Claro.TButton", command=self.cancelar).pack(side="right", padx=8)
@@ -1221,7 +1221,7 @@ class PainelAgente(tk.Frame):
         area = U.AreaRolavel(self, largura_min=1000)
         area.pack(fill="both", expand=True)
         c = area.corpo
-        c.configure(padx=22, pady=14)
+        c.configure(padx=10, pady=8)
         c.columnconfigure(0, weight=1, uniform="a")
         c.columnconfigure(1, weight=1, uniform="a")
         topo, self.selo, _ = U.cabecalho(c, "Agente de IA", "Assistente de licitações pelo WhatsApp", "robo")
@@ -1370,7 +1370,7 @@ class PainelHistorico(tk.Frame):
         super().__init__(master, bg=FUNDO)
         self.app = app
         U.estilos(self)
-        corpo = tk.Frame(self, bg=FUNDO, padx=22, pady=14)
+        corpo = tk.Frame(self, bg=FUNDO, padx=10, pady=8)
         corpo.pack(fill="both", expand=True)
         topo, self.selo, direita = U.cabecalho(corpo, "Histórico", "Execuções, mensagens e eventos das automações",
                                                "relogio")

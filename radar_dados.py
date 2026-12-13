@@ -271,6 +271,17 @@ def reavaliar(registros, filtros: R.Filtros, agora: datetime = None) -> list:
     return [r for r in registros if R._filtro_local(r, filtros, agora)]
 
 
+def resultados_locais_parciais(filtros, agora=None):
+    """Registros já conhecidos, sem afirmar cobertura completa ou atualizar sua data."""
+    agora = agora or datetime.now()
+    linhas = _con().execute("SELECT * FROM radar_licitacoes WHERE atualizado_em >= ?", ((agora - timedelta(days=30)).strftime("%Y-%m-%d %H:%M:%S"),))
+    regs = [dict(r) for r in linhas]
+    fonte = {"pncp": "PNCP", "compras": "Compras.gov.br"}.get(filtros.fonte)
+    if fonte:
+        regs = [r for r in regs if fonte in (r.get("fonte") or "")]
+    return reavaliar(regs, filtros, agora)
+
+
 def consulta_cache(filtros: R.Filtros, minutos: int = None, permitir_vencido=False, agora: datetime = None):
     """Consulta COMPLETA mais recente com os mesmos filtros (inclusive sem resultados). Incompletas e canceladas
     nunca servem de cache. Devolve None ou dict com registros reavaliados, `vencido` e `valido_ate`."""

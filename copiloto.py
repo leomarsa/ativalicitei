@@ -73,7 +73,7 @@ class Copiloto:
         self._balao = None
         self._balao_id = None
         self._arraste = None
-        self.img = carregar_avatar(ALTURA_AVATAR)
+        self.img = carregar_avatar(48 if getattr(getattr(app, "layout", None), "atual", "") == "Compacto" else ALTURA_AVATAR)
         self.img_mini = carregar_avatar(30, AZUL)
         if self.img is not None:
             self.avatar = tk.Label(app, image=self.img, bg=E.FUNDO, bd=0, cursor="hand2")
@@ -91,9 +91,9 @@ class Copiloto:
         self.menu.add_separator()
         self.menu.add_command(label="Configurações do Copiloto…", command=self.configurar)
         app.bind("<Configure>", self._janela_mudou, add="+")
-        self._after_fila = app.after(300, self._ler_fila)
+        self._after_fila = E.agendar(app, 300, self._ler_fila)
         app.bind("<Destroy>", self._destruida, add="+")
-        app.after(800, self.atualizar_visibilidade)
+        E.agendar(app, 800, self.atualizar_visibilidade)
 
     # ------------------------------------------------------------ posição e visibilidade
     def _offset(self):
@@ -109,7 +109,7 @@ class Copiloto:
         w, h = self.app.winfo_width(), self.app.winfo_height()
         aw = self.avatar.winfo_reqwidth()
         ah = self.avatar.winfo_reqheight()
-        x = min(max(240, w - aw - dx), max(240, w - aw))
+        x = min(max(getattr(getattr(self.app, "_lateral", None), "winfo_width", lambda: 240)(), w - aw - dx), max(getattr(getattr(self.app, "_lateral", None), "winfo_width", lambda: 240)(), w - aw))
         y = min(max(0, h - ah - dy), max(0, h - ah - RODAPE))
         self.avatar.place(x=x, y=y)
         self.avatar.lift()
@@ -157,7 +157,7 @@ class Copiloto:
             moveu = True
         self._arraste = (x0, y0, ax, ay, moveu)
         if moveu:
-            nx = min(max(240, ax + dx), self.app.winfo_width() - self.avatar.winfo_width())
+            nx = min(max(getattr(getattr(self.app, "_lateral", None), "winfo_width", lambda: 240)(), ax + dx), self.app.winfo_width() - self.avatar.winfo_width())
             ny = min(max(0, ay + dy), self.app.winfo_height() - self.avatar.winfo_height() - RODAPE)
             self.avatar.place(x=nx, y=ny)
             self._fechar_balao()
@@ -247,7 +247,7 @@ class Copiloto:
             return
         self._balao.update_idletasks()
         bw = self._balao.winfo_reqwidth()
-        x = max(240, self.avatar.winfo_x() - bw - 6)
+        x = max(getattr(getattr(self.app, "_lateral", None), "winfo_width", lambda: 240)(), self.avatar.winfo_x() - bw - 6)
         y = max(0, self.avatar.winfo_y() + 8)
         self._balao.place(x=x, y=y)
         self._balao.lift()
@@ -332,7 +332,7 @@ class Copiloto:
         except queue.Empty:
             pass
         try:
-            self._after_fila = self.app.after(200, self._ler_fila)
+            self._after_fila = E.agendar(self.app, 200, self._ler_fila)
         except tk.TclError:
             pass
 
@@ -626,8 +626,9 @@ class DialogoConfigCopiloto(E.Dialogo):
         super().__init__(master, "Copiloto IA — configurações", 620, 640)
         import ia_provedores as IP
         self.ao_salvar = ao_salvar
-        corpo = ttk.Frame(self, padding=18)
-        corpo.pack(fill="both", expand=True)
+        q = E.QuadroRolavel(self)
+        q.pack(fill="both", expand=True)
+        corpo = q.interior
         ttk.Label(corpo, text="Copiloto AtivaLICITEI", style="Titulo.TLabel").pack(anchor="w")
         ttk.Label(corpo, text="Assistente contextual. Usa os provedores de IA configurados (com alternância "
                               "automática) e só envia à IA os dados necessários.", style="Suave.TLabel",

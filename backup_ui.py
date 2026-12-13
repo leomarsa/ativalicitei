@@ -164,12 +164,18 @@ class Execucao:
         self.fila, self.cancelar = queue.Queue(), threading.Event()
         self.ativa = True
 
-        def rodar():
+        fila, cancelar = self.fila, self.cancelar
+
+        # a thread não guarda referência a widgets nem a variáveis do Tk: se ela fosse a última a soltá-los, o Tcl
+        # seria finalizado fora da thread principal ("Tcl_AsyncDelete: async handler deleted by the wrong thread")
+        def rodar(tarefa=tarefa):
             try:
-                r = tarefa(lambda p: self.fila.put(("p", p)), self.cancelar)
-                self.fila.put(("ok", r))
+                r = tarefa(lambda p: fila.put(("p", p)), cancelar)
+                fila.put(("ok", r))
             except BaseException as exc:  # noqa: BLE001 - qualquer erro volta para a interface
-                self.fila.put(("erro", exc))
+                fila.put(("erro", exc))
+            finally:
+                tarefa = None
 
         self.thread = threading.Thread(target=rodar, daemon=True, name="backup")
         self.thread.start()
@@ -870,8 +876,8 @@ class PainelBackup(tk.Frame):
 
         meio = tk.Frame(corpo, bg=FUNDO)
         meio.pack(fill="x", pady=(0, 12))
-        meio.columnconfigure(0, weight=11, uniform="meio")
-        meio.columnconfigure(1, weight=10, uniform="meio")
+        meio.columnconfigure(0, weight=11)
+        meio.columnconfigure(1, weight=10)
         self._montar_criar(meio)
         self._montar_automatico(meio)
 
@@ -933,7 +939,7 @@ class PainelBackup(tk.Frame):
             tk.Label(linha, text=desc, bg=BRANCO, fg=SUAVE).pack(side="left")
         tk.Label(b, text="Pasta destino:", bg=BRANCO, fg=TEXTO).grid(row=3, column=0, sticky="w", pady=(12, 0))
         self.var_destino = tk.StringVar(value=BD.destino())
-        ttk.Entry(b, textvariable=self.var_destino, width=36).grid(row=3, column=1, sticky="we", padx=8,
+        ttk.Entry(b, textvariable=self.var_destino, width=22).grid(row=3, column=1, sticky="we", padx=8,
                                                                    pady=(12, 0))
         ttk.Button(b, text="Procurar…", style="Claro.TButton", command=self.procurar_destino).grid(
             row=3, column=2, sticky="e", pady=(12, 0))
@@ -964,17 +970,17 @@ class PainelBackup(tk.Frame):
         ttk.Checkbutton(b, text="Ativar backup automático", variable=self.var_ativo,
                         style="Branco.TCheckbutton").grid(row=1, column=0, columnspan=2, sticky="w", pady=(6, 4))
         tk.Label(b, text="Frequência:", bg=BRANCO, fg=TEXTO).grid(row=2, column=0, sticky="w", pady=3)
-        self.cb_freq = ttk.Combobox(b, values=[n for _, n in BD.FREQUENCIAS], state="readonly")
+        self.cb_freq = ttk.Combobox(b, values=[n for _, n in BD.FREQUENCIAS], state="readonly", width=16)
         self.cb_freq.set(dict(BD.FREQUENCIAS).get(cfg.get("frequencia"), "Diariamente"))
         self.cb_freq.grid(row=2, column=1, sticky="we", padx=(12, 0))
         self.cb_freq.bind("<<ComboboxSelected>>", lambda e: self._mostrar_retencao())
         tk.Label(b, text="Horário:", bg=BRANCO, fg=TEXTO).grid(row=3, column=0, sticky="w", pady=3)
         self.var_hora = tk.StringVar(value=cfg.get("horario") or "18:00")
         horas = [f"{h:02d}:{m:02d}" for h in range(24) for m in (0, 30)]
-        self.sp_hora = ttk.Spinbox(b, values=horas, textvariable=self.var_hora, wrap=True)
+        self.sp_hora = ttk.Spinbox(b, values=horas, textvariable=self.var_hora, wrap=True, width=16)
         self.sp_hora.grid(row=3, column=1, sticky="we", padx=(12, 0))
         tk.Label(b, text="Retenção:", bg=BRANCO, fg=TEXTO).grid(row=4, column=0, sticky="w", pady=3)
-        self.cb_ret = ttk.Combobox(b, values=COPIAS, state="readonly")
+        self.cb_ret = ttk.Combobox(b, values=COPIAS, state="readonly", width=16)
         self.cb_ret.grid(row=4, column=1, sticky="we", padx=(12, 0))
         b.columnconfigure(1, weight=1)
         bts = tk.Frame(b, bg=BRANCO)

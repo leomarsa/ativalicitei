@@ -28,10 +28,11 @@ import threading
 import time
 import unicodedata
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from decimal import Decimal, InvalidOperation
 from typing import Callable, Iterable, Optional
-from urllib.parse import unquote
+from urllib.parse import unquote, urlsplit
 
 try:
     import requests
@@ -108,6 +109,9 @@ class ErroArquivo(Exception):
 # ==========================================================================
 
 class ClienteHTTP:
+    _bloqueios = {}
+    _trava_bloqueios = threading.Lock()
+
     def __init__(self, cancelar: Optional[threading.Event] = None, timeout=30, sessao=None, dormir=None,
                  registrar: Optional[Callable] = None):
         self._sessao_propria = sessao is None
@@ -159,8 +163,16 @@ class ClienteHTTP:
     def get(self, url, params=None, origem="api", stream=False, aceitar=(200,)):
         """GET com novas tentativas controladas. Devolve o objeto de resposta (status em `aceitar` ou 204)."""
         ultimo = None
+        host = urlsplit(url).netloc
         for tentativa in range(len(ESPERAS) + 1):
             self.verificar()
+            if self._sessao_propria:
+                with self._trava_bloqueios:
+                    restante = self._bloqueios.get(host, 0) - time.monotonic()
+                if restante > 120:
+                    raise ErroAPI("API em pausa após HTTP 429. Aguarde antes de consultar novamente.", 429, url, True)
+                if restante > 0:
+                    self.esperar(restante)
             if self.intervalo and not self._dormir:
                 falta = self.intervalo - (time.monotonic() - self._ultima)
                 if falta > 0:
@@ -193,10 +205,26 @@ class ClienteHTTP:
                     ultimo = ErroAPI("Limite de requisições da API atingido (HTTP 429)" if st == 429 else
                                      f"Serviço indisponível (HTTP {st})", st, url, True)
                     self._log("aviso", origem, f"HTTP {st} — tentativa {tentativa + 1}", url, st, ms)
-                    if st == 429 and tentativa < len(ESPERAS):  # respeita Retry-After (até 60 s)
-                        espera = min(max(_int(r.headers.get("Retry-After")) or 0, ESPERAS[tentativa]), 60)
-                        self.esperar(espera)
-                        continue
+                    if st == 429:
+                        self.intervalo = max(1.0, min(10.0, self.intervalo * 2))
+                        header = r.headers.get("Retry-After", "")
+                        espera = _int(header)
+                        if espera is None and header:
+                            try:
+                                dt = parsedate_to_datetime(header)
+                                if dt.tzinfo is None: dt = dt.replace(tzinfo=timezone.utc)
+                                espera = max(0, (dt - datetime.now(timezone.utc)).total_seconds())
+                            except (ValueError, TypeError, OverflowError):
+                                pass
+                        espera = max(ESPERAS[tentativa] if tentativa < len(ESPERAS) else 8,
+                                     espera if espera is not None else 15 * 2 ** tentativa)
+                        if self._sessao_propria:
+                            with self._trava_bloqueios:
+                                self._bloqueios[host] = max(self._bloqueios.get(host, 0), time.monotonic() + espera)
+                        if tentativa < len(ESPERAS) and espera <= 120:
+                            self.esperar(espera)
+                            continue
+                        raise ultimo
                 else:
                     self._log("erro", origem, f"HTTP {st}: {corpo}", url, st, ms)
                     raise ErroAPI(f"Resposta inesperada da API (HTTP {st}): {corpo}", st, url, False)
@@ -252,7 +280,7 @@ def _int(v):
 def ler_pagina_pncp(dados, pagina) -> Pagina:
     if dados is None:
         return Pagina([], pagina, None, 0, 0)
-    if not isinstance(dados, dict) or not isinstance(dados.get("data", []), list):
+    if not isinstance(dados, dict) or not isinstance(dados.get("data"), list):
         raise ErroAPI("Formato inesperado na resposta do PNCP (campo 'data').")
     return Pagina(dados.get("data") or [], _int(dados.get("numeroPagina")) or pagina, _int(dados.get("totalPaginas")),
                   _int(dados.get("paginasRestantes")), _int(dados.get("totalRegistros")))
@@ -262,7 +290,7 @@ def ler_pagina_compras(dados, pagina) -> Pagina:
     """Compras.gov.br: metadados próprios ('resultado', 'totalPaginas', 'paginasRestantes', 'totalRegistros')."""
     if dados is None:
         return Pagina([], pagina, None, 0, 0)
-    if not isinstance(dados, dict) or not isinstance(dados.get("resultado", []), list):
+    if not isinstance(dados, dict) or not isinstance(dados.get("resultado"), list):
         raise ErroAPI("Formato inesperado na resposta do Compras.gov.br (campo 'resultado').")
     return Pagina(dados.get("resultado") or [], pagina, _int(dados.get("totalPaginas")),
                   _int(dados.get("paginasRestantes")), _int(dados.get("totalRegistros")))
@@ -281,6 +309,7 @@ class Relato:
     total_informado: Optional[int] = None
     incompleta: bool = False
     avisos: list = field(default_factory=list)
+    status_http: Optional[int] = None
 
 
 def paginar(cliente: ClienteHTTP, url, params, leitor, tamanho, rotulo="", progresso=None, limite_paginas=1000,
@@ -289,23 +318,28 @@ def paginar(cliente: ClienteHTTP, url, params, leitor, tamanho, rotulo="", progr
     Devolve (registros, Relato). Detecta página repetida e respeita o cancelamento."""
     registros, relato, vistas = [], Relato(), set()
     pagina = 1
+    esperada = False
     while True:
         p = dict(params, pagina=pagina, tamanhoPagina=tamanho)
         try:
             cliente.verificar()
             dados = cliente.get_json(url, p, origem)
+            pg = leitor(dados, pagina)
         except Cancelado:
             raise Cancelado(parcial=registros) from None
         except ErroAPI as exc:
             if pagina == 1:
                 raise
             relato.incompleta = True
+            relato.status_http = exc.status
             relato.avisos.append(f"{rotulo}: página {pagina} não pôde ser lida ({exc}). Resultado parcial.")
             break
-        pg = leitor(dados, pagina)
         if pagina == 1:
             relato.total_informado = pg.total_registros
         if not pg.registros:
+            if esperada:
+                relato.incompleta = True
+                relato.avisos.append(f"{rotulo}: página {pagina} vazia antes do fim informado.")
             break
         assinatura = _assinatura(pg.registros)
         if assinatura in vistas:
@@ -320,10 +354,13 @@ def paginar(cliente: ClienteHTTP, url, params, leitor, tamanho, rotulo="", progr
                        "registros_etapa": len(registros)})
         if pg.restantes is not None:
             continua = pg.restantes > 0
+            esperada = continua
         elif pg.total_paginas is not None:
             continua = pagina < pg.total_paginas
+            esperada = continua
         else:  # sem metadados: continua enquanto a página vier cheia
             continua = len(pg.registros) >= tamanho
+            esperada = False
         if not continua:
             break
         if pagina >= limite_paginas:
@@ -656,6 +693,8 @@ def buscar(f: Filtros, cliente: ClienteHTTP, cfg: Configuracao = None, progresso
     hoje = hoje or date.today()
     agora = agora or datetime.now()
     cliente.intervalo = max(0, cfg.intervalo_ms) / 1000
+    if f.fonte in ("ambas", "pncp") and not f.uf:
+        cliente.intervalo = max(1.0, cliente.intervalo)
     plano_pncp, plano_compras, avisos = planejar(f, cfg, hoje)
     trava = threading.Lock()
     estado = {"incompleta": False, "cancelada": False, "lidos": 0, "pct": 5}
@@ -703,6 +742,8 @@ def buscar(f: Filtros, cliente: ClienteHTTP, cfg: Configuracao = None, progresso
                         estado["incompleta"] = True
                         avisos.append(f"{rotulo}: consulta não concluída — {exc}")
                     concluir_etapa(chave, rotulo)
+                    if exc.status == 429:
+                        break
                     continue
                 concluir_etapa(chave, rotulo)
                 with trava:
@@ -710,6 +751,8 @@ def buscar(f: Filtros, cliente: ClienteHTTP, cfg: Configuracao = None, progresso
                     estado["lidos"] += len(lista)
                     avisos.extend(rel.avisos)
                     estado["incompleta"] = estado["incompleta"] or rel.incompleta
+                if rel.status_http == 429:
+                    break
         except Cancelado as exc:
             with trava:
                 estado["cancelada"] = estado["incompleta"] = True
