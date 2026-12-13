@@ -10,6 +10,7 @@
 - [x] Padronizar Dashboard, menu, iconografia e janela Sobre.
 - [x] Remover inclusão manual de licitações da interface.
 - [x] Mapa de cotação em páginas: Licitações › Itens da licitação › Item.
+- [x] Copiloto fixo no menu lateral, dica de cada tela e Copiloto interativo (observa a navegação localmente).
 - [ ] Certificação visual em monitores 4K e múltiplos monitores.
 
 ## Estabilidade e evolução

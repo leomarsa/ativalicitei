@@ -13,6 +13,13 @@ cálculos, sempre com validação humana.
   suavemente (sombra e legenda *Copiloto IA*); a animação pode ser desligada nas configurações.
 - **Dica de cada tela**: ao abrir uma tela, o Copiloto mostra uma dica curta de uso dela (`copiloto_dicas.DICAS_TELA`,
   por módulo e etapa, em rodízio a cada visita); um alerta do contexto tem prioridade. Config `copiloto_dicas_tela`.
+- **Copiloto interativo** (`copiloto_observador.py`, config `copiloto_observar`): registra só neste computador
+  as telas abertas (config `copiloto_uso`, JSON com contagem por tela, últimas 30 telas, aberturas e respostas;
+  nunca conteúdo digitado). Perguntas com botões no balão: *procurando* (5 telas diferentes em 60 s),
+  *voltas* (3 entradas na mesma tela em 5 min), *boas-vindas* (1ª abertura), *novidade* (função nunca aberta,
+  1 por dia), *apoio* (após 5 aberturas e 7 dias; "agora não" = 30 dias; "já apoiei" = nunca mais). No máximo
+  uma pergunta a cada 8 min. As últimas 8 telas vão para a IA como `navegacao_recente_DADOS`. O registro pode ser
+  apagado em *Configurações › Copiloto IA*.
 - **Painel**: dentro da janela principal, à direita. Mostra o **contexto em uso** (módulo, licitação e item), o
   principal **ponto de atenção** (com “Ver todas”), três **ações rápidas** do módulo, a conversa e o campo de
   pergunta.

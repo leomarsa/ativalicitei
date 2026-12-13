@@ -3,13 +3,22 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
-## Próxima versão — IA com memória do portfólio
+## Próxima versão — IA com memória do portfólio e Copiloto interativo
 
 - **Todas as IAs passam a conhecer o portfólio da empresa pelas duas fontes**: o texto *Portfólio da empresa* (Agente de IA / Radar) e as fichas de produtos e serviços da janela Portfólio. O bloco entra nas instruções permanentes de todos os provedores (análise do Radar, viabilidade, Dashboard, Agente do WhatsApp e Copiloto).
 - Preços, custos, impostos e fornecedores **não** são enviados: a IA sabe o que a empresa oferece, não quanto custa. Fichas em rascunho aparecem marcadas como tal.
 - A análise de uma licitação no Radar e no WhatsApp recebe o texto do portfólio e as fichas que combinam com o objeto e os itens.
 - Logo do menu lateral centralizada e 50% maior (redimensionada com Pillow, sem serrilhado).
 - A pontuação de compatibilidade do Radar usa o texto e também os nomes e termos de busca das fichas **ativas**; já funciona quando só há fichas cadastradas.
+
+- **Copiloto interativo**: acompanha as telas abertas (registro só neste computador, sem conteúdo digitado nem dados das licitações) e pergunta no momento certo, com botões no balão:
+  - passou por várias telas em pouco tempo: *"Está procurando alguma função?"* → abre a conversa com as telas recentes e pede o objetivo;
+  - voltou à mesma tela várias vezes: oferece explicar a tela (*Como usar esta página*);
+  - primeira abertura: boas-vindas; a partir da 2ª abertura, apresenta uma função importante ainda não usada (Radar, Portfólio, Viabilidade, Automações), no máximo uma por dia;
+  - depois de 5 aberturas e 7 dias de uso, pergunta se já apoiou o projeto (*Quero apoiar* abre a tela Apoie; *Já apoiei* não pergunta mais; *Agora não* volta em 30 dias).
+  - No máximo uma pergunta a cada 8 minutos; as últimas telas vão como DADOS para a IA quando o usuário conversa com o Copiloto.
+  - *Configurações › Copiloto IA*: "Observar as telas que abro…" (liga/desliga) e "Apagar registro de navegação". Novo módulo `copiloto_observador.py` (sem tkinter); sem mudança no banco (config `copiloto_uso`).
+- Correção: fechar o sistema com o Portfólio aberto não mostra mais erro.
 
 ## 3.5.0 — Mapa de cotação em páginas e Copiloto no menu (2026-12-13)
 

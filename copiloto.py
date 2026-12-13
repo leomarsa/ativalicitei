@@ -21,6 +21,7 @@ import copiloto_acoes as AC
 import copiloto_contexto as CC
 import copiloto_dados as CD
 import copiloto_dicas as CDI
+import copiloto_observador as CO
 import database
 import estilo as E
 
@@ -85,6 +86,10 @@ class Copiloto:
         self._tela = None          # (módulo, etapa) da última tela vista: dica de tela só ao trocar
         self._visitas = {}         # visitas por tela, para o rodízio das dicas de tela
         self._dica_tela_id = None
+        # observa a navegação (registro local) para perguntar se o usuário quer ajuda
+        self.obs = CO.Observador(lambda: CD.obter("copiloto_uso"), lambda v: CD.salvar("copiloto_uso", v))
+        if CD.ligado("copiloto_observar"):
+            self.obs.iniciar_sessao()
         self.img_mini = carregar_avatar(30, AZUL)   # cabeçalho do painel
         self._tamanho = None
         lat = getattr(app, "_lateral", None)
@@ -296,9 +301,23 @@ class Copiloto:
             except tk.TclError:
                 pass
             self._dica_tela_id = None
-        if not (CD.ligado("copiloto_dicas_tela") and CD.ligado("copiloto_avatar") and CD.ligado("copiloto_ativo")):
+        pergunta = None
+        if CD.ligado("copiloto_observar"):
+            self.obs.registrar(modulo, etapa)
+        painel_aberto = self.painel is not None and self.painel.winfo_ismapped()
+        if not (CD.ligado("copiloto_avatar") and CD.ligado("copiloto_ativo")) or painel_aberto:
             return True
-        if self.painel is not None and self.painel.winfo_ismapped():
+        if CD.ligado("copiloto_observar"):
+            pergunta = self.obs.proxima_pergunta()
+        if pergunta is not None:          # pergunta interativa no lugar da dica da tela
+            def perguntar():
+                self._dica_tela_id = None
+                if self._tela == tela and self.avatar.winfo_ismapped():
+                    self.mostrar_balao(pergunta.texto, 30, pergunta.respostas,
+                                       lambda r: self._responder_pergunta(pergunta, r))
+            self._dica_tela_id = E.agendar(self.app, 400, perguntar)
+            return True
+        if not CD.ligado("copiloto_dicas_tela"):
             return True
         alerta = next((d for d in self.dicas if d.nivel == "alerta" and d.chave not in self.agendador.mostradas),
                       None) if modulo == self.modulo else None
@@ -320,6 +339,35 @@ class Copiloto:
                 self.mostrar_balao(dica.texto)
         self._dica_tela_id = E.agendar(self.app, 400, mostrar)   # espera a tela terminar de desenhar
         return True
+
+    def _responder_pergunta(self, p, resposta: str):
+        """Resposta do usuário a uma pergunta proativa (balão com botões)."""
+        self.obs.responder(p, resposta)
+        if resposta == "ajuda":
+            self.abrir()
+            if p.tipo == "voltas":
+                self.executar("orientar_pagina")
+            else:
+                telas = ", ".join(CO.rotulo_tela(m, e) for _t, m, e in list(self.obs.eventos)[-6:])
+                self.responder(f"Vi que você passou por: {telas}. Diga em poucas palavras o que quer fazer "
+                               "(por exemplo: \"buscar editais de totens em MT\", \"cotar um item\", \"ver a margem\") "
+                               "que eu indico a tela e o caminho.")
+        elif resposta == "config":
+            self.configurar()
+        elif resposta == "apoiar":
+            sobre = getattr(self.app, "sobre", None)
+            if sobre is not None:
+                sobre(apoio=True)
+        elif resposta == "mostrar" and p.alvo:
+            abrir = {"radar": "abrir_radar", "fornecedores": "abrir_portfolio", "automacoes": "abrir_automacoes",
+                     "ia": "abrir_analise"}.get(p.alvo)
+            if abrir and hasattr(self.app, abrir):
+                getattr(self.app, abrir)()
+        elif resposta == "apoiou":
+            self.mostrar_balao("Muito obrigado pelo apoio! Ele ajuda a manter o AtivaLICITEI evoluindo.", 8)
+
+    def apagar_registro(self):
+        self.obs.apagar()
 
     def _item_atual(self):
         tv = getattr(self.app, "tv", None)
@@ -367,10 +415,13 @@ class Copiloto:
             import radar_dados as D
             ctx.resultados_radar=[{"edital":D.numero_edital(x),"objeto":(x.get("objeto") or "")[:220],"municipio":x.get("municipio"),"encerramento":x.get("data_encerramento"),"fonte":x.get("fonte")} for x in b.visiveis[:12]]
         ctx.memoria = CD.memoria_contexto(ctx)
+        if CD.ligado("copiloto_observar"):
+            ctx.navegacao = self.obs.recentes()
         return ctx
 
     # ------------------------------------------------------------ balão de dicas
-    def mostrar_balao(self, texto: str, segundos: int = 12):
+    def mostrar_balao(self, texto: str, segundos: int = 12, respostas=None, ao_responder=None):
+        """Balão ao lado do avatar. Com ``respostas`` [(id, rótulo)], mostra botões e chama ``ao_responder(id)``."""
         self._fechar_balao()
         janela = self._janela_sobreposta()
         if janela is not None:         # tela aberta em janela própria (Portfólio, Despesas…): balão por cima dela
@@ -385,13 +436,26 @@ class Copiloto:
         else:
             top = None
             b = tk.Frame(self.app, bg=E.BRANCO, highlightbackground=TEAL, highlightthickness=1, cursor="hand2")
-        lb = tk.Label(b, text=texto, bg=E.BRANCO, fg=E.TEXTO, font=E.F_PEQUENA, wraplength=230, justify="left")
-        lb.pack(side="left", padx=(10, 4), pady=8)
         x = tk.Label(b, text="✕", bg=E.BRANCO, fg=E.TEXTO_SUAVE, font=E.F_PEQUENA, cursor="hand2")
         x.pack(side="right", anchor="n", padx=(0, 6), pady=4)
-        for w in (b, lb):              # na janela sobreposta o painel ficaria atrás dela: só fecha o balão
-            w.bind("<Button-1>", (lambda e: self._fechar_balao()) if top is not None
-                   else (lambda e: (self._fechar_balao(), self.abrir())))
+        corpo = tk.Frame(b, bg=E.BRANCO)
+        corpo.pack(side="left", padx=(10, 4), pady=8)
+        lb = tk.Label(corpo, text=texto, bg=E.BRANCO, fg=E.TEXTO, font=E.F_PEQUENA, wraplength=230, justify="left")
+        lb.pack(anchor="w")
+        if respostas:
+            bts = tk.Frame(corpo, bg=E.BRANCO)
+            bts.pack(anchor="w", pady=(6, 0))
+            for i, (ident, rotulo) in enumerate(respostas):
+                principal = i == 0
+                bt = tk.Label(bts, text=rotulo, font=E.F_PEQUENA, cursor="hand2", padx=8, pady=2,
+                              bg=TEAL if principal else E.BRANCO, fg=E.BRANCO if principal else TEAL,
+                              highlightthickness=1, highlightbackground=TEAL)
+                bt.pack(side="left", padx=(0, 6))
+                bt.bind("<Button-1>", (lambda r: lambda e: (self._fechar_balao(), ao_responder and ao_responder(r)))(ident))
+        else:
+            for w in (b, corpo, lb):   # na janela sobreposta o painel ficaria atrás dela: só fecha o balão
+                w.bind("<Button-1>", (lambda e: self._fechar_balao()) if top is not None
+                       else (lambda e: (self._fechar_balao(), self.abrir())))
         x.bind("<Button-1>", lambda e: self._fechar_balao())
         self._balao = b
         self._balao_top = top
@@ -848,7 +912,7 @@ class DialogoConfigCopiloto(E.Dialogo):
     """Configurações do Copiloto (também em Configurações › Copiloto IA)."""
 
     def __init__(self, master, ao_salvar=None):
-        super().__init__(master, "Copiloto IA — configurações", 620, 640)
+        super().__init__(master, "Copiloto IA — configurações", 620, 720)
         import ia_provedores as IP
         self.ao_salvar = ao_salvar
         q = E.QuadroRolavel(self)
@@ -864,6 +928,7 @@ class DialogoConfigCopiloto(E.Dialogo):
                               ("copiloto_dicas", "Dicas automáticas (verificações locais, sem IA)"),
                               ("copiloto_dicas_tela", "Dica de uso ao abrir cada tela"),
                               ("copiloto_animacao", "Animação suave do avatar (flutuação)"),
+                              ("copiloto_observar", "Observar as telas que abro para oferecer ajuda (registro só neste computador)"),
                               ("copiloto_historico", "Guardar o histórico das conversas neste computador"),
                               ("copiloto_pesquisa_web", "Pesquisa de fornecedores na web (Claude; envia só a descrição do item)")):
             var = tk.BooleanVar(value=CD.ligado(chave))
@@ -902,6 +967,7 @@ class DialogoConfigCopiloto(E.Dialogo):
         bts = ttk.Frame(corpo)
         bts.pack(fill="x", side="bottom", pady=(12, 0))
         ttk.Button(bts, text="Limpar histórico", command=self._limpar).pack(side="left")
+        ttk.Button(bts, text="Apagar registro de navegação", command=self._apagar_navegacao).pack(side="left", padx=(8, 0))
         ttk.Button(bts, text="Salvar", style="Accent.TButton", command=self._salvar).pack(side="right")
         ttk.Button(bts, text="Cancelar", command=self.destroy).pack(side="right", padx=8)
 
@@ -912,6 +978,16 @@ class DialogoConfigCopiloto(E.Dialogo):
             if cop is not None and cop.painel is not None:
                 cop.painel.limpar_conversa()
             E.info(self, f"{n} mensagem(ns) apagada(s).")
+
+    def _apagar_navegacao(self):
+        if E.confirmar(self, "Apagar registro", "Apagar o registro das telas abertas que o Copiloto guarda neste "
+                                                "computador?"):
+            cop = getattr(self.master, "copiloto", None)
+            if cop is not None:
+                cop.apagar_registro()
+            else:
+                CD.salvar("copiloto_uso", "")
+            E.info(self, "Registro de navegação apagado.")
 
     def dados(self) -> dict:
         d = {k: v.get() for k, v in self.v.items()}
