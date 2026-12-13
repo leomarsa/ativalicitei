@@ -34,7 +34,7 @@ O **AtivaLICITEI** centraliza a busca de oportunidades, a cotação de fornecedo
 | Radar Automático | Monitores independentes por palavra-chave, estado, município, modalidade e valor, executados em segundo plano pelo Worker, com avisos sem duplicidade. |
 | WhatsApp Connect | Integração com a Evolution API: alertas do Radar, relatórios em PDF e números autorizados. |
 | Agente de IA | Consultas, compatibilidade 0–100, análise de edital e viabilidade pelo WhatsApp, com confirmação antes de importar ou alterar. |
-| Segurança | SQLite local, backup, chaves protegidas no Windows e autorização de uso de IA em nuvem. |
+| Segurança | SQLite local, backup completo criptografado com restauração assistida, chaves protegidas no Windows e autorização de uso de IA em nuvem. |
 
 ### Fluxo de trabalho
 
@@ -162,6 +162,14 @@ Capturas reais renovadas com dados demonstrativos em instalação isolada do Ati
 
 ![Segurança e credenciais](telas/13_credenciais.png)
 
+**Central de Backup e Restauração (versão 3.5)**
+
+![Backup e Restauração](telas/v35_01_backup.png)
+
+![Assistente de restauração](telas/v35_04_restaurar_info.png)
+
+![Backup automático: agendamento, retenção e proteção](telas/v35_08_agendamento.png)
+
 **Sem acesso à internet: Tentar novamente, Consultar cache ou Fechar (versão 3.4)**
 
 ![Sem acesso à internet](telas/v34_01_sem_internet.png)
@@ -199,7 +207,7 @@ cd ativalicitei
 
 O instalador cria o ambiente virtual, instala as dependências e executa os testes. O Worker (Radar Automático, fila do WhatsApp e agente) é iniciado em *Automações › Worker* ou pelo `iniciar_worker.bat`; veja [docs/EVOLUTION_E_WORKER.md](docs/EVOLUTION_E_WORKER.md). O SQLite é inicializado na primeira execução, sem licitações, itens, fornecedores, cotações ou credenciais de API cadastradas. Apenas a estrutura e os parâmetros técnicos de referência são criados. A internet é necessária para consultas governamentais, rotas e serviços de IA em nuvem; as funções locais de cálculo permanecem disponíveis offline.
 
-Para atualizar uma instalação clonada, faça backup dos dados antes de executar `git pull --ff-only` e novamente `instalar.bat`.
+Para atualizar uma instalação clonada, execute `git pull --ff-only` e novamente `instalar.bat`: desde a versão 3.5 o instalador faz um backup rápido dos dados antes de atualizar (*Arquivo › Backup e Restauração*).
 
 ## Documentação técnica
 
@@ -218,6 +226,11 @@ C:\AtivaLICITEI\
 ├── conectividade.py   diagnóstico de internet e serviços, circuit breaker e modo offline (sem interface)
 ├── conectividade_dados.py  parâmetros, estado compartilhado e histórico de conectividade
 ├── conectividade_ui.py     Central de Conectividade, indicador do rodapé e alerta "Sem acesso à internet"
+├── backup_manager.py  criação, verificação (SHA-256), retenção e agendamento dos backups (sem interface)
+├── backup_dados.py    configuração e histórico de backups e restaurações (SQLite)
+├── backup_crypto.py   proteção por senha: AES-256-GCM + Argon2id/scrypt, em blocos autenticados
+├── backup_restore.py  restauração segura (extração protegida, backup preventivo, validação e reversão)
+├── backup_ui.py       Central de Backup e Restauração, progresso e assistente de restauração
 ├── licitacoes.py      cadastro e consulta de licitações
 ├── fornecedores.py    cadastro de fornecedores
 ├── cotacoes.py        itens, cotações, custos, precificação e simulador de lance
@@ -277,7 +290,7 @@ C:\AtivaLICITEI\
 ├── database\ativalicitei.db   banco de dados (criado automaticamente)
 ├── assets\            coloque aqui logo.png para exibir o logotipo
 ├── exports\           planilhas exportadas
-└── backups\           cópias de segurança do banco
+└── backups\           backups da Central (AtivaLICITEI_Backup_*.zip / .zip.aes) e cópias antes de migrações
 ```
 
 ## Como usar
@@ -386,6 +399,32 @@ Cores: verde (margem desejada), amarelo (aceitável), laranja (abaixo da mínima
 - Todos os provedores recebem as mesmas instruções e os mesmos dados. As chaves ficam protegidas pelo Windows (DPAPI) em `%APPDATA%\AtivaLICITEI`; as variáveis `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY` e `OPENAI_API_KEY` têm prioridade. Nomes de fornecedores, CNPJ, órgão, endereços completos, placas e observações não são enviados. Números são sempre do Python; valor em R$ citado pela IA que não exista nos cálculos é sinalizado. A chamada roda em segundo plano.
 
 Nenhum lance é enviado automaticamente. A participação e cada lance exigem validação humana.
+
+## Backup e Restauração (versão 3.5)
+
+Em *Configurações › Backup e Restauração* (ou *Arquivo › Backup e Restauração*):
+
+- **Backup rápido**: banco de dados (licitações, itens, fornecedores, cotações, despesas, configurações, automações,
+  histórico e credenciais criptografadas), copiado pela API de backup do SQLite — consistente mesmo com o programa e o
+  Worker gravando. **Backup completo**: também o programa, logotipos, avatar do Copiloto, documentos, relatórios,
+  planilhas exportadas, scripts e a lista exata das dependências (`ambiente\requirements-lock.txt` e
+  `restaurar_ambiente.bat` para recriar o `.venv`). Nunca entram backups anteriores, `.venv`, caches, logs ou `.git`.
+- Pacote ZIP com `manifesto.json` (versões do programa e do banco, data, tipo, arquivos, tamanhos e SHA-256 de cada
+  um). O pacote é montado numa pasta temporária e só aparece no destino depois de verificado.
+- **Senha opcional**: o pacote inteiro é protegido com AES-256-GCM e chave derivada por Argon2id (ou scrypt). A senha
+  nunca é gravada; a dos backups automáticos fica no cofre de credenciais. As credenciais de API podem ir junto,
+  protegidas pela mesma senha. Credenciais protegidas só pela DPAPI funcionam apenas na mesma conta do Windows; em
+  outro computador, importe as exportadas ou cadastre-as de novo.
+- **Automático** pelo Worker: diário, semanal ou mensal no horário escolhido (o que foi perdido com o computador
+  desligado é feito quando o Worker volta), antes de atualizar (`instalar.bat`) e, se ativado, ao encerrar o programa.
+  Retenção configurável (7 diários, 4 semanais, 3 mensais); a última cópia íntegra nunca é apagada e os backups
+  manuais nunca são removidos automaticamente. Destino local, disco externo, pendrive, rede ou pasta sincronizada,
+  com verificação de disponibilidade, permissão e espaço.
+- **Restauração** em 12 passos: arquivo, senha, verificação, informações, compatibilidade, tipo (rápida ou completa),
+  confirmação, backup preventivo, parada do Worker, restauração, validação do banco e reinício. A extração recusa
+  caminhos maliciosos, links e arquivos fora do manifesto; se algo falhar, o sistema anterior é recolocado.
+- Avisos opcionais pelo Copiloto e pelo WhatsApp (somente destinatários autorizados). Guia:
+  [docs/BACKUP.md](docs/BACKUP.md). **Nunca publique backups ou dados de produção no GitHub.**
 
 ## Conectividade e modo offline (versão 3.4)
 
@@ -671,7 +710,7 @@ Para rodar os testes: `.venv\Scripts\python.exe -m unittest discover -s tests`
 
 ## Banco de dados
 
-O banco fica em `database\ativalicitei.db` e tem as tabelas `licitacoes`, `itens`, `fornecedores`, `cotacoes`, `custos`, `precificacao` `configuracoes`, `tipos_despesa`, `despesas` (lançamentos da composição), `premissas_licitacao`, `analises` (histórico de pareceres), `uso_ia` (tokens consumidos), `empresa`, `locais_saida`, `veiculos`, `destinos`, `trajetos`, `alternativas_execucao`, `provedores_ia` e, desde a versão 7, `radar_licitacoes`, `radar_itens`, `radar_documentos`, `radar_favoritos`, `radar_consultas`, `radar_configuracoes`, `radar_logs`, `ibge_estados` e `ibge_municipios` e, desde a versão 8, `prazos`, `alertas`, `dashboard_config`, `dashboard_cache` e `dashboard_insights`. Na versão 9 a tabela `provedores_ia` aceita o tipo `anthropic` e ganhou `limite_custo_mes`; na 10, `radar_consultas` ganhou `chave` (filtros normalizados) e `duracao_ms`, `radar_licitacoes` ganhou `detalhes_em`, e foram criados índices para o cache. Na versão 11 vieram as tabelas do WhatsApp (`whatsapp_config`, `whatsapp_instancias`, `whatsapp_autorizados`, `whatsapp_mensagens`, `whatsapp_eventos`); na 12, as das automações (`automacao_config`, `automacao_monitores`, `automacao_execucoes`, `automacao_vistos`, `automacao_notificacoes`, `travas`, `worker_estado`, `worker_eventos`); na 13, `agente_confirmacoes`, `agente_interacoes` e `radar_pontuacoes`. O banco passa a usar o modo WAL (acesso simultâneo do programa e do Worker). Na versão 14 (cadastro de automações) as tabelas existentes foram ampliadas em vez de duplicadas: `automacao_monitores` ganhou descrição, categoria, prioridade, operador, regra de exclusão, regiões, situações, sigilosas, mínimo de itens, prazo mínimo, horários e modo de envio, fuso, tipos de notificação e ações; `automacao_vistos` ganhou classificação, oportunidade e contagem de alterações; `automacao_execucoes` ganhou fonte, descartados, análises IA e falhas; e foram criadas `automacao_fila_alertas` (envios agrupados) e `automacao_entregas` (o que cada destinatário já recebeu, sem repetição). Na versão 15 (monitoramento por itens) foram criadas `radar_produtos` (produtos e serviços monitorados) e `radar_itens_match` (itens compatíveis por contratação e produto); `radar_licitacoes` ganhou `itens_em`, `itens_completos` e `itens_ref` (validade do cache dos itens); `automacao_monitores` ganhou `produtos` e `modo_pesquisa`; e `automacao_vistos` ganhou `itens` (assinatura dos itens já avisados). Na versão 16 (mapa de cotação inteligente) `cotacoes` ganhou `data_cotacao`, `validade_ate` e `frete_valor`, `itens` ganhou `codigo_catalogo` e foram criadas `referencias_preco` e `pedidos_cotacao`; na 17 (Copiloto), `copiloto_mensagens` e `copiloto_consumo`; na 18 (credenciais), `credenciais_api`, `credenciais_chave_mestra` e `credenciais_eventos`; na 19 (conectividade), `conectividade_config`, `conectividade_estado` e `conectividade_eventos`. Versão atual do esquema: 19. Ele usa chaves estrangeiras e consultas parametrizadas.
+O banco fica em `database\ativalicitei.db` e tem as tabelas `licitacoes`, `itens`, `fornecedores`, `cotacoes`, `custos`, `precificacao` `configuracoes`, `tipos_despesa`, `despesas` (lançamentos da composição), `premissas_licitacao`, `analises` (histórico de pareceres), `uso_ia` (tokens consumidos), `empresa`, `locais_saida`, `veiculos`, `destinos`, `trajetos`, `alternativas_execucao`, `provedores_ia` e, desde a versão 7, `radar_licitacoes`, `radar_itens`, `radar_documentos`, `radar_favoritos`, `radar_consultas`, `radar_configuracoes`, `radar_logs`, `ibge_estados` e `ibge_municipios` e, desde a versão 8, `prazos`, `alertas`, `dashboard_config`, `dashboard_cache` e `dashboard_insights`. Na versão 9 a tabela `provedores_ia` aceita o tipo `anthropic` e ganhou `limite_custo_mes`; na 10, `radar_consultas` ganhou `chave` (filtros normalizados) e `duracao_ms`, `radar_licitacoes` ganhou `detalhes_em`, e foram criados índices para o cache. Na versão 11 vieram as tabelas do WhatsApp (`whatsapp_config`, `whatsapp_instancias`, `whatsapp_autorizados`, `whatsapp_mensagens`, `whatsapp_eventos`); na 12, as das automações (`automacao_config`, `automacao_monitores`, `automacao_execucoes`, `automacao_vistos`, `automacao_notificacoes`, `travas`, `worker_estado`, `worker_eventos`); na 13, `agente_confirmacoes`, `agente_interacoes` e `radar_pontuacoes`. O banco passa a usar o modo WAL (acesso simultâneo do programa e do Worker). Na versão 14 (cadastro de automações) as tabelas existentes foram ampliadas em vez de duplicadas: `automacao_monitores` ganhou descrição, categoria, prioridade, operador, regra de exclusão, regiões, situações, sigilosas, mínimo de itens, prazo mínimo, horários e modo de envio, fuso, tipos de notificação e ações; `automacao_vistos` ganhou classificação, oportunidade e contagem de alterações; `automacao_execucoes` ganhou fonte, descartados, análises IA e falhas; e foram criadas `automacao_fila_alertas` (envios agrupados) e `automacao_entregas` (o que cada destinatário já recebeu, sem repetição). Na versão 15 (monitoramento por itens) foram criadas `radar_produtos` (produtos e serviços monitorados) e `radar_itens_match` (itens compatíveis por contratação e produto); `radar_licitacoes` ganhou `itens_em`, `itens_completos` e `itens_ref` (validade do cache dos itens); `automacao_monitores` ganhou `produtos` e `modo_pesquisa`; e `automacao_vistos` ganhou `itens` (assinatura dos itens já avisados). Na versão 16 (mapa de cotação inteligente) `cotacoes` ganhou `data_cotacao`, `validade_ate` e `frete_valor`, `itens` ganhou `codigo_catalogo` e foram criadas `referencias_preco` e `pedidos_cotacao`; na 17 (Copiloto), `copiloto_mensagens` e `copiloto_consumo`; na 18 (credenciais), `credenciais_api`, `credenciais_chave_mestra` e `credenciais_eventos`; na 19 (conectividade), `conectividade_config`, `conectividade_estado` e `conectividade_eventos`; na 20 (backup), `backup_config`, `backup_historico`, `restauracao_historico` e `backup_execucao` (nenhuma senha ou credencial é gravada nelas). Versão atual do esquema: 20. Ele usa chaves estrangeiras e consultas parametrizadas.
 
 Os valores são gravados como texto decimal exato. `NULL` significa "não informado".
 
@@ -680,7 +719,7 @@ Mudanças futuras de estrutura serão feitas por migrações numeradas (`PRAGMA 
 Os erros inesperados ficam registrados em `database\erros.log`.
 ## Privacidade e dados locais
 
-O banco de dados de produção, credenciais, backups, documentos baixados e exportações não fazem parte do repositório. A instalação limpa não cria licitações de exemplo nem autoriza IA em nuvem automaticamente. Os endereços públicos de serviços e modelos disponíveis são padrões técnicos, não credenciais. Para migrar uma instalação, restaure um backup confiável separadamente. Configure as chaves de API no novo computador.
+O banco de dados de produção, credenciais, backups, documentos baixados e exportações não fazem parte do repositório. A instalação limpa não cria licitações de exemplo nem autoriza IA em nuvem automaticamente. Os endereços públicos de serviços e modelos disponíveis são padrões técnicos, não credenciais. Para migrar uma instalação, use a restauração da Central de Backup com um backup confiável. Configure as chaves de API no novo computador.
 
 ## Desenvolvedor e apoio ao projeto
 

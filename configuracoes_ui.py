@@ -79,6 +79,8 @@ class DialogoConfiguracoes(E.Dialogo):
         self.bt_salvar.pack(side="right", padx=(4, 16), pady=10)
         self.bt_cancelar = ttk.Button(barra, text="Cancelar", command=self.cancelar)
         self.bt_cancelar.pack(side="right", padx=4, pady=10)
+        self.bt_backup = ttk.Button(barra, text="Backup e Restauração…", command=self.abrir_backup)
+        self.bt_backup.pack(side="left", padx=(16, 0), pady=10)
         self.lb_dica = tk.Label(barra, bg=E.BRANCO, fg=E.TEXTO_SUAVE, font=E.F_PEQUENA, anchor="w", justify="left",
                                 text="Salvar grava Geral, Emitente e Inteligência Artificial. Locais de saída e "
                                      "Veículos têm botões próprios e são gravados na hora.")
@@ -158,6 +160,17 @@ class DialogoConfiguracoes(E.Dialogo):
 
     def alterado(self) -> bool:
         return ({k: v.get() for k, v in self.v.items()} != self._geral_inicial) or self.emitente.alterado()
+
+    def abrir_backup(self):
+        """v3.5: a Central de Backup é uma tela da janela principal; fecha Configurações (confirmando descarte)."""
+        if self.alterado() and not E.confirmar(self, "Descartar alterações",
+                                               "Há alterações não salvas em Configurações. Fechar sem salvar?"):
+            return None
+        app = self.master
+        self.destroy()
+        if hasattr(app, "abrir_backup"):
+            return app.abrir_backup()
+        return None
 
     def cancelar(self):
         if self.alterado() and not E.confirmar(self, "Descartar alterações",

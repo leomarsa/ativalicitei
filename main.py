@@ -33,7 +33,7 @@ import mapa_cotacao_ui as MCU  # noqa: E402
 import relatorios  # noqa: E402
 from calculos import ErroValor, ZERO, fmt_moeda, fmt_pct, fmt_qtd, para_campo, resumir_licitacao  # noqa: E402
 
-VERSAO = "3.4.2"
+VERSAO = "3.5"
 LOG = os.path.join(BASE_DIR, "database", "erros.log")
 
 # Ícones (fonte Segoe MDL2 Assets do Windows; símbolos simples como alternativa)
@@ -204,9 +204,10 @@ class App(tk.Tk):
         arq.add_command(label="Importar itens do Excel…", command=self.importar_excel)
         arq.add_command(label="Gerar planilha modelo de importação", command=self.gerar_modelo)
         arq.add_separator()
-        arq.add_command(label="Fazer backup do banco de dados", command=self.backup)
-        arq.add_command(label="Salvar backup como…", command=lambda: self.backup(escolher=True))
-        arq.add_command(label="Abrir pasta de backups", command=lambda: abrir_no_sistema(database.BACKUP_DIR))
+        arq.add_command(label="Backup e Restauração…", command=self.abrir_backup)
+        arq.add_command(label="Fazer backup rápido agora", command=self.backup)
+        arq.add_command(label="Restaurar backup…", command=self.restaurar_backup)
+        arq.add_command(label="Abrir pasta de backups", command=self.abrir_pasta_backups)
         arq.add_separator()
         arq.add_command(label="Sair", command=self.sair_confirmando)
         m.add_cascade(label="Arquivo", menu=arq)
@@ -247,6 +248,7 @@ class App(tk.Tk):
         cfg.add_command(label="Copiloto IA…", command=lambda: self.copiloto.configurar())
         cfg.add_command(label="Segurança e Credenciais…", command=self.seguranca_credenciais)
         cfg.add_command(label="Conectividade e modo offline…", command=self.abrir_conectividade)
+        cfg.add_command(label="Backup e Restauração…", command=self.abrir_backup)
         cfg.add_command(label="WhatsApp Connect (Evolution API)…", command=self.abrir_whatsapp)
         cfg.add_command(label="Automações e Worker…", command=self.abrir_automacoes)
         cfg.add_command(label="Agente de IA…", command=self.abrir_agente)
@@ -416,6 +418,8 @@ class App(tk.Tk):
                 chave = "dashboard"
         if chave in ("agente", "historico"):   # telas abertas a partir de Automações
             chave = "automacoes"
+        if chave == "backup":                  # v3.5: Backup e Restauração faz parte de Configurações
+            chave = "config"
         for k, b in self.nav.items():
             b["pintar"](LATERAL_ATIVO if k == chave else LATERAL)
         if getattr(self, "copiloto", None) is not None:
@@ -1329,16 +1333,32 @@ class App(tk.Tk):
         if messagebox.askyesno("Modelo gerado", f"Modelo salvo em:\n{caminho}\n\nAbrir agora?", parent=self):
             abrir_no_sistema(caminho)
 
-    def backup(self, escolher=False):
-        destino = None
-        if escolher:
-            destino = filedialog.asksaveasfilename(
-                parent=self, title="Salvar backup do banco", defaultextension=".db",
-                initialfile=f"ativalicitei_backup_{datetime.now():%Y%m%d_%H%M}.db", filetypes=[("Banco SQLite", "*.db")])
-            if not destino:
-                return
-        caminho = database.fazer_backup(destino)
-        E.info(self, f"Backup gerado com sucesso:\n{caminho}", "Backup")
+    # ---------------------------------------------------------------- v3.5: Backup e Restauração
+    def abrir_backup(self):
+        import backup_ui
+        return backup_ui.abrir(self)
+
+    def backup(self):
+        """Backup rápido (banco e configurações) no destino configurado, com manifesto e SHA-256."""
+        import backup_ui
+        return backup_ui.backup_rapido(self)
+
+    def restaurar_backup(self):
+        import backup_ui
+        return backup_ui.AssistenteRestauracao(self, self, reiniciar=self.reiniciar)
+
+    def abrir_pasta_backups(self):
+        import backup_dados
+        pasta = backup_dados.destino()
+        os.makedirs(pasta, exist_ok=True)
+        abrir_no_sistema(pasta)
+
+    def reiniciar(self):
+        """Depois de uma restauração: fecha tudo e abre o programa de novo (sem backup ao encerrar)."""
+        import backup_ui
+        self._parar_conectividade()
+        database.fechar()
+        backup_ui.reiniciar_programa(self)
 
     def sobre(self, apoio: bool = False):
         """Janela Sobre (instância única); apoio=True destaca o card "Apoie o AtivaLICITEI"."""
@@ -1360,9 +1380,13 @@ class App(tk.Tk):
 
     def sair(self):
         if self._confirmar_descarte():
-            self._parar_conectividade()
-            database.fechar()
-            self.destroy()
+            import backup_ui
+            backup_ui.backup_ao_encerrar(self, self._encerrar)
+
+    def _encerrar(self):
+        self._parar_conectividade()
+        database.fechar()
+        self.destroy()
 
     def _erro_inesperado(self, exc, val, tb):
         texto = "".join(traceback.format_exception(exc, val, tb))

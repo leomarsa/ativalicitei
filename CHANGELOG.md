@@ -3,6 +3,20 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
+## 3.5 — Central de Backup e Restauração (2026-12-13) · esquema 20
+- `backup_manager.py`, `backup_dados.py`, `backup_crypto.py`, `backup_restore.py`, `backup_ui.py`: backup rápido
+  (banco pela API de backup do SQLite) e completo (programa, recursos, documentos, dependências exatas), pacote ZIP
+  com manifesto e SHA-256 de cada arquivo, montado em pasta temporária e publicado só depois de verificado.
+- Proteção opcional por senha (AES-256-GCM em blocos autenticados + Argon2id/scrypt); exportação opcional das
+  credenciais com a mesma senha; nenhuma senha gravada no banco.
+- Backup automático pelo Worker (diário/semanal/mensal, recupera o horário perdido), antes de atualizar
+  (`instalar.bat`) e ao encerrar; retenção 7/4/3 que nunca apaga a última cópia íntegra nem backups manuais.
+- Assistente de restauração em 12 passos: extração protegida contra caminhos maliciosos e links, conferência de
+  compatibilidade, backup preventivo, parada do Worker, cópia transacional do banco, validação e reversão automática.
+- Tela no padrão do mockup (cartões, criar backup, backup automático, histórico), em *Configurações* e no menu
+  *Arquivo*; avisos pelo Copiloto e, opcionalmente, pelo WhatsApp para destinatários autorizados.
+- Migração 20: `backup_config`, `backup_historico`, `restauracao_historico`, `backup_execucao`.
+
 ## 3.4.2 — Logística e deslocamento no padrão visual atual (2026-12-13)
 - Cabeçalho azul-marinho com a logomarca oficial e atalhos discretos para *Configurações › Emitente* e *Veículos*.
 - Cartões de indicadores com faixa de cor e ícone; etapas do fluxo (origem, veículos, destino, trajetos) mostram o

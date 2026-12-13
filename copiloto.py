@@ -189,6 +189,7 @@ class Copiloto:
         except Exception:  # noqa: BLE001 - contexto é auxiliar: nunca derruba a tela
             self.ctx = CC.contexto_vazio(self.modulo)
         self.dicas = CDI.verificar(self.ctx) if self.ctx.item or self.ctx.radar or self.ctx.licitacao else []
+        self.dicas += CDI.dicas_backup()
         self.atualizar_visibilidade()
         if self.painel is not None and self.painel.winfo_ismapped():
             self.painel.lift()

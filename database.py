@@ -1119,6 +1119,59 @@ MIGRACOES[19] = """
     CREATE INDEX IF NOT EXISTS ix_conectividade_eventos_data ON conectividade_eventos(criado_em);
 """
 
+# v20: Central de Backup e Restauração. Configurações, histórico de backups e de restaurações e o estado da
+# operação em andamento. Nenhuma senha ou credencial é registrada aqui.
+MIGRACOES[20] = """
+    CREATE TABLE IF NOT EXISTS backup_config (
+        chave  TEXT PRIMARY KEY,
+        valor  TEXT NOT NULL DEFAULT ''
+    );
+    CREATE TABLE IF NOT EXISTS backup_historico (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        criado_em      TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        arquivo        TEXT NOT NULL DEFAULT '',
+        caminho        TEXT NOT NULL DEFAULT '',
+        destino        TEXT NOT NULL DEFAULT '',
+        tipo           TEXT NOT NULL DEFAULT 'rapido',      -- rapido | completo
+        motivo         TEXT NOT NULL DEFAULT 'manual',      -- manual | agendado | preventivo | encerramento | atualizacao
+        politica       TEXT NOT NULL DEFAULT 'manual',      -- diario | semanal | mensal | manual | outros
+        tamanho        INTEGER,
+        sha256         TEXT NOT NULL DEFAULT '',            -- do arquivo final
+        versao_app     TEXT NOT NULL DEFAULT '',
+        versao_banco   INTEGER,
+        criptografado  INTEGER NOT NULL DEFAULT 0,
+        integridade    TEXT NOT NULL DEFAULT '',            -- valida | falha | nao_verificada
+        verificado_em  TEXT NOT NULL DEFAULT '',
+        resultado      TEXT NOT NULL DEFAULT 'concluido',   -- concluido | falha | cancelado
+        mensagem       TEXT NOT NULL DEFAULT '',
+        duracao_s      REAL,
+        arquivos       INTEGER,
+        excluido       INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS ix_backup_historico_data ON backup_historico(criado_em);
+    CREATE TABLE IF NOT EXISTS restauracao_historico (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        iniciado_em    TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        concluido_em   TEXT NOT NULL DEFAULT '',
+        arquivo        TEXT NOT NULL DEFAULT '',
+        modo           TEXT NOT NULL DEFAULT '',            -- rapido | completo
+        versao_backup  TEXT NOT NULL DEFAULT '',
+        versao_app     TEXT NOT NULL DEFAULT '',
+        preventivo     TEXT NOT NULL DEFAULT '',            -- arquivo do backup preventivo
+        resultado      TEXT NOT NULL DEFAULT '',
+        mensagem       TEXT NOT NULL DEFAULT ''
+    );
+    CREATE TABLE IF NOT EXISTS backup_execucao (
+        id             INTEGER PRIMARY KEY CHECK (id = 1),
+        operacao       TEXT NOT NULL DEFAULT '',
+        estado         TEXT NOT NULL DEFAULT 'ocioso',
+        etapa          TEXT NOT NULL DEFAULT '',
+        percentual     INTEGER NOT NULL DEFAULT 0,
+        atualizado_em  TEXT NOT NULL DEFAULT '',
+        processo       TEXT NOT NULL DEFAULT ''
+    );
+"""
+
 VERSAO_ATUAL = max(MIGRACOES)
 
 CONFIG_PADRAO = {

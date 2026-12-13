@@ -146,6 +146,7 @@ class Worker:
         ag.add_job(self.limpeza, "interval", seconds=6 * 3600, id="limpeza")
         ag.add_job(self.resumos, "interval", seconds=60, id="resumos")
         ag.add_job(self.conectividade, "interval", seconds=_intervalo_conectividade(), id="conectividade")
+        ag.add_job(self.backup, "interval", seconds=60, id="backup")
         ag.start()
         self.ajustar_receptor()
         A.evento(f"Worker iniciado (PID {os.getpid()}, {self.motor}).")
@@ -226,6 +227,18 @@ class Worker:
         if CCD.config().monitorar:
             conectividade.monitor().diagnosticar(forcar=True, cancelar=self.parar_evento)
         self._internet("verificação")
+
+    @_protegido("backup")
+    def backup(self):
+        """Backup automático (Central de Backup): roda no horário configurado e recupera o que foi perdido com o
+        computador desligado. Não depende de internet."""
+        if self.parar_evento.is_set():
+            return
+        import backup_manager
+        r = backup_manager.executar_agendado(cancelar=self.parar_evento)
+        if r:
+            A.evento(f"Backup automático concluído: {r['arquivo']}.")
+            log.info("Backup automático concluído: %s", r["arquivo"])
 
     @_protegido("batimento")
     def batimento(self):

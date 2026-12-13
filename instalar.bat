@@ -40,6 +40,11 @@ if not exist ".venv\Scripts\python.exe" (
   )
 )
 
+if exist "database\ativalicitei.db" if exist "backup_manager.py" (
+  echo Fazendo backup rapido dos dados antes de atualizar ...
+  ".venv\Scripts\python.exe" backup_manager.py --antes-atualizacao
+)
+
 echo Instalando dependencias ...
 ".venv\Scripts\python.exe" -m pip install --disable-pip-version-check -q -r requirements.txt
 if errorlevel 1 (

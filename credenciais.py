@@ -59,6 +59,8 @@ CATALOGO = {i.nome: i for i in (
     Integracao("rotas_ors", "OpenRouteService", "Chave de API (rotas)", "ORS_API_KEY", "rotas:ors"),
     Integracao("awesomeapi", "AwesomeAPI", "Token de cotação do dólar", "AWESOMEAPI_TOKEN", "awesomeapi"),
     Integracao("pesquisa_fornecedores", "Pesquisa de fornecedores", "Chave do serviço de pesquisa", "", ""),
+    Integracao("backup_senha", "Backup do AtivaLICITEI", "Senha dos backups automáticos protegidos", "", "",
+               gerado=True),
 )}
 
 

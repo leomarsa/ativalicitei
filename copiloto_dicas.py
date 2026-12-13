@@ -116,6 +116,42 @@ def verificar(ctx: CC.Contexto, hoje: date = None, dias_alerta_edital: int = 3) 
     return saida
 
 
+_CACHE_BACKUP = {"quando": 0.0, "dicas": []}
+
+
+def dicas_backup(agora_mono: float = None, validade_s: float = 600) -> list:
+    """v3.5: aviso de backup desatualizado ou com falha (Central de Backup), se ligado em Backup › Agendamento.
+    Consulta local (sem rede), guardada por 10 minutos para não pesar a troca de telas."""
+    import time as _t
+    agora_mono = _t.monotonic() if agora_mono is None else agora_mono
+    if _CACHE_BACKUP["quando"] and agora_mono - _CACHE_BACKUP["quando"] < validade_s:
+        return list(_CACHE_BACKUP["dicas"])
+    dicas = []
+    try:
+        import backup_dados as BD
+        import backup_manager as BM
+        if BD.ligado("notificar_copiloto"):
+            s = BM.situacao()
+            if s["estado"] in ("Sem backup", "Desatualizado"):
+                dicas.append(Dica("backup_desatualizado", "atencao",
+                                  "Seus dados estão sem backup recente. Abra Configurações › Backup e Restauração e "
+                                  "faça um backup agora."))
+            elif s["estado"] in ("Falha no último backup", "Falha na integridade"):
+                dicas.append(Dica("backup_falha", "alerta", f"Backup: {s['estado'].lower()}. Confira a Central de "
+                                                            "Backup e Restauração."))
+            if not s["destino_ok"]:
+                dicas.append(Dica("backup_destino", "alerta", f"Destino dos backups indisponível: "
+                                                              f"{s['destino_msg']}"))
+    except Exception:  # noqa: BLE001 - dica é auxiliar
+        dicas = []
+    _CACHE_BACKUP.update(quando=agora_mono, dicas=dicas)
+    return list(dicas)
+
+
+def invalidar_backup() -> None:
+    _CACHE_BACKUP["quando"] = 0.0
+
+
 class Agendador:
     """Controla a frequência das dicas automáticas e evita repetir a mesma dica."""
 

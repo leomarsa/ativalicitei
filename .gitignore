@@ -20,3 +20,8 @@ __pycache__/
 *.p12
 *.alcred
 chave_mestra.bin
+# v3.5: pacotes da Central de Backup (nunca publicar backups ou dados de produção)
+AtivaLICITEI_Backup_*
+*.zip.aes
+*.aes
+_ativalicitei_backup_tmp_*
