@@ -126,3 +126,9 @@
 
 - [x] Sincronizar versão do código e do script Inno Setup.
 - [ ] Gerar e homologar o instalador Windows 3.4.0.
+
+## Portfólio
+- [x] CRUD completo com botões visíveis em Produtos, Serviços, Fornecedores e Categorias.
+- [x] Formação do preço de venda pela margem após imposto, individual e em lote.
+- [x] Importação de fichas (JSON) com fornecedores; catálogos Qualipix, Novalogi e AtivaSGA.
+- [ ] Confirmar custos e impostos reais das fichas importadas e ativá-las no Radar.

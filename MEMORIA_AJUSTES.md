@@ -46,3 +46,7 @@ Dashboard: indicadores com larguras equivalentes (diferença máxima de 1 px), a
 
 Migrações 19 a 21, Portfólio integrado a Radar, Mapa e Viabilidade, custo fiscal, seleção de licitação, progresso do parecer e radar de versões. Artefatos de execução e dados comerciais ficam na instalação local.
 Validação da versão candidata: 206 testes isolados, 196 aprovados e 10 ignorados, sem falhas. Build e homologação pendentes.
+
+## Portfólio — CRUD completo (2026-12-13)
+
+`portfolio.py`: `excluir_item` (produto ou serviço, bloqueado se vinculado a cotação), `excluir_categoria`, `definir_ativo`, `duplicar_item`, `preco_por_margem` (inversa de `margem()`, arredonda para cima), `aplicar_preco`, `importar_fichas`/`importar_fornecedores`/`importar_arquivo`. `_dados_edicao` converte valores do banco em Decimal antes de regravar (evita reinterpretação pt-BR). `salvar_item` não descarta mais valores 0. `portfolio_ui.py`: `JanelaPortfolio` com busca, filtro de situação e barra de ações por aba; `DialogoPreco`; `EditorFornecedor`; calculadora de venda na aba Valores. Catálogos em `catalogos/` (incluídos no `app.spec`). Testes: `tests/test_portfolio_crud.py` (banco temporário). Regressão: 548 testes, 2 falhas preexistentes (test_interface_v30 edição com Tab e test_sobre instância única, iguais antes da mudança), 15 ignorados.

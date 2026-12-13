@@ -60,3 +60,33 @@ Na ficha do produto, a aba Cadastro mostra razão social, CNPJ e endereço do fo
 Para ativar um produto, preencha nome, categoria, fornecedor com município e UF, unidade, termos de busca, custo de compra e preço de venda positivos. Se a composição fiscal estiver ativa, complete também os valores de entrada necessários para calcular o custo. Preço histórico não habilita o cadastro. É possível manter uma ficha incompleta como rascunho com a ativação desmarcada. O Radar verifica os requisitos em cada busca, inclusive para cadastros antigos.
 
 Em **Portfólio → Produtos**, selecione uma linha e use **Excluir produto**. Produtos vinculados a cotações permanecem disponíveis para desativação e consulta do histórico.
+
+### Cadastro completo (incluir, editar, excluir e buscar)
+
+Cada aba do Portfólio tem busca e uma barra de botões:
+
+| Aba | Botões |
+| --- | --- |
+| Produtos e Serviços | Novo, Editar, Duplicar, Ativar / desativar, Formar preço de venda, Importar fichas, Excluir. Filtro de Situação (Ativo, Inativo, Cadastro pendente). Ctrl ou Shift selecionam várias linhas. |
+| Fornecedores | Novo, Editar, Excluir e Janela completa de fornecedores. A coluna Itens no Portfólio mostra os vínculos. |
+| Categorias | Nova, Editar, Excluir. Categorias em uso não podem ser excluídas. |
+
+Duplo clique ou Enter abrem a ficha; Delete aciona a exclusão com confirmação. Itens vinculados a cotações não são excluídos: desative-os.
+
+![Produtos](portfolio_crud_produtos.png)
+
+### Formar preço de venda
+
+As colunas Venda, Imposto e Margem ficam com "—" enquanto a ficha não tiver venda e imposto. Selecione um ou mais itens e clique em **Formar preço de venda**. Informe a margem desejada após imposto e, se quiser, o imposto sobre a venda (em branco mantém o de cada ficha). A prévia mostra a nova venda: custo ÷ (1 − (imposto + margem) ÷ 100), arredondada para cima ao centavo. Com a composição fiscal ativa, entram também as taxas e a despesa de saída da ficha. Na ficha, a aba Valores tem **Calcular venda** e mostra a margem resultante enquanto se digita.
+
+![Formar preço](portfolio_formar_preco.png)
+
+### Importar fichas
+
+**Importar fichas** lê arquivos JSON com `fornecedores` (opcional) e `fichas`. Categorias e fornecedores são localizados pelo nome e criados se faltarem; fornecedores existentes só recebem os campos vazios. As fichas entram como rascunho (inativas no Radar) e não são duplicadas em nova importação. A pasta `catalogos/` traz:
+
+- `qualipix_totens.json`: Totem Touch Qualipix 32″, 43″ e 55″ (preço de tabela do site, consultado em 19/11/2026).
+- `novalogi_totem_ft3.json`: fornecedor NOVALOGI e o Totem de Autoatendimento FT3 (preço "a partir de" da configuração de entrada).
+- `ativa_ativasga.json`: fornecedor ATIVA SOLUÇÕES TECH e o serviço AtivaSGA (assinatura mensal; preço por proposta).
+
+Confirme custo, frete e imposto com o fornecedor antes de ativar as fichas no Radar.

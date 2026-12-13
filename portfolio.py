@@ -1,7 +1,7 @@
 """Catálogo local e triagem técnica de oportunidades do Portfólio."""
 import json
 import re
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 
 import database
 import portfolio_fiscal as F
@@ -83,19 +83,181 @@ def produtos_e_servicos_radar():
 
 
 def excluir_produto(ident):
+    excluir_item(ident, "Produto")
+
+
+def excluir_item(ident, tipo=None):
+    """Exclui produto ou serviço que não esteja vinculado a nenhuma cotação."""
     con = database.conexao()
+    registro = con.execute("SELECT tipo FROM portfolio_itens WHERE id=?", (ident,)).fetchone()
+    if registro is None or (tipo and registro["tipo"] != tipo):
+        raise ValueError("O item selecionado não existe mais.")
+    rotulo = "produto" if registro["tipo"] == "Produto" else "serviço"
     with con:
         resultado = con.execute("""
             DELETE FROM portfolio_itens
-            WHERE id=? AND tipo='Produto' AND NOT EXISTS (
+            WHERE id=? AND NOT EXISTS (
                 SELECT 1 FROM itens, json_each(itens.referencias_portfolio) AS ficha
                 WHERE json_extract(ficha.value, '$.id')=portfolio_itens.id
             )""", (ident,))
         if resultado.rowcount:
             return
-        if con.execute("SELECT 1 FROM portfolio_itens WHERE id=? AND tipo='Produto'", (ident,)).fetchone():
-            raise ValueError("Este produto está vinculado a uma cotação. Desative-o no Portfólio para preservar o histórico.")
-        raise ValueError("O produto selecionado não existe mais.")
+    raise ValueError(f"Este {rotulo} está vinculado a uma cotação. Desative-o no Portfólio para preservar o histórico.")
+
+
+def excluir_categoria(ident):
+    con = database.conexao()
+    usos = con.execute("SELECT COUNT(*) FROM portfolio_itens WHERE categoria_id=?", (ident,)).fetchone()[0]
+    if usos:
+        raise ValueError(f"Esta categoria é usada por {usos} item(ns) do Portfólio. "
+                         "Altere a categoria desses itens antes de excluí-la.")
+    with con:
+        if not con.execute("DELETE FROM portfolio_categorias WHERE id=?", (ident,)).rowcount:
+            raise ValueError("A categoria selecionada não existe mais.")
+
+
+def uso_categorias():
+    return {r[0]: r[1] for r in database.conexao().execute(
+        "SELECT categoria_id, COUNT(*) FROM portfolio_itens WHERE categoria_id IS NOT NULL GROUP BY categoria_id")}
+
+
+def _dados_edicao(ident):
+    item = next((i for i in itens() if i["id"] == ident), None)
+    if item is None:
+        raise ValueError("O item selecionado não existe mais.")
+    # Valores canônicos do banco viram Decimal para não serem reinterpretados como texto pt-BR.
+    for k in ("compra", "venda", "imposto", "preco_historico", *F.NUMERICOS):
+        if k in item and isinstance(item[k], str):
+            item[k] = de_db(item[k])
+    return item
+
+
+def definir_ativo(ident, ativo):
+    """Ativa ou desativa a ficha no Radar, aplicando as mesmas validações do salvamento."""
+    item = _dados_edicao(ident)
+    salvar_item(dict(item, ativo=bool(ativo)), ident)
+
+
+def duplicar_item(ident):
+    """Cria uma cópia como rascunho (inativa) para cadastrar variações de modelo."""
+    item = _dados_edicao(ident)
+    return salvar_item(dict(item, nome=f"{item['nome']} (cópia)", ativo=False))
+
+
+def preco_por_margem(item, margem_alvo, imposto=None):
+    """Preço de venda unitário que resulta na margem após imposto informada.
+
+    Usa a mesma fórmula de margem(): margem = (1 - (custo + despesa) / venda) × 100 - taxa.
+    """
+    margem_alvo = parse_decimal(margem_alvo, "Margem desejada")
+    if margem_alvo is None or not margem_alvo.is_finite() or margem_alvo < 0:
+        raise ValueError("Informe a margem desejada (%) como número positivo ou zero.")
+    ficha = dict(item)
+    if imposto not in (None, ""):
+        ficha["imposto"] = str(parse_decimal(imposto, "Imposto"))
+    fiscal = F.calcular(ficha)
+    custo = fiscal["custo"]
+    if custo is None or custo <= 0:
+        raise ValueError("Custo de entrada não informado ou incompleto.")
+    if ficha.get("fiscal_ativo"):
+        taxa, despesa = fiscal["taxa_total"], fiscal["despesa_saida"]
+        if despesa is None:
+            despesa = Decimal(0)
+    else:
+        taxa, despesa = fiscal["das_liquido"], Decimal(0)
+    if taxa is None:
+        raise ValueError("Imposto sobre a venda não informado.")
+    if taxa + margem_alvo >= 100:
+        raise ValueError("A soma de imposto e margem precisa ser menor que 100%.")
+    preco = (custo + despesa) / (1 - (taxa + margem_alvo) / 100)
+    return preco.quantize(Decimal("0.01"), rounding=ROUND_CEILING)
+
+
+def aplicar_preco(idents, margem_alvo, imposto=None):
+    """Grava venda (e imposto, se informado) nos itens. Retorna (atualizados, [(nome, motivo)])."""
+    atualizados, falhas = 0, []
+    nomes = {i["id"]: i["nome"] for i in itens()}
+    for ident in idents:
+        try:
+            item = _dados_edicao(ident)
+            dados = dict(item, venda=str(preco_por_margem(item, margem_alvo, imposto)))
+            if imposto not in (None, ""):
+                dados["imposto"] = str(parse_decimal(imposto, "Imposto"))
+            salvar_item(dados, ident)
+            atualizados += 1
+        except ValueError as exc:
+            falhas.append((nomes.get(ident, f"#{ident}"), str(exc)))
+    return atualizados, falhas
+
+
+def importar_fichas(fichas):
+    """Cadastra fichas (lista de dicts) como rascunho; categorias e fornecedores são localizados pelo nome
+    e criados se faltarem. Fichas com o mesmo tipo, nome e modelo já cadastrados são ignoradas.
+    Retorna (criados, ignorados)."""
+    import fornecedores
+
+    existentes = {(i["tipo"], i["nome"].casefold(), (i["modelo"] or "").casefold()) for i in itens()}
+    cats = {c["nome"].casefold(): c["id"] for c in categorias()}
+    criados, ignorados = [], []
+    for ficha in fichas:
+        dados = dict(ficha)
+        dados.setdefault("tipo", "Produto")
+        chave = (dados["tipo"], str(dados.get("nome") or "").strip().casefold(),
+                 str(dados.get("modelo") or "").strip().casefold())
+        if chave in existentes:
+            ignorados.append(dados.get("nome"))
+            continue
+        categoria = str(dados.pop("categoria", "") or "").strip()
+        if categoria:
+            if categoria.casefold() not in cats:
+                cats[categoria.casefold()] = salvar_categoria(categoria)
+            dados["categoria_id"] = cats[categoria.casefold()]
+        fornecedor = str(dados.pop("fornecedor", "") or "").strip()
+        if fornecedor:
+            dados["fornecedor_id"] = fornecedores.id_por_nome(fornecedor, criar=True)
+        dados["ativo"] = False
+        criados.append(salvar_item(dados))
+        existentes.add(chave)
+    return criados, ignorados
+
+
+def importar_fornecedores(lista):
+    """Cadastra fornecedores pelo nome comercial; se já existir, completa apenas os campos vazios.
+    Retorna (criados, completados)."""
+    import fornecedores
+
+    criados, completados = [], []
+    for dados in lista:
+        nome = str(dados.get("nome") or "").strip()
+        fid = fornecedores.id_por_nome(nome, criar=False)
+        if fid is None:
+            fornecedores.salvar(dados)
+            criados.append(nome)
+            continue
+        atual = fornecedores.obter(fid)
+        faltando = {k: v for k, v in dados.items()
+                    if k in fornecedores.COLUNAS and str(v or "").strip() and not (atual.get(k) or "").strip()}
+        if faltando:
+            fornecedores.salvar(faltando, fid)
+            completados.append(nome)
+    return criados, completados
+
+
+def importar_arquivo(caminho):
+    """Importa um catálogo JSON com "fornecedores" (opcional) e "fichas"."""
+    with open(caminho, encoding="utf-8") as arquivo:
+        conteudo = json.load(arquivo)
+    if isinstance(conteudo, list):
+        conteudo = {"fichas": conteudo}
+    fichas = conteudo.get("fichas", []) if isinstance(conteudo, dict) else None
+    lista_forn = conteudo.get("fornecedores", []) if isinstance(conteudo, dict) else None
+    if not isinstance(fichas, list) or not isinstance(lista_forn, list) or \
+            not all(isinstance(f, dict) for f in (*fichas, *lista_forn)) or not (fichas or lista_forn):
+        raise ValueError('Arquivo inválido: esperado "fornecedores" e/ou "fichas" como listas.')
+    forn_criados, forn_completados = importar_fornecedores(lista_forn)
+    criados, ignorados = importar_fichas(fichas)
+    return {"fichas": criados, "ignoradas": ignorados,
+            "fornecedores": forn_criados, "fornecedores_completados": forn_completados}
 
 
 def salvar_item(dados, ident=None):
@@ -105,7 +267,7 @@ def salvar_item(dados, ident=None):
     for k in ("categoria_id", "fornecedor_id"):
         base[k] = dados.get(k) or None
     for k in ("compra", "venda", "imposto"):
-        v = parse_decimal(dados.get(k) or "", k.capitalize())
+        v = parse_decimal(dados.get(k), k.capitalize())
         if v is not None and (not v.is_finite() or v < 0 or (k == "imposto" and v > 100)):
             raise ValueError(f"Valor inválido para {k}.")
         base[k] = str(v) if v is not None else None

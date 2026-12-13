@@ -3,6 +3,15 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
+## 3.4.0 — Portfólio: cadastro completo (2026-12-13)
+
+- Todas as abas do Portfólio com busca e botões visíveis de incluir, editar e excluir: Produtos, Serviços, Fornecedores e Categorias.
+- Produtos e Serviços: filtro por situação no Radar, seleção múltipla, Duplicar, Ativar / desativar, Excluir (também serviços) e contador de registros.
+- **Formar preço de venda**: calcula a venda pela margem desejada após imposto (mesma fórmula da coluna Margem), com prévia e gravação em lote; a ficha também ganhou "Calcular venda" e margem resultante em tempo real.
+- Fornecedores editados dentro do Portfólio (com Buscar CEP) e coluna de itens vinculados; categorias com contagem de uso e exclusão protegida.
+- **Importar fichas** (JSON) com fornecedores e categorias; catálogos em `catalogos/`: Totens Qualipix 32″/43″/55″, Totem Novalogi FT3 (com o fornecedor NOVALOGI) e o serviço AtivaSGA (fornecedor ATIVA SOLUÇÕES TECH). Fichas entram como rascunho e não duplicam se reimportadas.
+- Correção: imposto, custo ou venda iguais a 0 não são mais apagados ao salvar a ficha.
+
 ## 3.4.0 — Portfólio, Radar e Viabilidade
 
 - Portfólio com fichas de produtos e serviços, endereços de fornecedores, custo fiscal e frete por unidade ou rateado.
