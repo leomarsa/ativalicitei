@@ -67,9 +67,10 @@ def _con():
 
 
 def portfolio() -> str:
+    """Texto do portfólio + nomes/termos das fichas ativas (as duas fontes, via portfolio_memoria)."""
     try:
-        import radar_dados
-        return radar_dados.obter("portfolio") or ""
+        import portfolio_memoria
+        return portfolio_memoria.termos_busca()
     except Exception:  # noqa: BLE001
         return ""
 

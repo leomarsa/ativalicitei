@@ -1695,10 +1695,10 @@ class TelaDetalhes(ttk.Frame):
                                          "publicados na API (sem o texto do edital).\n\nDeseja continuar mesmo assim?"
                                          "\n(Para incluir o edital, clique em Não e use “Baixar anexos”.)"):
             return
-        import portfolio as catalogo
+        import portfolio_memoria
 
         reg, itens, docs = dict(self.reg), list(self.itens), list(self.docs)
-        portfolio = "\n\n".join(filter(None, (D.obter("portfolio"), catalogo.contexto_ia(reg, itens))))
+        portfolio = portfolio_memoria.contexto_licitacao(reg, itens)
         self._ocupado("Analisando o edital com IA…")
         self.bt_ia.configure(state="disabled")
 

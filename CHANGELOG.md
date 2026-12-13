@@ -3,6 +3,13 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
+## Próxima versão — IA com memória do portfólio
+
+- **Todas as IAs passam a conhecer o portfólio da empresa pelas duas fontes**: o texto *Portfólio da empresa* (Agente de IA / Radar) e as fichas de produtos e serviços da janela Portfólio. O bloco entra nas instruções permanentes de todos os provedores (análise do Radar, viabilidade, Dashboard, Agente do WhatsApp e Copiloto).
+- Preços, custos, impostos e fornecedores **não** são enviados: a IA sabe o que a empresa oferece, não quanto custa. Fichas em rascunho aparecem marcadas como tal.
+- A análise de uma licitação no Radar e no WhatsApp recebe o texto do portfólio e as fichas que combinam com o objeto e os itens.
+- A pontuação de compatibilidade do Radar usa o texto e também os nomes e termos de busca das fichas **ativas**; já funciona quando só há fichas cadastradas.
+
 ## 3.5.0 — Mapa de cotação em páginas e Copiloto no menu (2026-12-13)
 
 - **Nova navegação do Mapa de cotação em três níveis**, com trilha clicável *Licitações › Licitação › Item* e Alt+← para voltar:

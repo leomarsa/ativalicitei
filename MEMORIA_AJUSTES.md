@@ -54,3 +54,8 @@ Validação da versão candidata: 206 testes isolados, 196 aprovados e 10 ignora
 ## Mapa de cotação em páginas (2026-12-13)
 
 Mapa de cotação reorganizado em três páginas na mesma área (`main.py`: `pg_lista`, `pg_itens`, `pg_item`; `mostrar_lista_licitacoes`, `abrir_itens`, `abrir_item`, `_voltar_mapa`, `etapa_mapa`). Removidos o combobox de licitação e as abas *Itens / Mapa* e *Resumo financeiro*; `JanelaLicitacoes` continua em `licitacoes.py` mas a interface usa a página nova. Dados da lista em `mapa_lista.py` (sem tkinter), interface em `mapa_lista_ui.py`. Sem migração. Regressão: 551 testes, as mesmas 2 falhas preexistentes, 15 ignorados.
+
+## Memória do portfólio para as IAs (2026-12-13)
+
+`portfolio_memoria.py` junta as duas fontes: `radar_dados.obter("portfolio")` (texto livre) e `portfolio.itens()` (fichas). `bloco()` gera o texto (limites: 4.000 caracteres de texto, 80 fichas, 9.000 no total; sem compra/venda/imposto/fornecedor) e entra em `conhecimento_ia.instrucoes()` via `memoria_portfolio()` (antes de `REGRAS_FIXAS`) e em `copiloto_ia.instrucoes()`. `contexto_licitacao(reg, itens)` (texto + `portfolio.contexto_ia`) substitui a junção feita em `radar.py` e passa a ser usado por `agente_whatsapp.py`. `compatibilidade.portfolio()` agora devolve `termos_busca()` (texto + nome e termos das fichas ativas), o que muda o hash e recalcula as pontuações guardadas. Sem migração. Testes: `tests/test_portfolio_memoria.py`. Regressão: 561 testes, as mesmas 2 falhas preexistentes, 15 ignorados.
+

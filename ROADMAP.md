@@ -133,3 +133,4 @@
 - [x] Formação do preço de venda pela margem após imposto, individual e em lote.
 - [x] Importação de fichas (JSON) com fornecedores; catálogos Qualipix, Novalogi e AtivaSGA.
 - [ ] Confirmar custos e impostos reais das fichas importadas e ativá-las no Radar.
+- [x] IA com memória do portfólio (texto da empresa + fichas) em todas as análises e no Copiloto.
