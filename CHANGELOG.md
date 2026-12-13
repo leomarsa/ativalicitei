@@ -3,6 +3,15 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
+## 3.4.1 — Configurações reorganizadas e testes isolados (2026-12-13)
+- **Configurações**: a barra *Salvar / Cancelar* fica sempre visível (antes sumia quando a aba de IA era mais alta que
+  a tela com a escala do Windows). Abas longas ganharam rolagem; fechar com alterações pede confirmação.
+- **Emitente** (empresa, tributos e capital de giro, locais de saída, rotas e mapas) e **Veículos** saíram da janela
+  Logística e deslocamento e viraram abas de Configurações, sem migração de dados (as tabelas são as mesmas).
+  *Salvar* grava só o que mudou; tributos alterados continuam marcando as análises como desatualizadas.
+- Testes isolados do computador real (`tests/isolamento.py`): nenhum teste lê, grava ou apaga credenciais do
+  Gerenciador de Credenciais do Windows, nem usa o banco, as pastas ou o registro reais.
+
 ## 3.4 — Central de Conectividade e Modo Offline (2026-12-11) · esquema 19
 - `conectividade.py`, `conectividade_dados.py`, `conectividade_ui.py`: diagnóstico por DNS + HTTPS + latência em
   vários destinos, estados ONLINE/INSTÁVEL/OFFLINE/VERIFICANDO/INDETERMINADO, estados de serviço (disponível,

@@ -190,12 +190,13 @@ def tabela_com_rolagem(parent, colunas, alturas=12, **kw):
 class QuadroRolavel(ttk.Frame):
     """Frame com rolagem vertical automática (para abas com muitos campos)."""
 
-    def __init__(self, parent, fundo=BRANCO, horizontal=False, **kw):
+    def __init__(self, parent, fundo=BRANCO, horizontal=False, estilo_interior="Branco.TFrame", padding=(16, 12),
+                 **kw):
         super().__init__(parent, **kw)
         self.horizontal = horizontal
         self.canvas = tk.Canvas(self, bg=fundo, highlightthickness=0, bd=0)
         self.barra = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
-        self.interior = ttk.Frame(self.canvas, style="Branco.TFrame", padding=(16, 12))
+        self.interior = ttk.Frame(self.canvas, style=estilo_interior, padding=padding)
         self._janela = self.canvas.create_window(0, 0, window=self.interior, anchor="nw")
         self.canvas.configure(yscrollcommand=self.barra.set)
         if horizontal:

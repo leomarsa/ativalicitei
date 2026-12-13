@@ -68,7 +68,16 @@ class AbaCredenciais(ttk.Frame):
         self.lb_status = ttk.Label(self, text="", style="Suave.TLabel")
         self.lb_status.grid(row=6, column=0, sticky="w", pady=(6, 0))
         self._after = self.after(200, self._ler_fila)
+        self.bind("<Destroy>", self._ao_destruir, add="+")
         self.carregar()
+
+    def _ao_destruir(self, e=None):
+        if e is not None and e.widget is not self:
+            return
+        try:
+            self.after_cancel(self._after)
+        except (tk.TclError, ValueError):
+            pass
 
     # ------------------------------------------------------------ dados
     def carregar(self):

@@ -31,9 +31,9 @@ import licitacoes  # noqa: E402
 import mapa_cotacao as MC  # noqa: E402
 import mapa_cotacao_ui as MCU  # noqa: E402
 import relatorios  # noqa: E402
-from calculos import ErroValor, ZERO, de_db, fmt_moeda, fmt_pct, fmt_qtd, para_campo, resumir_licitacao  # noqa: E402
+from calculos import ErroValor, ZERO, fmt_moeda, fmt_pct, fmt_qtd, para_campo, resumir_licitacao  # noqa: E402
 
-VERSAO = "3.4"
+VERSAO = "3.4.1"
 LOG = os.path.join(BASE_DIR, "database", "erros.log")
 
 # Ícones (fonte Segoe MDL2 Assets do Windows; símbolos simples como alternativa)
@@ -252,7 +252,7 @@ class App(tk.Tk):
         cfg.add_command(label="Agente de IA…", command=self.abrir_agente)
         cfg.add_command(label="Histórico (execuções, mensagens e Worker)…", command=self.abrir_historico)
         cfg.add_command(label="Tipos de Despesas…", command=self.tipos_despesa)
-        cfg.add_command(label="Dados da empresa e rotas…", command=self.dados_empresa)
+        cfg.add_command(label="Emitente (dados da empresa e rotas)…", command=self.dados_empresa)
         cfg.add_command(label="Veículos…", command=self.veiculos)
         cfg.add_separator()
         cfg.add_command(label="Sobre o AtivaLICITEI", command=self.sobre)
@@ -1237,11 +1237,12 @@ class App(tk.Tk):
         janela = logistica.JanelaLogistica(self, self.lic_id, ao_alterar=self._despesas_alteradas)
         janela.bind("<Destroy>", lambda e: self._marcar_nav("cotacoes") if e.widget is janela else None)
 
-    def dados_empresa(self):
-        logistica.JanelaEmpresa(self, ao_alterar=self._despesas_alteradas)
+    def dados_empresa(self, sub=0):
+        """v3.4.1: os dados do emitente ficam em Configurações › Emitente."""
+        self.configuracoes(aba="emitente", sub=sub)
 
     def veiculos(self):
-        logistica.JanelaVeiculos(self, ao_alterar=self._despesas_alteradas)
+        self.configuracoes(aba="veiculos")
 
     def tipos_despesa(self):
         self._marcar_nav("config")
@@ -1260,10 +1261,13 @@ class App(tk.Tk):
         if self._exige_licitacao() and self._confirmar_descarte():
             DialogoPercentuais(self, aplicar_em=self.lic_id, ao_salvar=self._apos_config)
 
-    def configuracoes(self):
+    def configuracoes(self, aba="geral", sub=0):
+        import configuracoes_ui
         self._marcar_nav("config")
-        DialogoPercentuais(self, ao_salvar=self._apos_config)
+        janela = configuracoes_ui.abrir(self, aba=aba, sub=sub, ao_salvar=self._apos_config,
+                                        ao_alterar=self._despesas_alteradas)
         self.after(300, lambda: self._marcar_nav("cotacoes"))
+        return janela
 
     def seguranca_credenciais(self):
         import credenciais_ui
@@ -1488,114 +1492,54 @@ class RodapeGlobal(tk.Frame):
 
 
 class DialogoPercentuais(E.Dialogo):
-    """Configurações (abas Geral e Inteligência Artificial) ou aplicação em massa de percentuais."""
+    """Aplicação em massa de percentuais nos itens da licitação ativa.
+    (v3.4.1: as Configurações gerais ficam em configuracoes_ui.DialogoConfiguracoes.)"""
 
     def __init__(self, master, aplicar_em=None, ao_salvar=None):
-        titulo = "Aplicar percentuais a todos os itens" if aplicar_em else "Configurações"
-        super().__init__(master, titulo, 620 if aplicar_em else 1240, 420 if aplicar_em else 780)
+        if not aplicar_em:                      # compatibilidade: sem licitação, abre as Configurações
+            import configuracoes_ui
+            self._janela = configuracoes_ui.abrir(master, ao_salvar=ao_salvar)
+            return
+        titulo = "Aplicar percentuais a todos os itens"
+        super().__init__(master, titulo, 620, 420)
         self.aplicar_em, self.ao_salvar = aplicar_em, ao_salvar
-        self.aba_ia = None
-        self.v = {k: tk.StringVar() for k in ("impostos_padrao", "margem_padrao", "margem_minima_padrao", "empresa",
-                                               "lance_margem_ideal", "lance_margem_competitivo",
-                                               "margem_minima_referencia")}
-        if aplicar_em:
-            corpo = ttk.Frame(self, padding=18)
-            corpo.pack(fill="both", expand=True)
-        else:
-            nb = ttk.Notebook(self)
-            nb.pack(fill="both", expand=True, padx=12, pady=(12, 0))
-            corpo = ttk.Frame(nb, padding=18)
-            nb.add(corpo, text="  Geral  ")
-            self.aba_ia = analise_ia.AbaConfigIA(nb)
-            nb.add(self.aba_ia, text="  Inteligência Artificial  ")
-            import credenciais_ui   # v3.2
-            nb.add(credenciais_ui.AbaCredenciais(nb), text="  Segurança e Credenciais  ")
+        self.v = {k: tk.StringVar() for k in ("impostos_padrao", "margem_padrao", "margem_minima_padrao")}
+        bt = ttk.Frame(self, padding=(18, 10, 18, 14))
+        bt.pack(side="bottom", fill="x")                     # botões sempre visíveis
+        ttk.Button(bt, text="Aplicar", style="Accent.TButton", command=self.salvar).pack(side="right", padx=4)
+        ttk.Button(bt, text="Cancelar", command=self.destroy).pack(side="right", padx=4)
+        corpo = ttk.Frame(self, padding=18)
+        corpo.pack(fill="both", expand=True)
         corpo.columnconfigure(1, weight=1)
-        ttk.Label(corpo, text=titulo if aplicar_em else "Percentuais padrão e empresa",
-                  style="Titulo.TLabel").grid(row=0, column=0, columnspan=2, sticky="w")
-        if aplicar_em:
-            texto = ("Os percentuais informados serão gravados em TODOS os itens da licitação ativa.\n"
-                     "Deixe um campo em branco para não alterá-lo.")
-        else:
-            texto = ("Percentuais padrão usados ao cadastrar novos itens (deixe em branco para não preencher).\n"
-                     "Eles não alteram itens já cadastrados.")
-        ttk.Label(corpo, text=texto, style="Suave.TLabel").grid(row=1, column=0, columnspan=2, sticky="w", pady=(4, 12))
+        ttk.Label(corpo, text=titulo, style="Titulo.TLabel").grid(row=0, column=0, columnspan=2, sticky="w")
+        ttk.Label(corpo, style="Suave.TLabel", text=(
+            "Os percentuais informados serão gravados em TODOS os itens da licitação ativa.\n"
+            "Deixe um campo em branco para não alterá-lo.")).grid(row=1, column=0, columnspan=2, sticky="w",
+                                                                  pady=(4, 12))
         E.campo(corpo, 2, 0, "Impostos sobre faturamento (%)", self.v["impostos_padrao"], 12, sticky="w")
         E.campo(corpo, 3, 0, "Margem de lucro desejada (%)", self.v["margem_padrao"], 12, sticky="w")
         E.campo(corpo, 4, 0, "Margem mínima aceitável (%)", self.v["margem_minima_padrao"], 12, sticky="w")
-        if not aplicar_em:
-            E.campo(corpo, 5, 0, "Empresa (relatórios)", self.v["empresa"], 36)
-            ttk.Label(corpo, text="Estratégia de lances (administrador)", style="Titulo.TLabel").grid(
-                row=6, column=0, columnspan=2, sticky="w", pady=(18, 0))
-            ttk.Label(corpo, style="Suave.TLabel", wraplength=1100, justify="left", text=(
-                "Margens sobre a receita usadas no relatório estratégico: lance ideal, lance competitivo e a margem "
-                "mínima de referência que define o LANCE MÍNIMO AUTORIZADO (nenhum item fica abaixo dela; se a "
-                "margem mínima do item for maior, vale a do item). Deixe em branco para não usar.")).grid(
-                row=7, column=0, columnspan=2, sticky="w", pady=(4, 8))
-            E.campo(corpo, 8, 0, "Margem do lance ideal (%)", self.v["lance_margem_ideal"], 12, sticky="w")
-            E.campo(corpo, 9, 0, "Margem do lance competitivo (%)", self.v["lance_margem_competitivo"], 12, sticky="w")
-            E.campo(corpo, 10, 0, "Margem mínima de referência (%)", self.v["margem_minima_referencia"], 12,
-                    sticky="w")
-            for k in self.v:
-                val = database.obter_config(k)
-                self.v[k].set(val if k == "empresa" else para_campo(de_db(val)))
-        bt = ttk.Frame(self, padding=(18, 10, 18, 14))
-        bt.pack(fill="x")
-        ttk.Button(bt, text="Aplicar" if aplicar_em else "Salvar", style="Accent.TButton",
-                   command=self.salvar).pack(side="right", padx=4)
-        ttk.Button(bt, text="Cancelar", command=self.destroy).pack(side="right", padx=4)
         self.mostrar()
 
     def salvar(self):
+        import configuracoes_ui
         erros = []
         nomes = {"impostos_padrao": "Impostos", "margem_padrao": "Margem desejada",
                  "margem_minima_padrao": "Margem mínima"}
-        vals = {}
-        for k, nome in nomes.items():
-            d = E.ler_decimal(self.v[k], nome, erros)
-            if d is not None and not (0 <= d < 100):
-                erros.append(f"{nome} deve estar entre 0 e 99,99 %.")
-            vals[k] = d
-        if not self.aplicar_em:
-            for k, nome in (("lance_margem_ideal", "Margem do lance ideal"),
-                            ("lance_margem_competitivo", "Margem do lance competitivo"),
-                            ("margem_minima_referencia", "Margem mínima de referência")):
-                d = E.ler_decimal(self.v[k], nome, erros)
-                if d is not None and not (0 <= d < 100):
-                    erros.append(f"{nome} deve estar entre 0 e 99,99 %.")
-                vals[k] = d
-            ref = vals.get("margem_minima_referencia")
-            for k in ("lance_margem_ideal", "lance_margem_competitivo"):
-                if ref is not None and vals.get(k) is not None and vals[k] < ref:
-                    erros.append("As margens dos lances ideal e competitivo não podem ficar abaixo da margem mínima "
-                                 "de referência.")
-                    break
-        imp = vals["impostos_padrao"] or 0
-        for k, nome in (("margem_padrao", "margem desejada"), ("margem_minima_padrao", "margem mínima")):
-            if vals[k] is not None and imp + vals[k] >= 100:
-                erros.append(f"Impostos + {nome} devem somar menos de 100 %.")
+        vals = {k: E.ler_decimal(self.v[k], nome, erros) for k, nome in nomes.items()}
+        if not erros:
+            erros = configuracoes_ui.validar_geral(vals)
         if erros:
             E.erro(self, "\n".join(erros))
             return
-        if self.aplicar_em:
-            if all(v is None for v in vals.values()):
-                E.erro(self, "Informe ao menos um percentual.")
-                return
-            if not E.confirmar(self, "Aplicar percentuais", "Substituir os percentuais de todos os itens desta licitação?"):
-                return
-            n = cotacoes.aplicar_percentuais(self.aplicar_em, vals["impostos_padrao"], vals["margem_padrao"],
-                                             vals["margem_minima_padrao"])
-            E.info(self, f"Percentuais aplicados em {n} itens.")
-        else:
-            if self.aba_ia is not None:
-                try:
-                    self.aba_ia.salvar()
-                except ValueError as exc:
-                    E.erro(self, f"Inteligência Artificial: {exc}")
-                    return
-            for k, d in vals.items():
-                database.salvar_config(k, "" if d is None else str(d))
-            database.salvar_config("empresa", self.v["empresa"].get().strip() or "Ativa Soluções Tech")
+        if all(v is None for v in vals.values()):
+            E.erro(self, "Informe ao menos um percentual.")
+            return
+        if not E.confirmar(self, "Aplicar percentuais", "Substituir os percentuais de todos os itens desta licitação?"):
+            return
+        n = cotacoes.aplicar_percentuais(self.aplicar_em, vals["impostos_padrao"], vals["margem_padrao"],
+                                         vals["margem_minima_padrao"])
+        E.info(self, f"Percentuais aplicados em {n} itens.")
         self.destroy()
         if self.ao_salvar:
             self.ao_salvar()

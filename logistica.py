@@ -637,19 +637,43 @@ def _card(pai, coluna, rotulo, valor, cor=None):
 
 
 # ==========================================================================
-# Janela: Configurações › Dados da empresa
+# Configurações › Emitente (dados da empresa) — v3.4.1: saiu da Logística
 # ==========================================================================
 
-class JanelaEmpresa(E.Dialogo):
+def _aba_rolavel(nb, texto):
+    """Aba com rolagem vertical: nada fica escondido em telas pequenas ou com escala do Windows."""
+    q = E.QuadroRolavel(nb, fundo=E.FUNDO, estilo_interior="TFrame", padding=16)
+    nb.add(q, text=texto)
+    return q.interior
+
+
+def JanelaEmpresa(master, ao_alterar=None, aba=0):  # noqa: N802 - nome mantido por compatibilidade
+    """Atalho antigo: abre Configurações › Emitente na sub-aba pedida (0 empresa, 1 tributos, 2 locais, 3 rotas)."""
+    import configuracoes_ui
+    return configuracoes_ui.abrir(master, aba="emitente", sub=aba, ao_alterar=ao_alterar)
+
+
+def JanelaVeiculos(master, ao_alterar=None):  # noqa: N802 - nome mantido por compatibilidade
+    """Atalho antigo: abre Configurações › Veículos."""
+    import configuracoes_ui
+    return configuracoes_ui.abrir(master, aba="veiculos", ao_alterar=ao_alterar)
+
+
+class PainelEmpresa(ttk.Frame):
+    """Dados do emitente: empresa, tributos e capital de giro, locais de saída e rotas e mapas.
+
+    Empresa, tributos e rotas são gravados pelo botão Salvar de Configurações (salvar_tudo); locais de saída são
+    um cadastro com botões próprios. Nada é preenchido automaticamente."""
+
     def __init__(self, master, ao_alterar=None, aba=0):
-        super().__init__(master, "Dados da empresa", 940, 660)
+        super().__init__(master)
         self.ao_alterar = ao_alterar
         nb = ttk.Notebook(self)
-        nb.pack(fill="both", expand=True, padx=12, pady=12)
+        nb.pack(fill="both", expand=True, padx=4, pady=(8, 4))
+        self.nb = nb
 
         # --- Empresa
-        f = ttk.Frame(nb, padding=16)
-        nb.add(f, text="  Empresa  ")
+        f = _aba_rolavel(nb, "  Empresa  ")
         f.columnconfigure(1, weight=1)
         f.columnconfigure(3, weight=1)
         self.v = {k: tk.StringVar() for k in ("razao_social", "nome_fantasia", "cnpj", "telefone", "email")}
@@ -662,17 +686,13 @@ class JanelaEmpresa(E.Dialogo):
         lf.grid(row=3, column=0, columnspan=4, sticky="we", pady=(12, 0))
         self.end = FormEndereco(lf)
         self.end.pack(fill="x")
-        b = ttk.Frame(f)
-        b.grid(row=4, column=0, columnspan=4, sticky="e", pady=(14, 0))
-        ttk.Button(b, text="Salvar dados da empresa", style="Accent.TButton", command=self.salvar).pack()
         emp = obter_empresa()
         for k in self.v:
             self.v[k].set(emp.get(k) or "")
         self.end.carregar(emp)
 
         # --- Tributos e capital de giro
-        t = ttk.Frame(nb, padding=16)
-        nb.add(t, text="  Tributos e capital de giro  ")
+        t = _aba_rolavel(nb, "  Tributos e capital de giro  ")
         t.columnconfigure(1, weight=1)
         fin = dados_financeiros_empresa()
         self.fv = {"regime_tributario": tk.StringVar(value=fin["regime_tributario"]),
@@ -698,8 +718,6 @@ class JanelaEmpresa(E.Dialogo):
             "necessidade de validar ICMS, DIFAL, ICMS-ST e ISS. O capital de giro disponível é comparado com o "
             "desembolso estimado antes do recebimento; a taxa mensal (opcional) permite estimar o custo de atrasos "
             "de pagamento do órgão.")).grid(row=6, column=0, columnspan=2, sticky="w", pady=(12, 0))
-        ttk.Button(t, text="Salvar tributos e capital", style="Accent.TButton", command=self._salvar_fin).grid(
-            row=7, column=1, sticky="e", pady=(14, 0))
 
         # --- Locais de saída
         g = ttk.Frame(nb, padding=12)
@@ -732,8 +750,7 @@ class JanelaEmpresa(E.Dialogo):
         self._recarregar_locais()
 
         # --- Rotas e mapas
-        h = ttk.Frame(nb, padding=16)
-        nb.add(h, text="  Rotas e mapas  ")
+        h = _aba_rolavel(nb, "  Rotas e mapas  ")
         h.columnconfigure(1, weight=1)
         ttk.Label(h, text="Serviço para calcular a distância RODOVIÁRIA, o tempo e os pedágios",
                   style="Titulo.TLabel").grid(row=0, column=0, columnspan=3, sticky="w")
@@ -753,8 +770,8 @@ class JanelaEmpresa(E.Dialogo):
             self.chaves[nome] = var
             linha += 2
         ttk.Label(h, style="Suave.TLabel", wraplength=860, justify="left", text=(
-            "As chaves ficam no armazenamento protegido do Windows (DPAPI) do seu usuário — nunca no banco, no código "
-            "ou em logs. Deixe em branco para manter a chave atual. Somente os endereços/coordenadas de origem e destino "
+            "As chaves ficam no cofre criptografado do AtivaLICITEI (Segurança e Credenciais) — nunca em texto puro, "
+            "no código ou em logs. Deixe em branco para manter a chave atual; o botão Salvar grava a nova chave. Somente os endereços/coordenadas de origem e destino "
             "são enviados ao serviço. O Google Maps informa pedágios quando disponíveis; o OpenRouteService não informa "
             "pedágios. Sem serviço, digite a distância rodoviária (nunca use a distância em linha reta).")).grid(
             row=linha, column=0, columnspan=3, sticky="w", pady=(12, 0))
@@ -762,13 +779,16 @@ class JanelaEmpresa(E.Dialogo):
         bh.grid(row=linha + 1, column=0, columnspan=3, sticky="e", pady=(14, 0))
         ttk.Button(bh, text="Remover chaves salvas", style="Perigo.TButton", command=self._remover_chaves).pack(
             side="left", padx=6)
-        ttk.Button(bh, text="Salvar configuração de rotas", style="Accent.TButton", command=self._salvar_rotas).pack(
-            side="left")
-        nb.select(aba)
-        self.mostrar()
+        nb.select(aba if isinstance(aba, int) else 0)
+        self._inicial = self._estado()
 
-    def _salvar_fin(self):
-        erros = []
+    # --- leitura e gravação (botão Salvar de Configurações)
+    def _dados_empresa(self, erros):
+        d = {k: v.get().strip() for k, v in self.v.items()}
+        d.update(self.end.dados(erros))
+        return d
+
+    def _dados_fin(self, erros):
         d = {k: self.fv[k].get().strip() for k in ("regime_tributario", "tributos_validados_em",
                                                     "observacoes_tributarias")}
         d["capital_giro_disponivel"] = _ler(self.fv["capital_giro_disponivel"], "Capital de giro disponível", erros)
@@ -776,26 +796,37 @@ class JanelaEmpresa(E.Dialogo):
         d["tributos_validados"] = self.f_validados.get()
         for k in ("capital_giro_disponivel", "taxa_financeira_mensal"):
             if d[k] is not None and d[k] < 0:
-                erros.append("Valores não podem ser negativos.")
-        if erros:
-            E.erro(self, "\n".join(erros))
-            return
-        salvar_financeiros_empresa(d)
-        E.info(self, "Tributos e capital de giro salvos. As análises salvas foram marcadas como desatualizadas.")
-        if self.ao_alterar:
-            self.ao_alterar()
+                erros.append("Tributos e capital de giro: valores não podem ser negativos.")
+                break
+        return d
 
-    def salvar(self):
+    def _estado(self):
+        lixo = []
+        return {"empresa": self._dados_empresa(lixo), "fin": self._dados_fin(lixo), "rotas": self.prov.get()}
+
+    def alterado(self) -> bool:
+        return self._estado() != self._inicial or any(v.get().strip() for v in self.chaves.values())
+
+    def salvar_tudo(self) -> list:
+        """Valida e grava só o que mudou. Retorna as partes gravadas; ValueError com as mensagens se inválido."""
         erros = []
-        d = {k: v.get().strip() for k, v in self.v.items()}
-        d.update(self.end.dados(erros))
+        emp = self._dados_empresa(erros)
+        fin = self._dados_fin(erros)
         if erros:
-            E.erro(self, "\n".join(erros))
-            return
-        salvar_empresa(d)
-        E.info(self, "Dados da empresa salvos. O endereço da sede é a origem padrão dos deslocamentos.")
-        if self.ao_alterar:
+            raise ValueError("Emitente:\n" + "\n".join(erros))
+        partes = []
+        if emp != self._inicial["empresa"]:
+            salvar_empresa(emp)
+            partes.append("dados da empresa")
+        if fin != self._inicial["fin"]:
+            salvar_financeiros_empresa(fin)
+            partes.append("tributos e capital de giro (análises salvas marcadas como desatualizadas)")
+        if self._salvar_rotas():
+            partes.append("rotas e mapas")
+        self._inicial = self._estado()
+        if partes and self.ao_alterar:
             self.ao_alterar()
+        return partes
 
     def _recarregar_locais(self):
         self.tv.delete(*self.tv.get_children())
@@ -842,17 +873,19 @@ class JanelaEmpresa(E.Dialogo):
         if self.ao_alterar:
             self.ao_alterar()
 
-    def _salvar_rotas(self):
-        database.salvar_config("rotas_provedor", self.prov.get())
+    def _salvar_rotas(self) -> bool:
+        mudou = self.prov.get() != self._inicial["rotas"]
+        if mudou:
+            database.salvar_config("rotas_provedor", self.prov.get())
         for nome, var in self.chaves.items():
             if var.get().strip():
                 try:
                     segredos.salvar(nome, var.get().strip())
                 except segredos.ErroSegredo as exc:
-                    E.erro(self, str(exc))
-                    return
+                    raise ValueError(f"Rotas e mapas: {exc}") from None
                 var.set("")
-        E.info(self, f"Serviço de rotas: {rotas.NOME_PROVEDOR[self.prov.get()]}.")
+                mudou = True
+        return mudou
 
     def _remover_chaves(self):
         if E.confirmar(self, "Remover chaves", "Remover as chaves de mapas salvas neste computador?"):
@@ -862,17 +895,17 @@ class JanelaEmpresa(E.Dialogo):
 
 
 # ==========================================================================
-# Janela: Configurações › Veículos
+# Configurações › Veículos — v3.4.1: saiu da Logística
 # ==========================================================================
 
-class JanelaVeiculos(E.Dialogo):
+class PainelVeiculos(ttk.Frame):
     COLS = [("desc", "Descrição", 200, "w"), ("placa", "Placa", 85, "center"), ("tipo", "Tipo", 110, "w"),
             ("comb", "Combustível", 100, "w"), ("cons", "Consumo km/l", 100, "e"), ("preco", "R$/litro", 85, "e"),
             ("man", "Manutenção/km", 105, "e"), ("dep", "Depreciação/km", 110, "e"), ("out", "Outros/km", 85, "e"),
             ("custo", "Custo/km total", 110, "e"), ("ativo", "Ativo", 55, "center")]
 
     def __init__(self, master, ao_alterar=None):
-        super().__init__(master, "Veículos", 1160, 640)
+        super().__init__(master)
         self.ao_alterar, self.vid = ao_alterar, None
         c = ttk.Frame(self, padding=14)
         c.pack(fill="both", expand=True)
@@ -908,7 +941,6 @@ class JanelaVeiculos(E.Dialogo):
         ttk.Button(b, text="Novo", command=self.limpar).pack(side="left", padx=4)
         ttk.Button(b, text="Salvar veículo", style="Accent.TButton", command=self.salvar).pack(side="left")
         self.recarregar()
-        self.mostrar()
 
     def recarregar(self):
         self.tv.delete(*self.tv.get_children())

@@ -148,6 +148,12 @@ Capturas reais renovadas com dados demonstrativos em instalação isolada do Ati
 
 ![Configurações gerais](telas/12_configuracoes.png)
 
+**Configurações › Emitente e Veículos (versão 3.4.1): Salvar e Cancelar sempre visíveis**
+
+![Configurações › Emitente](telas/v341_02_configuracoes_emitente.png)
+
+![Configurações › Veículos](telas/v341_03_configuracoes_veiculos.png)
+
 **Segurança e credenciais**
 
 ![Segurança e credenciais](telas/13_credenciais.png)
@@ -204,6 +210,7 @@ C:\AtivaLICITEI\
 ├── dashboard_ia.py    Insights da IA (opcional, sob demanda)
 ├── database.py        conexão SQLite, criação/migração do banco, licitação modelo e backup
 ├── calculos.py        regras de cálculo (Decimal), sem interface
+├── configuracoes_ui.py janela Configurações (Geral, Emitente, Veículos, IA, Segurança e Credenciais)
 ├── conectividade.py   diagnóstico de internet e serviços, circuit breaker e modo offline (sem interface)
 ├── conectividade_dados.py  parâmetros, estado compartilhado e histórico de conectividade
 ├── conectividade_ui.py     Central de Conectividade, indicador do rodapé e alerta "Sem acesso à internet"
@@ -323,8 +330,8 @@ Qualquer alteração recalcula a precificação e marca as análises salvas como
 
 ## Logística e deslocamento
 
-1. *Configurações › Dados da empresa e rotas*: razão social, CNPJ, endereço da sede (origem padrão; **Buscar CEP** usa o ViaCEP), locais de saída (depósitos, filiais, fornecedores) e o serviço de rotas: **manual**, **Google Maps Routes API** (distância, tempo e pedágios) ou **OpenRouteService** (distância e tempo, sem pedágios).
-2. *Configurações › Veículos*: descrição, placa, tipo, combustível, consumo km/l, preço do litro, manutenção, depreciação e outros custos por km.
+1. *Configurações › Emitente* (desde a versão 3.4.1; antes ficava na Logística): razão social, CNPJ, endereço da sede (origem padrão; **Buscar CEP** usa o ViaCEP), locais de saída (depósitos, filiais, fornecedores) e o serviço de rotas: **manual**, **Google Maps Routes API** (distância, tempo e pedágios) ou **OpenRouteService** (distância e tempo, sem pedágios).
+2. *Configurações › Veículos* (aba da janela Configurações): descrição, placa, tipo, combustível, consumo km/l, preço do litro, manutenção, depreciação e outros custos por km.
 3. Na licitação (*Editar licitação* ou aba *Endereços e destinos* da Logística): CEP, município, UF, endereço de entrega e de execução, coordenadas, e destinos diferentes por item ou lote.
 4. *Licitações › Logística e deslocamento* (ou botão **Logística**): cada **trajeto** tem modal (**rodoviário próprio**, **aéreo** com passagens + locação de veículo + transporte local, ou **transportadora** com o frete cotado), seguro de carga e carga/descarga, finalidade (entrega, instalação, manutenção preventiva/corretiva, visita técnica), origem, destino, veículo, distância de ida (**Calcular rota** ou digitada), retorno, número de viagens ou, em contrato continuado, visitas por mês × meses, profissionais, horas de deslocamento, dias de trabalho, diárias, alimentação, pedágios, estacionamento e outros custos.
 
