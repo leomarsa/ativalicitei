@@ -131,6 +131,17 @@ class TestPortfolioCrud(BaseBanco):
         status, _ = P.triagem("Sistema de gerenciamento de filas, mensalidade", servico)
         self.assertEqual(status, "Requer revisão")
 
+    def test_importar_servicos_ativa(self):
+        r = P.importar_arquivo(os.path.join(RAIZ, "catalogos", "ativa_servicos.json"))
+        self.assertEqual(len(r["fichas"]), 9)
+        servicos = P.itens()
+        self.assertTrue(all(i["tipo"] == "Serviço" and not i["ativo"] and i["compra"] is None for i in servicos))
+        self.assertTrue(all(i["termos"] and i["escopo"] and i["unidade"] for i in servicos))
+        gerador = next(i for i in servicos if "geradores" in i["nome"])
+        self.assertEqual(P.triagem("Locação de grupo gerador por diárias", gerador)[0], "Requer revisão")
+        r = P.importar_arquivo(os.path.join(RAIZ, "catalogos", "ativa_servicos.json"))
+        self.assertEqual((len(r["fichas"]), len(r["ignoradas"])), (0, 9))
+
     def test_importar_arquivo_invalido(self):
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
             json.dump({"fichas": "x"}, f)

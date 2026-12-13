@@ -23,6 +23,7 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
 - Fornecedores editados dentro do Portfólio (com Buscar CEP) e coluna de itens vinculados; categorias com contagem de uso e exclusão protegida.
 - **Importar fichas** (JSON) com fornecedores e categorias; catálogos em `catalogos/`: Totens Qualipix 32″/43″/55″, Totem Novalogi FT3 (com o fornecedor NOVALOGI) e o serviço AtivaSGA (fornecedor ATIVA SOLUÇÕES TECH). Fichas entram como rascunho e não duplicam se reimportadas.
 - Correção: imposto, custo ou venda iguais a 0 não são mais apagados ao salvar a ficha.
+- Catálogo `ativa_servicos.json` com 9 serviços próprios (rascunho, sem preço) a partir do texto "Portfólio da empresa"; AtivaSGA passa para a categoria Sistemas de atendimento.
 
 ## 3.4.0 — Portfólio, Radar e Viabilidade
 
