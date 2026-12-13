@@ -16,6 +16,9 @@
 
 [Recursos](#recursos-do-sistema) · [Galeria](#galeria-de-telas) · [Instalação](#instalação-windows) · [Documentação técnica](#estrutura) · [Licença](#licença)
 
+**Quer apenas usar o AtivaLICITEI?** Veja como [baixar o instalador para Windows](#instalação-windows).
+
+
 ## Sobre o projeto
 
 O **AtivaLICITEI** centraliza a busca de oportunidades, a cotação de fornecedores, a composição de custos e a análise de viabilidade econômica das licitações públicas brasileiras. Foi desenvolvido para apoiar empresas que precisam decidir quais itens disputar, quanto investir e até onde negociar sem comprometer sua rentabilidade.
@@ -196,7 +199,21 @@ Mockups conceituais, não capturas da aplicação em execução.
 
 ## Instalação (Windows)
 
-Pré-requisitos: Git e Python 3.10 ou superior com Tcl/Tk. No instalador do Python, habilite a opção de adicionar o executável ao PATH.
+### Para usar o AtivaLICITEI
+
+1. Abra a página de [versões e downloads](https://github.com/leomarsa/ativalicitei/releases).
+2. Em **Assets** (arquivos para download), procure **`AtivaLICITEI-Setup-x64.exe`** na versão desejada.
+3. Execute o instalador em um Windows de 64 bits. Ao terminar, abra o AtivaLICITEI pelo menu Iniciar.
+
+O Setup inclui o Python e as dependências. Na primeira abertura de uma instalação nova, configure os dados do emitente. A configuração da IA é opcional para consultar licitações no Radar.
+
+Para atualizar, feche o sistema e o Worker, faça uma cópia de segurança dos dados e execute o Setup mais recente. Ao localizar uma instalação existente, escolha **Atualizar**.
+
+Se a versão desejada ainda não tiver o arquivo `.exe`, o instalador dessa versão ainda não foi publicado. Os arquivos **Source code** destinam-se à instalação avançada.
+
+### Para desenvolvedores e usuários avançados
+
+Para instalar pelo código-fonte, use Git e Python 3.10 ou superior com Tcl/Tk.
 
 ```powershell
 git clone https://github.com/leomarsa/ativalicitei.git
@@ -205,9 +222,7 @@ cd ativalicitei
 .\iniciar.bat
 ```
 
-O instalador cria o ambiente virtual, instala as dependências e executa os testes. O Worker (Radar Automático, fila do WhatsApp e agente) é iniciado em *Automações › Worker* ou pelo `iniciar_worker.bat`; veja [docs/EVOLUTION_E_WORKER.md](docs/EVOLUTION_E_WORKER.md). O SQLite é inicializado na primeira execução, sem licitações, itens, fornecedores, cotações ou credenciais de API cadastradas. Apenas a estrutura e os parâmetros técnicos de referência são criados. A internet é necessária para consultas governamentais, rotas e serviços de IA em nuvem; as funções locais de cálculo permanecem disponíveis offline.
-
-Para atualizar uma instalação clonada, execute `git pull --ff-only` e novamente `instalar.bat`: desde a versão 3.5 o instalador faz um backup rápido dos dados antes de atualizar (*Arquivo › Backup e Restauração*).
+Para atualizar uma instalação clonada, faça uma cópia de segurança dos dados antes de executar `git pull --ff-only` e rodar `instalar.bat` novamente. A partir da versão 3.5, o `instalar.bat` também faz um backup rápido dos dados antes de atualizar (*Arquivo › Backup e Restauração*).
 
 ## Documentação técnica
 
