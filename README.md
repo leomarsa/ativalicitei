@@ -19,6 +19,10 @@
 **Quer apenas usar o AtivaLICITEI?** Veja como [baixar o instalador para Windows](#instalação-windows).
 
 
+## Novidades da 3.5.0
+
+O Mapa de cotação agora é navegado em páginas (*Licitações › Itens › Item*). O Copiloto fica fixo no menu lateral, com o avatar animado, e mostra uma dica de uso a cada tela aberta; a conversa abre do lado direito. O Portfólio ganhou o catálogo de serviços próprios da Ativa. Veja o [histórico de versões](CHANGELOG.md).
+
 ## Novidades da 3.4.0
 
 O Portfólio reúne produtos, serviços e fornecedores. O Radar usa as fichas ativas para localizar itens de editais. O Mapa de cotação vincula as ofertas e a tela Viabilidade permite escolher a licitação e gerar um parecer com IA.
