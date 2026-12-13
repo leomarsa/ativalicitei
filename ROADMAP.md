@@ -9,6 +9,7 @@
 - [x] Refinar barras de ação, telas de cotação por abas, rolagem em formulários e grids compartilhados.
 - [x] Padronizar Dashboard, menu, iconografia e janela Sobre.
 - [x] Remover inclusão manual de licitações da interface.
+- [x] Mapa de cotação em páginas: Licitações › Itens da licitação › Item.
 - [ ] Certificação visual em monitores 4K e múltiplos monitores.
 
 ## Estabilidade e evolução

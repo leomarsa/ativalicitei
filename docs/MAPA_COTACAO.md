@@ -1,4 +1,18 @@
-# Mapa de cotação inteligente (versão 3.0)
+# Mapa de cotação inteligente (versão 3.0, navegação em páginas)
+
+## Navegação em páginas
+
+| Página | Conteúdo | Como chegar |
+|---|---|---|
+| **Licitações** | Grade de licitações com abertura, status, progresso das cotações, valor do edital, lucro, margem e alertas. Busca, filtro de status, ordenação. | Menu lateral *Cotações*, *Licitações › Consultar licitações*, atalhos do Dashboard. |
+| **Itens da licitação** | Cabeçalho da licitação, 4 indicadores, ações da licitação e o grid de itens (edição direta, filtros, visões, Ferramentas). | Duplo clique / Enter / *Abrir itens* na página anterior. |
+| **Item** | Abas Detalhes, Portfólio, Cotações, Composição de custos, Precificação e Simular lance, com Item anterior / Próximo. | Duplo clique fora das colunas de cotação, Enter ou *Abrir item ›*. |
+
+A trilha no topo (*‹ Licitações › Licitação X › Item N*) e Alt+← voltam um nível. Alterações não salvas do item
+são confirmadas antes de sair da página. Dados da página de licitações: `mapa_lista.py` (sem tkinter);
+interface: `mapa_lista_ui.py`; páginas e navegação: `main.py` (`mostrar_lista_licitacoes`, `abrir_itens`,
+`abrir_item`).
+
 
 Guia das melhorias do Mapa de cotação. Todas as contas são feitas em Python (Decimal) com dados gravados no
 sistema ou devolvidos pelas fontes oficiais. Valor desconhecido nunca é tratado como zero e nenhuma função altera

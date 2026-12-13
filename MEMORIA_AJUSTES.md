@@ -50,3 +50,7 @@ Validação da versão candidata: 206 testes isolados, 196 aprovados e 10 ignora
 ## Portfólio — CRUD completo (2026-12-13)
 
 `portfolio.py`: `excluir_item` (produto ou serviço, bloqueado se vinculado a cotação), `excluir_categoria`, `definir_ativo`, `duplicar_item`, `preco_por_margem` (inversa de `margem()`, arredonda para cima), `aplicar_preco`, `importar_fichas`/`importar_fornecedores`/`importar_arquivo`. `_dados_edicao` converte valores do banco em Decimal antes de regravar (evita reinterpretação pt-BR). `salvar_item` não descarta mais valores 0. `portfolio_ui.py`: `JanelaPortfolio` com busca, filtro de situação e barra de ações por aba; `DialogoPreco`; `EditorFornecedor`; calculadora de venda na aba Valores. Catálogos em `catalogos/` (incluídos no `app.spec`). Testes: `tests/test_portfolio_crud.py` (banco temporário). Regressão: 548 testes, 2 falhas preexistentes (test_interface_v30 edição com Tab e test_sobre instância única, iguais antes da mudança), 15 ignorados.
+
+## Mapa de cotação em páginas (2026-12-13)
+
+Mapa de cotação reorganizado em três páginas na mesma área (`main.py`: `pg_lista`, `pg_itens`, `pg_item`; `mostrar_lista_licitacoes`, `abrir_itens`, `abrir_item`, `_voltar_mapa`, `etapa_mapa`). Removidos o combobox de licitação e as abas *Itens / Mapa* e *Resumo financeiro*; `JanelaLicitacoes` continua em `licitacoes.py` mas a interface usa a página nova. Dados da lista em `mapa_lista.py` (sem tkinter), interface em `mapa_lista_ui.py`. Sem migração. Regressão: 551 testes, as mesmas 2 falhas preexistentes, 15 ignorados.
