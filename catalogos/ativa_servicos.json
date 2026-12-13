@@ -1,0 +1,132 @@
+{
+  "origem": "Texto 'Portfólio da empresa' do Agente de IA / Radar (banco local de Leomar), 13/12/2026. Serviços próprios da Ativa Soluções Tech.",
+  "observacao": "Fichas em rascunho, sem preço. Já existiam no Portfólio: Locação de totem, Locação de som e Locação de sistema para gestão de filas; por isso não foram repetidas. Informe custo, venda e imposto antes de ativar.",
+  "fornecedores": [
+    {
+      "nome": "ATIVA SOLUÇÕES TECH",
+      "razao_social": "ATIVA SOLUÇÕES TECH LTDA",
+      "cnpj": "49.750.898/0001-04",
+      "telefone": "(65) 4042-0466",
+      "email": "comercial@ativasolucoestech.com.br",
+      "website": "https://ativasga.com",
+      "observacoes": "Fornecedor próprio (execução pela própria empresa).",
+      "logradouro": "Rua A1",
+      "numero": "220",
+      "bairro": "Jd. Comodoro",
+      "municipio": "Cuiabá",
+      "uf": "MT"
+    }
+  ],
+  "fichas": [
+    {
+      "tipo": "Serviço",
+      "nome": "Locação de painéis de LED indoor/outdoor",
+      "categoria": "Locação de equipamentos",
+      "unidade": "diária",
+      "modalidade_servico": "Locação com execução própria (montagem, operação e desmontagem a confirmar por edital)",
+      "escopo": "Locação de painéis de LED indoor e outdoor para eventos, feiras e congressos públicos.",
+      "medicao": "Medição por diária ou por m² de painel. Confirmar a unidade do edital (diária, evento, mês ou m²) e se montagem, transporte e operação estão incluídos.",
+      "termos": "painel de led; painéis de led; telão de led; locação de painel de led; painel led outdoor",
+      "abrangencia": "Eventos, feiras e congressos públicos",
+      "recursos": ""
+    },
+    {
+      "tipo": "Serviço",
+      "nome": "Sistema de Credenciamento AtivaSGE",
+      "categoria": "Sistemas de atendimento",
+      "unidade": "evento",
+      "modalidade_servico": "Software e equipamentos com execução própria",
+      "escopo": "Software e equipamentos para inscrições, check-in por QR Code e impressão de crachás em eventos oficiais.",
+      "medicao": "Medição por evento ou por participante credenciado; confirmar no edital.",
+      "termos": "sistema de credenciamento; credenciamento de participantes; check-in qr code; impressão de crachás",
+      "abrangencia": "Eventos oficiais",
+      "recursos": "",
+      "fornecedor": "ATIVA SOLUÇÕES TECH"
+    },
+    {
+      "tipo": "Serviço",
+      "nome": "Locação de iluminação cênica",
+      "categoria": "Sonorização",
+      "unidade": "diária",
+      "modalidade_servico": "Locação com execução própria (montagem, operação e desmontagem a confirmar por edital)",
+      "escopo": "Locação de iluminação cênica para solenidades, shows e apresentações (complementa a locação de som).",
+      "medicao": "Medição por diária ou por evento. Confirmar a unidade do edital (diária, evento, mês ou m²) e se montagem, transporte e operação estão incluídos.",
+      "termos": "iluminação cênica; locação de iluminação; iluminação para eventos; sonorização e iluminação",
+      "abrangencia": "Solenidades, shows e apresentações",
+      "recursos": ""
+    },
+    {
+      "tipo": "Serviço",
+      "nome": "Montagem de estruturas e palcos",
+      "categoria": "Eventos e estruturas",
+      "unidade": "diária",
+      "modalidade_servico": "Locação com execução própria (montagem, operação e desmontagem a confirmar por edital)",
+      "escopo": "Montagem de box truss em alumínio, pórticos, estandes e palcos praticáveis.",
+      "medicao": "Medição por m², por unidade de estrutura ou por diária. Confirmar a unidade do edital (diária, evento, mês ou m²) e se montagem, transporte e operação estão incluídos.",
+      "termos": "palco; palcos praticáveis; box truss; pórtico; estandes; locação de estrutura para eventos",
+      "abrangencia": "",
+      "recursos": ""
+    },
+    {
+      "tipo": "Serviço",
+      "nome": "Locação de geradores de energia (6 a 60 kVA)",
+      "categoria": "Locação de equipamentos",
+      "unidade": "diária",
+      "modalidade_servico": "Locação com execução própria (montagem, operação e desmontagem a confirmar por edital)",
+      "escopo": "Locação de grupos geradores silenciados de 6 a 60 kVA para eventos, backup e contingência em prédios públicos.",
+      "medicao": "Medição por diária, com ou sem combustível e operador; confirmar no edital.",
+      "termos": "grupo gerador; locação de gerador; gerador silenciado; gerador de energia; kva",
+      "abrangencia": "Eventos e prédios públicos",
+      "recursos": ""
+    },
+    {
+      "tipo": "Serviço",
+      "nome": "Locação de climatização",
+      "categoria": "Locação de equipamentos",
+      "unidade": "diária",
+      "modalidade_servico": "Locação com execução própria (montagem, operação e desmontagem a confirmar por edital)",
+      "escopo": "Locação de ar-condicionado portátil/split, climatizadores evaporativos e chillers para tendas, galpões e eventos.",
+      "medicao": "Medição por diária e por equipamento. Confirmar a unidade do edital (diária, evento, mês ou m²) e se montagem, transporte e operação estão incluídos.",
+      "termos": "locação de ar condicionado; climatizador evaporativo; chiller; climatização de tendas; climatização para eventos",
+      "abrangencia": "Tendas, galpões e eventos",
+      "recursos": ""
+    },
+    {
+      "tipo": "Serviço",
+      "nome": "Internet e conectividade temporária (Starlink e fibra)",
+      "categoria": "Conectividade",
+      "unidade": "mês",
+      "modalidade_servico": "Fornecimento temporário com execução própria",
+      "escopo": "Fornecimento temporário de internet via satélite (Starlink) para áreas remotas/rurais e links dedicados de fibra óptica.",
+      "medicao": "Medição por mês ou por diária de link; confirmar velocidade, franquia e instalação no edital.",
+      "termos": "internet via satélite; starlink; link dedicado; fibra óptica; internet temporária; conectividade",
+      "abrangencia": "Áreas remotas e rurais",
+      "recursos": ""
+    },
+    {
+      "tipo": "Serviço",
+      "nome": "Locação de infraestrutura de TI",
+      "categoria": "Locação de equipamentos",
+      "unidade": "mês",
+      "modalidade_servico": "Locação com execução própria (montagem, operação e desmontagem a confirmar por edital)",
+      "escopo": "Locação de notebooks, desktops, servidores, switches e roteadores Wi-Fi para treinamentos e operações temporárias.",
+      "medicao": "Medição por equipamento e por mês ou diária; confirmar configuração mínima no edital.",
+      "termos": "locação de notebooks; locação de computadores; locação de servidores; locação de switches; roteador wi-fi",
+      "abrangencia": "Treinamentos e operações temporárias",
+      "recursos": ""
+    },
+    {
+      "tipo": "Serviço",
+      "nome": "Automação de alimentação AtivaPOS",
+      "categoria": "Sistemas de atendimento",
+      "unidade": "mês",
+      "modalidade_servico": "Software e equipamentos com execução própria",
+      "escopo": "Totens, cardápio digital e sistema de pedidos para restaurantes populares, refeitórios e hotéis-escola.",
+      "medicao": "Medição por mês de licença e por equipamento; confirmar no edital.",
+      "termos": "sistema de pedidos; cardápio digital; totem de autoatendimento restaurante; restaurante popular; refeitório",
+      "abrangencia": "Restaurantes populares, refeitórios e hotéis-escola",
+      "recursos": "",
+      "fornecedor": "ATIVA SOLUÇÕES TECH"
+    }
+  ]
+}
