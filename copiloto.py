@@ -229,9 +229,11 @@ class Copiloto:
                       self._item_atual() if com_mapa else None,self._radar_nc())
         if self.modulo == "cotacoes":
             p=self.app.painel
-            abas={str(getattr(self.app,"aba_lista_mapa","")):"lista",str(getattr(self.app,"aba_resumo_mapa","")):"resumo",
-                  str(p.q_detalhes):"detalhes",str(p.q_cot):"fornecedores",str(p.q_cus):"custos",str(p.q_pre):"preco",str(p.q_lan):"lance"}
-            ctx.etapa=abas.get(p.nb.select(),"")
+            if hasattr(self.app,"etapa_mapa"):   # v3.4+: Licitações › Itens › Item
+                ctx.etapa=self.app.etapa_mapa()
+            else:
+                abas={str(p.q_detalhes):"detalhes",str(p.q_cot):"fornecedores",str(p.q_cus):"custos",str(p.q_pre):"preco",str(p.q_lan):"lance"}
+                ctx.etapa=abas.get(p.nb.select(),"")
             ctx.alteracoes_nao_salvas=bool(p.alterado)
         elif self.modulo == "radar" and getattr(self.app,"radar",None):
             r=self.app.radar

@@ -38,6 +38,7 @@ PERFIS = {
     "whatsapp": ("WhatsApp Connect", "Ajude com conexão e fluxo de mensagens; nenhum envio sem confirmação."),
 }
 ETAPAS = {
+    "licitacoes": ("Lista de licitações", "Ajude a priorizar licitações pela data de abertura e pelo progresso das cotações."),
     "lista": ("Mapa de itens", "Priorize itens sem cotação e oriente a seleção do próximo item."),
     "detalhes": ("Detalhes do item", "Confira descrição, quantidade, unidade e especificações do edital."),
     "fornecedores": ("Cotações", "Compare propostas e indique informações comerciais faltantes."),

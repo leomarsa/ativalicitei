@@ -3,6 +3,18 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
+## Próxima versão — Mapa de cotação em páginas (2026-12-13)
+
+- **Nova navegação do Mapa de cotação em três níveis**, com trilha clicável *Licitações › Licitação › Item* e Alt+← para voltar:
+  1. **Licitações**: grade com número, órgão, objeto, abertura com contagem regressiva, status, itens, progresso das cotações (■■□□□ 2/5), valor do edital, lucro, margem, alertas, venda e município. Busca, filtro por status (padrão *Em andamento*, sem as perdidas/canceladas/arquivadas), ordenação por coluna, menu de contexto e indicadores no topo. Duplo clique ou Enter abre os itens.
+  2. **Itens da licitação**: título e status da licitação, os quatro indicadores financeiros sempre visíveis, ações da licitação (Composição de custos, Logística, Análise, Relatório estratégico, IA) e o grid de itens em altura total, com edição direta das cotações, filtros, visões e Ferramentas.
+  3. **Item**: Detalhes, Portfólio, Cotações, Composição de custos, Precificação e Simular lance em tela cheia, com *Item anterior / Próximo item*, *Editar dados do item* e *Voltar aos itens*.
+- Removidos o combobox de licitação e as abas mistas *Itens / Mapa* e *Resumo financeiro*; nenhuma função foi retirada.
+- *Licitações › Consultar licitações*, *Relatórios › Visão geral* e os atalhos do Dashboard abrem a nova página (filtros do Dashboard aparecem como aviso removível).
+- Duplo clique numa coluna que não é de cotação e Enter abrem o item; *Editar item* continua abrindo o cadastro.
+- Copiloto reconhece a nova etapa *Lista de licitações*.
+- Novos módulos `mapa_lista.py` (dados, sem tkinter) e `mapa_lista_ui.py`; sem mudança no banco de dados.
+
 ## 3.4.0 — Portfólio: cadastro completo (2026-12-13)
 
 - Todas as abas do Portfólio com busca e botões visíveis de incluir, editar e excluir: Produtos, Serviços, Fornecedores e Categorias.
