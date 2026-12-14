@@ -1373,10 +1373,13 @@ class PainelDashboard(tk.Frame):
         self.agendar("agenda", D.inteiro("int_agenda") * 1000, self._ciclo_agenda)
         if self.painel is None:
             return
-        self._mostrar_prazos()
-        if D.ligado("alertas_ativos"):
-            D.gerar_alertas(self.painel)
-            self._mostrar_alertas()
+        try:
+            self._mostrar_prazos()
+            if D.ligado("alertas_ativos"):
+                D.gerar_alertas(self.painel)
+                self._mostrar_alertas()
+        except Exception:  # noqa: BLE001 - ciclo em segundo plano: registra no log, sem janela de erro
+            _registrar_erro("Dashboard/agenda")
 
     def configurar(self):
         DialogoConfigDashboard(self, ao_salvar=self.aplicar_configuracao)

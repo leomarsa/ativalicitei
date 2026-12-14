@@ -717,8 +717,17 @@ def _gravar(novos, agora: datetime, resolver: bool = False) -> None:
     con = _con()
     quando = agora.strftime("%Y-%m-%d %H:%M:%S")
     vistos = set()
+    # O painel é um retrato tirado no último ciclo de indicadores; o ciclo de agenda (a cada minuto)
+    # reaproveita esse retrato. Se uma licitação foi excluída nesse intervalo (ou a base foi trocada
+    # por uma importação de backup), o alerta apontaria para um id inexistente e o INSERT falharia
+    # com "FOREIGN KEY constraint failed". Alertas de licitação que não existe mais são descartados.
+    existentes = {r[0] for r in con.execute("SELECT id FROM licitacoes")}
     with con:
         for chave, tipo, nivel, titulo, msg, lid, nc in novos:
+            if lid is not None and lid not in existentes:
+                if nc is None:
+                    continue
+                lid = None  # alerta do Radar: mantém pelo número de controle, sem o vínculo
             if chave in vistos:
                 continue
             vistos.add(chave)
