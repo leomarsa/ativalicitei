@@ -239,6 +239,46 @@ class TestMigracao(Base):
             BR.descartar(p)
 
 
+class TestLocalizarEArquivoSqlite(Base):
+    def test_localiza_pacotes_e_copias_do_banco(self):
+        outra = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, outra, True)
+        r = BM.exportar(outra)
+        os.makedirs(database.BACKUP_DIR, exist_ok=True)
+        copia = os.path.join(database.BACKUP_DIR, "backup_20261213_100712.sqlite3")
+        BM.copiar_banco(copia)
+        with open(os.path.join(outra, "nada.sqlite3"), "wb") as f:      # fora da pasta de backups: ignorado
+            f.write(b"x")
+        achados = BM.localizar_backups([database.BACKUP_DIR, os.path.join(self.dir, "nao_existe"), outra,
+                                        os.path.join(outra, "nao_existe")])
+        self.assertEqual([a["arquivo"] for a in achados], [r["arquivo"], os.path.basename(copia)])
+        self.assertEqual(achados[0]["tipo"], "Pacote")
+        self.assertEqual(achados[1]["tipo"], "Cópia do banco")
+        self.assertIn(database.BACKUP_DIR, BM.pastas_procura())
+
+    def test_importa_copia_simples_do_banco(self):
+        self.popular()
+        copia = os.path.join(self.destino, "backup_20261213_100712.sqlite3")
+        BM.copiar_banco(copia)
+        self.novo_computador()
+        p = BR.preparar(copia)
+        self.assertEqual(BR.informacoes(p)["versao_banco"], database.VERSAO_ATUAL)
+        res = BR.importar(p)
+        BR.descartar(p)
+        self.assertEqual(res["resultado"], "concluido")
+        self.assertEqual(config("empresa"), "Empresa de Teste Ltda")
+        self.assertIsNone(C.obter("openai"))                     # cofre do outro computador descartado
+
+    def test_sqlite_que_nao_e_do_ativalicitei(self):
+        alheio = os.path.join(self.destino, "outro.db")
+        c = sqlite3.connect(alheio)
+        c.execute("CREATE TABLE x (a)")
+        c.commit()
+        c.close()
+        with self.assertRaises(BR.ErroRestauracao):
+            BR.preparar(alheio)
+
+
 class TestExtracaoSegura(Base):
     def _zip(self, arquivos: dict, manifesto_arquivos=None):
         import hashlib
@@ -385,6 +425,15 @@ class TestTelaBackup(Base):
         self.assertEqual(aba.v_senha.get(), "")                       # senha não fica na tela
         self.assertEqual(len(aba.tv.get_children()), 1)
         arquivo = os.path.join(self.destino, os.listdir(self.destino)[0])
+        with mock.patch.object(BM, "pastas_procura", return_value=[self.destino]):
+            aba.procurar_backups()
+            for _ in range(100):
+                self.raiz.update()
+                if aba.achados:
+                    break
+                import time
+                time.sleep(0.02)
+        self.assertEqual(list(aba.achados.values()), [arquivo])
         aba.importar(arquivo, senha=SENHA, so_verificar=True)
         self.esperar(aba)
         self.assertIn("íntegro", self.msgs[-1][1] if isinstance(self.msgs[-1][1], str) else "")

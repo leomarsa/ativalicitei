@@ -44,15 +44,21 @@ abre. Por isso:
    ligada. Qualquer falha nesse trecho recoloca o banco e os arquivos anteriores.
 4. O programa reinicia com os dados importados.
 
-*Só verificar um backup* faz o passo 1 e mostra o resumo, sem alterar nada.
+*Só verificar* faz o passo 1 e mostra o resumo, sem alterar nada.
+
+A aba lista sozinha os backups encontrados na pasta de backups deste computador (no programa instalado,
+`%LOCALAPPDATA%\AtivaLICITEI\data\backups`), em `data\backups` ou `backups` ao lado do programa, na Área de
+Trabalho, Downloads, Documentos (também do OneDrive) e na raiz de pendrives e discos. Cópias simples do banco
+(`.sqlite3`/`.db`) dessas pastas de backups também podem ser importadas (só o banco, sem arquivos nem credenciais).
 
 ## Teste de migração (instalação nova)
 
 1. No computador atual: Configurações › Backup e migração › marque *Proteger com senha*, defina a senha e clique em
    *Exportar backup agora*. Copie o arquivo `.zip.aes` para um pendrive.
 2. No computador novo: instale o AtivaLICITEI com o Setup e abra o programa uma vez.
-3. Configurações › Backup e migração › *Só verificar um backup…* (opcional) e depois *Importar backup…*, com a
-   mesma senha. Confirme.
+3. Copie o arquivo para a Área de Trabalho, Downloads ou deixe no pendrive. Em Configurações › Backup e migração ele
+   aparece em *Backups encontrados*: selecione, clique em *Só verificar* (opcional) e em *Importar selecionado*,
+   com a mesma senha. Confirme.
 4. Depois do reinício, confira: licitações e itens, Portfólio, Configurações (Geral, Emitente, IA), Segurança e
    Credenciais (as chaves aparecem e o *Testar conexão* funciona), Radar e Automações.
 5. Se o Worker era iniciado com o Windows, confira em Automações; ele não é iniciado automaticamente após importar.

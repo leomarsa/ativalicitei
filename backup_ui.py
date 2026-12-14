@@ -27,9 +27,10 @@ TEXTO_EXPORTAR = ("Gera um único arquivo com todos os dados do AtivaLICITEI: li
 TEXTO_SENHA = ("As credenciais (chaves de API) ficam protegidas pelo Windows deste computador e não funcionam em "
                "outro. Com senha, elas vão no backup cifradas (AES-256-GCM) e o arquivo inteiro fica protegido. "
                "Guarde a senha: sem ela o backup não pode ser aberto.")
-TEXTO_IMPORTAR = ("No computador novo: instale o AtivaLICITEI, abra Configurações › Backup e migração e clique em "
-                  "Importar backup. Os dados atuais deste computador são substituídos pelos do arquivo (uma cópia "
-                  "do banco atual fica guardada) e o programa reinicia.")
+TEXTO_IMPORTAR = ("No computador novo: instale o AtivaLICITEI, copie o arquivo AtivaLICITEI_Backup_….zip (ou "
+                  ".zip.aes) para a Área de Trabalho, Downloads ou um pendrive, escolha-o abaixo e clique em "
+                  "Importar. Os dados atuais deste computador são substituídos pelos do arquivo (uma cópia do banco "
+                  "atual fica guardada) e o programa reinicia.")
 
 
 def mensagem_erro(exc) -> str:
@@ -45,6 +46,9 @@ class AbaBackup(ttk.Frame):
             ("tamanho", "Tamanho", 70, "e"), ("protegido", "Senha", 50, "center"),
             ("credenciais", "Credenciais", 75, "center"), ("resultado", "Resultado", 80, "w"),
             ("mensagem", "Detalhe", 150, "w")]
+
+    COLS_ACHADOS = [("arquivo", "Arquivo", 280, "w"), ("tipo", "Tipo", 140, "w"), ("modificado", "Data", 120, "w"),
+                    ("tamanho", "Tamanho", 70, "e"), ("pasta", "Pasta", 200, "w")]
 
     def __init__(self, master, app=None):
         super().__init__(master, padding=14)
@@ -93,14 +97,27 @@ class AbaBackup(ttk.Frame):
         # ---------------------------------------------------------------- importar
         im = ttk.LabelFrame(self, text=" 2. Importar (no computador novo) ", padding=10)
         im.grid(row=3, column=0, sticky="ew", pady=(10, 0))
-        ttk.Label(im, text=TEXTO_IMPORTAR, style="Suave.TLabel", wraplength=820, justify="left").pack(anchor="w")
+        im.columnconfigure(0, weight=1)
+        ttk.Label(im, text=TEXTO_IMPORTAR, style="Suave.TLabel", wraplength=820, justify="left").grid(
+            row=0, column=0, sticky="w")
+        ttk.Label(im, text="Backups encontrados (pasta de backups, pasta do programa, Área de Trabalho, Downloads, "
+                           "Documentos e pendrives). Se o seu não aparecer, use Procurar arquivo.",
+                  style="Suave.TLabel", wraplength=820, justify="left").grid(row=1, column=0, sticky="w", pady=(6, 2))
+        q, self.tv_achados = E.tabela_com_rolagem(im, self.COLS_ACHADOS, alturas=4)
+        q.grid(row=2, column=0, sticky="ew")
+        self.tv_achados.bind("<Double-1>", lambda e: self.importar_selecionado())
+        self.achados = {}
         bi = ttk.Frame(im)
-        bi.pack(anchor="w", pady=(8, 0))
-        self.bt_importar = ttk.Button(bi, text="Importar backup…", style="Accent.TButton", command=self.importar)
+        bi.grid(row=3, column=0, sticky="w", pady=(8, 0))
+        self.bt_importar = ttk.Button(bi, text="Importar selecionado", style="Accent.TButton",
+                                      command=self.importar_selecionado)
         self.bt_importar.pack(side="left")
-        self.bt_verificar = ttk.Button(bi, text="Só verificar um backup…",
-                                       command=lambda: self.importar(so_verificar=True))
-        self.bt_verificar.pack(side="left", padx=8)
+        self.bt_verificar = ttk.Button(bi, text="Só verificar",
+                                       command=lambda: self.importar_selecionado(so_verificar=True))
+        self.bt_verificar.pack(side="left", padx=(8, 0))
+        self.bt_procurar = ttk.Button(bi, text="Procurar arquivo…", command=self.importar)
+        self.bt_procurar.pack(side="left", padx=(8, 0))
+        ttk.Button(bi, text="Atualizar lista", command=self.procurar_backups).pack(side="left", padx=(8, 0))
 
         # ---------------------------------------------------------------- progresso
         pr = ttk.Frame(self)
@@ -122,6 +139,7 @@ class AbaBackup(ttk.Frame):
         q.grid(row=6, column=0, sticky="nsew")
         self.tv.tag_configure("falha", foreground=E.NEGATIVO)
         self.carregar()
+        self.procurar_backups()
 
     # ------------------------------------------------------------------ utilidades
     def carregar(self):
@@ -133,6 +151,26 @@ class AbaBackup(ttk.Frame):
                                    "sim" if r["criptografado"] else "não", r["credenciais"] or 0,
                                    {"concluido": "Concluído", "falha": "Falha", "cancelado": "Cancelado"}.get(
                                        r["resultado"], r["resultado"]), r["mensagem"]))
+
+    def procurar_backups(self):
+        """Procura em segundo plano (pendrive ou unidade de rede lenta não trava a tela)."""
+        def mostrar(lista):
+            self.tv_achados.delete(*self.tv_achados.get_children())
+            self.achados = {}
+            for n, a in enumerate(lista):
+                iid = str(n)
+                self.achados[iid] = a["caminho"]
+                self.tv_achados.insert("", "end", iid=iid, values=(a["arquivo"], a["tipo"], a["modificado"],
+                                                                   BM.formatar_bytes(a["tamanho"]), a["pasta"]))
+            if lista:
+                self.tv_achados.selection_set("0")
+        E.em_segundo_plano(self, BM.localizar_backups, mostrar, lambda exc: mostrar([]))
+
+    def importar_selecionado(self, so_verificar: bool = False):
+        sel = self.tv_achados.selection()
+        if not sel or sel[0] not in self.achados:
+            return self.importar(so_verificar=so_verificar)
+        return self.importar(self.achados[sel[0]], so_verificar=so_verificar)
 
     def _senha_estado(self):
         estado = "normal" if self.v_senha_on.get() else "disabled"
@@ -152,7 +190,7 @@ class AbaBackup(ttk.Frame):
 
     def _ocupar(self, sim: bool):
         self.ocupado = sim
-        for b in (self.bt_exportar, self.bt_importar, self.bt_verificar):
+        for b in (self.bt_exportar, self.bt_importar, self.bt_verificar, self.bt_procurar):
             b.configure(state="disabled" if sim else "normal")
         self.bt_cancelar.configure(state="normal" if sim else "disabled")
         if not sim:
@@ -255,7 +293,8 @@ class AbaBackup(ttk.Frame):
             return
         caminho = caminho or filedialog.askopenfilename(
             parent=self, title="Escolha o backup do AtivaLICITEI", initialdir=BM.destino_padrao(),
-            filetypes=[("Backup do AtivaLICITEI", "*.zip *.aes"), ("Todos os arquivos", "*.*")])
+            filetypes=[("Backup do AtivaLICITEI", ("*.zip", "*.aes")),
+                       ("Cópia do banco", ("*.sqlite3", "*.db")), ("Todos os arquivos", "*.*")])
         if not caminho:
             return
         if BC.eh_cifrado(caminho) and senha is None:
