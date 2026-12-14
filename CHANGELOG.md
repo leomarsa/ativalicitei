@@ -12,6 +12,7 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
 - *Só verificar um backup* confere um arquivo sem alterar nada; histórico de exportações e importações na própria aba.
 - A importação **lista sozinha os backups encontrados** na pasta de backups do computador, nas pastas `data\backups`/`backups` ao lado do programa instalado, na Área de Trabalho, Downloads, Documentos (também do OneDrive) e na raiz de pendrives e discos (D: a Z:); *Procurar arquivo…* continua disponível.
 - Também importa **cópias simples do banco** (`.sqlite3`/`.db`, como as de *Cópia rápida do banco* e as automáticas antes de migração), sem arquivos nem credenciais.
+- Correção: ao reiniciar depois de importar, eventos pendentes da janela (Copiloto, menu lateral, Configurações) não abrem mais várias janelas "Erro inesperado: bad window path name".
 - Bloqueia backup de banco mais novo que o programa; banco mais antigo é migrado ao reiniciar.
 - Banco: migração **22** (`backup_historico`). Novos módulos `backup_manager.py`, `backup_restore.py`, `backup_crypto.py` e `backup_ui.py` (reaproveitados da Central de Backup do PR 1). Documentação em `docs/BACKUP.md`.
 - Correção: fechar uma janela própria (ex.: *Percentuais*) enquanto o balão de dica do Copiloto estava por cima dela fazia aparecer "Erro inesperado — bad window path name" ao trocar de tela ou abrir *Configurações*. O balão some junto com a janela e o Copiloto descarta a referência antes de reposicioná-lo.

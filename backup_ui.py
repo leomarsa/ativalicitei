@@ -383,8 +383,23 @@ def comando_reinicio() -> list:
 
 
 def reiniciar_programa(app, popen=subprocess.Popen):
-    """Fecha o AtivaLICITEI sem gravar nada e abre de novo (depois de importar um backup)."""
+    """Fecha o AtivaLICITEI sem gravar nada e abre de novo (depois de importar um backup).
+
+    Ao destruir a janela principal, eventos pendentes (Copiloto, menu lateral, layout adaptável, fechamento de
+    Configurações) ainda podem chegar a widgets já destruídos e gerar TclError; durante o encerramento eles são
+    ignorados em silêncio, sem abrir janelas de "Erro inesperado"."""
     database.fechar()
+    if app is not None:
+        try:
+            app.report_callback_exception = lambda *a: None
+            app._encerrando = True
+            app.withdraw()
+        except tk.TclError:
+            pass
+        try:
+            app.destroy()
+        except tk.TclError:
+            pass
     try:
         opcoes = {"close_fds": True, "cwd": os.path.dirname(comando_reinicio()[-1])}
         if sys.platform == "win32":
@@ -392,8 +407,3 @@ def reiniciar_programa(app, popen=subprocess.Popen):
         popen(comando_reinicio(), **opcoes)
     except OSError:
         pass                     # sem reinício automático: o usuário abre o programa de novo
-    try:
-        if app is not None:
-            app.destroy()
-    except tk.TclError:
-        pass

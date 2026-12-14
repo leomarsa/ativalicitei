@@ -342,6 +342,12 @@ class TestBancoDoPacote(Base):
             c.close()
 
 
+try:
+    import tkinter as tk
+except ImportError:  # pragma: no cover
+    tk = None
+
+
 class TestReinicio(unittest.TestCase):
     def test_comando_de_reinicio(self):
         import importlib
@@ -355,6 +361,27 @@ class TestReinicio(unittest.TestCase):
             backup_ui.reiniciar_programa(app, popen=lambda cmd, **kw: chamadas.append((cmd, kw)))
         self.assertTrue(chamadas[0][0][-1].endswith("main.py"))
         app.destroy.assert_called_once()
+        app.withdraw.assert_called_once()
+        self.assertIsNone(app.report_callback_exception(Exception, Exception("x"), None))   # erros silenciados
+
+    def test_reinicio_sem_janelas_de_erro_com_eventos_pendentes(self):
+        """Eventos que chegam a widgets destruídos durante o reinício não abrem "Erro inesperado"."""
+        try:
+            import backup_ui
+            raiz = tk.Tk()
+        except Exception as exc:  # noqa: BLE001
+            self.skipTest(str(exc))
+        erros = []
+        raiz.report_callback_exception = lambda *a: erros.append(a)
+        filho = tk.Frame(raiz)
+        filho.pack()
+
+        def ao_destruir(_):
+            filho.winfo_y()                     # widget já destruído: TclError como no Copiloto
+        raiz.bind("<Destroy>", ao_destruir, add="+")
+        with mock.patch.object(database, "fechar"):
+            backup_ui.reiniciar_programa(raiz, popen=lambda *a, **k: None)
+        self.assertEqual(erros, [])
         with mock.patch.object(sys, "frozen", True, create=True):
             self.assertEqual(backup_ui.comando_reinicio(), [sys.executable])
 
