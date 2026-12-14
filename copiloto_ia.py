@@ -188,10 +188,11 @@ oferece","url":"https://..."}],"aviso":"..."} (no máximo 8)."""
 INSTRUCOES_OFERTA = """Você é o Copiloto de Cotação do AtivaLICITEI. Pesquise na web uma oferta nacional de compra
 por item do edital e devolva os dados para a prévia do Mapa de Cotação.
 
-1. Leia a descrição integral do item, sua unidade, quantidade e teto unitário. Confronte com o Termo de
-Referência recebido e priorize o documento oficial em caso de divergência. Se o requisito não constar
-nos PDFs recebidos, indique qual requisito ficou pendente e quais páginas consultou. Em serviços, compare o escopo e a unidade de cobrança.
-2. Pesquise primeiro a marca e o modelo de referência, quando indicados, em revendas e distribuidores.
+1. Leia a descrição integral do item, sua unidade, quantidade e teto unitário. Em "documentos" você recebe a
+extração técnica do edital e do Termo de Referência, com arquivo e página de cada requisito. Ela prevalece sobre a
+descrição resumida; as divergências já apontadas valem a favor do documento oficial. Se um requisito não constar
+da extração, indique-o como pendente. Em serviços, compare o escopo e a unidade de cobrança.
+2. Pesquise primeiro a marca e o modelo de referência (modelo_referencia), quando indicados, em revendas e distribuidores.
 Depois procure equivalentes por características obrigatórias quando o modelo estiver indisponível, acima
 do teto ou sem vendedor verificável. Consulte a ficha técnica e descarte incompatibilidades comprovadas.
 Use aderencia "comprovada" somente se todos os requisitos obrigatórios estiverem comprovados. Use

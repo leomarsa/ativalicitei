@@ -18,13 +18,26 @@ datas = [(str(root / "assets"), "assets"), (str(root / "catalogos"), "catalogos"
 for package in libraries:
     datas += copy_metadata(package)
 
+# OCR local (RapidOCR + ONNX Runtime + pypdfium2) entra no executável quando instalado na .venv.
+# Sem ele, o build continua desde que a leitura alternativa pelo Claude (SDK "anthropic") esteja disponível:
+# as páginas digitalizadas passam a ser lidas pelo Claude, com autorização do usuário em cada envio.
 ocr_ausentes = [nome for nome in ("pypdfium2", "rapidocr", "onnxruntime") if find_spec(nome) is None]
+ocr_binaries, ocr_hidden = [], []
 if ocr_ausentes:
-    raise SystemExit("Build interrompido. Dependências de OCR ausentes na .venv: "
-                     + ", ".join(ocr_ausentes) + ". Consulte BUILD_WINDOWS.md.")
-
-ocr_datas, ocr_binaries, ocr_hidden = collect_all("rapidocr")
-datas += ocr_datas
+    if find_spec("anthropic") is None:
+        raise SystemExit("Build interrompido. OCR local ausente (" + ", ".join(ocr_ausentes) + ") e SDK "
+                         "\"anthropic\" ausente: nenhum leitor de PDF digitalizado. Consulte BUILD_WINDOWS.md.")
+    print("AVISO: OCR local ausente na .venv (" + ", ".join(ocr_ausentes) + "). O executável lerá PDFs "
+          "digitalizados somente pelo Claude, com autorização do usuário.")
+else:
+    for pacote in ("rapidocr", "pypdfium2", "pypdfium2_raw"):
+        if find_spec(pacote) is None:
+            continue
+        pdatas, pbins, phidden = collect_all(pacote)
+        datas += pdatas
+        ocr_binaries += pbins
+        ocr_hidden += phidden
+    ocr_hidden.append("onnxruntime")
 
 a = Analysis(
     [str(root / "main.py")],
@@ -34,7 +47,7 @@ a = Analysis(
     excludes=["pymupdf", "fitz"],
     hiddenimports=["tkinter", "sqlite3", "apscheduler.executors.pool",
                    "apscheduler.schedulers.background", "backup_ui", "backup_manager",
-                   "backup_restore", "backup_crypto", "onnxruntime", *ocr_hidden, *libraries.values()],
+                   "backup_restore", "backup_crypto", "leitura_edital", "cotacao_ia_fluxo", *ocr_hidden, *libraries.values()],
 )
 pyz = PYZ(a.pure)
 exe = EXE(
