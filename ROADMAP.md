@@ -142,3 +142,14 @@
 - [x] Importação de fichas (JSON) com fornecedores; catálogos Qualipix, Novalogi e AtivaSGA.
 - [ ] Confirmar custos e impostos reais das fichas importadas e ativá-las no Radar.
 - [x] IA com memória do portfólio (texto da empresa + fichas) em todas as análises e no Copiloto.
+
+
+## 2026-12-14 — Leitura do edital na Cotação com IA
+
+- [x] Leitura em camadas dos anexos oficiais (texto nativo, OCR local, Claude com autorização) em `leitura_edital.py`.
+- [x] Extração estruturada por item com arquivo e página; cruzamento com os itens da licitação.
+- [x] Etapas, cancelamento e pendências na janela de progresso; build sem OCR quando o Claude está disponível.
+- [ ] Incluir RapidOCR/ONNX Runtime/pypdfium2 na `.venv` do PC de build e no instalador (OCR local como caminho principal).
+- [ ] Homologar a leitura ao vivo pela API do Claude com o TR_COMPRA_D_PETI (DL 005/SMSOCIAL).
+- [ ] Analisador IA de Licitação: reutilizar `leitura_edital.py` para ler os PDFs do edital no parecer.
+- [ ] Avaliar leitura de PDF por outros provedores com visão (OpenAI/Gemini) quando o Claude não estiver configurado.

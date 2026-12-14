@@ -3,7 +3,28 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
-## Próxima versão — Copiloto interativo
+## Próxima versão — Cotação com IA lê o edital e o Termo de Referência (2026-12-14)
+
+### Cotação com IA
+
+- Antes de pesquisar fornecedores, o botão **Cotação com IA** baixa (ou reaproveita do cache do Radar) os anexos oficiais do PNCP, com o Termo de Referência e o edital primeiro. O PDF é reconhecido pelo conteúdo, então anexos listados com título sem extensão funcionam; anexos compactados (.zip/.rar) são informados e ficam fora da leitura.
+- Leitura em camadas (`leitura_edital.py`, módulo reutilizável): texto nativo com pypdf → OCR local (RapidOCR + ONNX Runtime) nas páginas digitalizadas → **leitura pelo Claude** das páginas que continuarem sem texto (por exemplo, quando o OCR local não está instalado). A falta do RapidOCR/ONNX não interrompe mais a cotação.
+- Antes de enviar qualquer PDF ao Claude, a janela mostra os arquivos e as páginas, explica que serão enviados ao provedor e pede autorização. Só as páginas que não puderam ser lidas localmente são enviadas, como bloco `document` (PDF em base64) pela API oficial, em partes de até 20 páginas contíguas, com a numeração original informada ao modelo e conferida na resposta. Usa a mesma chave, autorizações, limites de tokens/gastos do provedor Claude e o limite mensal do Copiloto. Recusa, falta de internet, limite atingido ou resposta ilegível interrompem a cotação e informam o documento pendente.
+- Extração técnica estruturada (JSON Schema) por item: número, quantidade, unidade, descrição, modelo de referência, requisitos obrigatórios, acessórios, garantia, certificações, prazo e local de entrega, cada informação com arquivo e página. Campo ausente fica nulo; ilegível fica pendente. As leituras ficam em cache ao lado do PDF (`.leitura_ia`), sem novo envio nem nova autorização ao repetir a cotação.
+- Cruzamento em Python com os itens da licitação: divergências de quantidade e unidade são mostradas e vale o documento oficial; item não localizado, descrição que não corresponde, requisito obrigatório ilegível ou conflito entre trechos deixam o item pendente, e a pesquisa segue com os demais.
+- A pesquisa recebe a ficha técnica extraída (com fontes) e procura primeiro a marca/modelo de referência e depois equivalentes. Ofertas acima do teto são marcadas em Python como **ACIMA DO TETO — referência de compra**. Ofertas com divergência técnica comprovada são descartadas.
+- Gravação: reutiliza o fornecedor pelo CNPJ (ou completa um cadastro antigo de mesmo nome sem CNPJ), cadastra nome e razão social em caixa alta, preserva posições ocupadas, evita duplicatas (mesmo link ou mesmo fornecedor no item) e grava como cotação de compra, sem criar lances. As observações registram as páginas do edital usadas.
+- Janela de progresso com as etapas Download › Leitura local › Leitura pelo Claude › Extração › Pesquisa por item › Gravação. Cancelar antes da gravação impede o lançamento. Ao final, lista os itens gravados e as pendências por item.
+
+### Empacotamento
+
+- `app.spec`: o OCR local (RapidOCR com modelos, ONNX Runtime e pypdfium2) entra no executável quando instalado na `.venv`. Sem ele, o build continua com aviso, desde que o SDK `anthropic` esteja presente (leitura pelo Claude); só para se nenhum dos dois existir.
+
+### Testes
+
+- `tests/test_cotacao_ia.py` (29 testes, banco isolado e cliente da API simulado): PDF com texto, PDF digitalizado sem OCR, falha do OCR, título sem extensão, divisão com numeração original, envio recusado, sem conexão, resposta ilegível, cache, limite de tokens, divergências, pendências, fornecedor já cadastrado, posições ocupadas, duplicatas, teto, cancelamento. TR_COMPRA_D_PETI real opcional via `ATIVALICITEI_PDF_TR_PETI` e `ATIVALICITEI_PDF_TEXTO`.
+
+### Copiloto interativo
 
 - **Copiloto interativo**: acompanha as telas abertas (registro só neste computador, sem conteúdo digitado nem dados das licitações) e pergunta no momento certo, com botões no balão:
   - passou por várias telas em pouco tempo: *"Está procurando alguma função?"* → abre a conversa com as telas recentes e pede o objetivo;
