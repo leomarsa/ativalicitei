@@ -12,6 +12,7 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
 - *Só verificar um backup* confere um arquivo sem alterar nada; histórico de exportações e importações na própria aba.
 - Bloqueia backup de banco mais novo que o programa; banco mais antigo é migrado ao reiniciar.
 - Banco: migração **22** (`backup_historico`). Novos módulos `backup_manager.py`, `backup_restore.py`, `backup_crypto.py` e `backup_ui.py` (reaproveitados da Central de Backup do PR 1). Documentação em `docs/BACKUP.md`.
+- Correção: fechar uma janela própria (ex.: *Percentuais*) enquanto o balão de dica do Copiloto estava por cima dela fazia aparecer "Erro inesperado — bad window path name" ao trocar de tela ou abrir *Configurações*. O balão some junto com a janela e o Copiloto descarta a referência antes de reposicioná-lo.
 
 ## 3.5.0 — Mapa de cotação em páginas e Copiloto no menu (2026-12-13)
 
