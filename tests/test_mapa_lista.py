@@ -1,4 +1,5 @@
-"""Navegação em páginas - Dados da tela "Licitações" do Mapa de cotação (sem tkinter; banco temporário)."""
+"""Navegação em páginas - Dados da tela "Licitações" do Mapa de cotação (banco temporário). Exige tkinter,
+porque cotacoes/licitacoes importam a interface."""
 
 import os
 import sys
@@ -12,7 +13,14 @@ sys.path.insert(0, AQUI)
 
 from apoio_automacao import BaseBanco  # noqa: E402
 
+try:
+    import tkinter  # noqa: F401
+    TEM_TK = True
+except ImportError:  # VM de validação sem tkinter
+    TEM_TK = False
 
+
+@unittest.skipUnless(TEM_TK, "tkinter indisponível")
 class TestMapaLista(BaseBanco):
     def setUp(self):
         super().setUp()
@@ -55,10 +63,7 @@ class TestMapaLista(BaseBanco):
 
     def test_textos_da_grade(self):
         import mapa_lista as ML
-        try:
-            import mapa_lista_ui as UI
-        except ImportError:   # ambiente sem tkinter
-            self.skipTest("tkinter indisponível")
+        import mapa_lista_ui as UI
         self.assertEqual(UI.barra_progresso(2, 2), "■■■■■  2/2")
         self.assertEqual(UI.barra_progresso(0, 0), "—")
         linha = ML.listar()[0]
