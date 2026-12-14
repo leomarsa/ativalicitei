@@ -3,6 +3,12 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
+## 3.6.3 — Extração do edital em grupos de itens (2026-12-14)
+
+### Correção
+
+- **"resposta ilegível do Claude (resposta interrompida pelo limite de tokens)"** na *Extração técnica pelo Claude* do TR_COMPRA_D_PETI (16 páginas lidas pelo OCR local, 10 itens): a ficha técnica dos 10 itens não cabia numa única resposta. Agora a extração pede no máximo 4 itens por chamada, com limite de saída de 32 mil tokens; se mesmo assim a resposta for cortada, o grupo é dividido ao meio automaticamente (até 1 item por pedido) e os resultados são unidos. O texto do edital vai com cache de prompt, reaproveitado entre os grupos, e cada grupo fica no cache local de leituras. A cotação só para se um único item ainda não couber.
+
 ## 3.6.2 — Cotação com IA lê o edital e o Termo de Referência (2026-12-14)
 
 ### Correção
