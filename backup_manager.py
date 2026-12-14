@@ -173,6 +173,89 @@ def destino_padrao() -> str:
     return database.BACKUP_DIR
 
 
+CABECALHO_SQLITE = b"SQLite format 3\x00"
+
+
+def eh_banco_sqlite(caminho: str) -> bool:
+    try:
+        with open(caminho, "rb") as f:
+            return f.read(16) == CABECALHO_SQLITE
+    except OSError:
+        return False
+
+
+def pastas_de_backup() -> list:
+    """Pastas de backups do programa: a deste computador e "data\\backups"/"backups" ao lado do programa instalado
+    (onde também ficam as cópias simples do banco)."""
+    pastas = [database.BACKUP_DIR]
+    try:
+        from paths import application_dir
+        base = str(application_dir())
+        pastas += [os.path.join(base, "data", "backups"), os.path.join(base, "backups")]
+    except Exception:  # noqa: BLE001
+        pass
+    return pastas
+
+
+def pastas_procura() -> list:
+    """Onde a importação procura backups sozinha: pastas de backups do programa, Área de Trabalho, Downloads,
+    Documentos e a raiz de pendrives/discos (D: a Z:)."""
+    pastas = pastas_de_backup()
+    casa = os.path.expanduser("~")
+    for nome in ("Desktop", "Área de Trabalho", "Downloads", "Documents", "Documentos",
+                 os.path.join("OneDrive", "Desktop"), os.path.join("OneDrive", "Área de Trabalho"),
+                 os.path.join("OneDrive", "Documentos"), os.path.join("OneDrive", "Documents")):
+        pastas.append(os.path.join(casa, nome))
+    if os.name == "nt":
+        import string
+        for letra in string.ascii_uppercase[3:]:
+            pastas.append(f"{letra}:\\")
+    vistas, saida = set(), []
+    for p in pastas:
+        chave = os.path.normcase(os.path.abspath(p))
+        if chave not in vistas:
+            vistas.add(chave)
+            saida.append(p)
+    return saida
+
+
+def localizar_backups(pastas=None, pastas_banco=None, limite: int = 200) -> list:
+    """[{caminho, arquivo, pasta, tamanho, modificado, tipo}] dos pacotes de backup (e cópias do banco .sqlite3/.db
+    nas pastas de backups), mais recentes primeiro. Não entra em subpastas (rápido, também em pendrives)."""
+    pastas_backup = {os.path.normcase(os.path.abspath(p)) for p in (pastas_banco or pastas_de_backup())}
+    achados = []
+    for pasta in (pastas or pastas_procura()):
+        try:
+            if not os.path.isdir(pasta):
+                continue
+            nomes = os.listdir(pasta)
+        except OSError:
+            continue
+        for nome in nomes:
+            ab = os.path.join(pasta, nome)
+            baixo = nome.lower()
+            if eh_arquivo_de_backup(nome):
+                tipo = "Pacote protegido por senha" if baixo.endswith(BC.EXTENSAO) else "Pacote"
+            elif (baixo.endswith((".sqlite3", ".db", ".sqlite"))
+                  and os.path.normcase(os.path.abspath(pasta)) in pastas_backup):
+                tipo = "Cópia do banco"
+            else:
+                continue
+            try:
+                st = os.stat(ab)
+            except OSError:
+                continue
+            if not os.path.isfile(ab):
+                continue
+            achados.append({"caminho": ab, "arquivo": nome, "pasta": pasta, "tamanho": st.st_size,
+                            "modificado": datetime.fromtimestamp(st.st_mtime).strftime(FMT), "tipo": tipo})
+    pacotes = sorted((a for a in achados if a["tipo"] != "Cópia do banco"), key=lambda a: a["modificado"],
+                     reverse=True)
+    copias = sorted((a for a in achados if a["tipo"] == "Cópia do banco"), key=lambda a: a["modificado"],
+                    reverse=True)
+    return (pacotes + copias)[:limite]
+
+
 def pasta_local(chave: str) -> str:
     """Pasta deste computador para cada grupo de arquivos do pacote."""
     if chave == "exportacoes":
@@ -293,7 +376,8 @@ def validar_destino(pasta: str, necessario: int = 0) -> str:
 def copiar_banco(destino: str, origem: str = None) -> int:
     """API de backup do SQLite (consistente com WAL e com o Worker gravando). Confere a cópia (integrity_check),
     remove dela travas e o estado do Worker e devolve a versão do esquema."""
-    o = sqlite3.connect(origem or database.caminho_banco(), timeout=30)
+    o = sqlite3.connect(origem or database.caminho_banco(), timeout=30,
+                        uri=bool(origem and origem.startswith("file:")))
     d = sqlite3.connect(destino)
     try:
         # pages=0: um único passo sobre um instantâneo; em passos menores cada gravação do Worker reinicia a cópia

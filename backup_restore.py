@@ -154,6 +154,8 @@ def preparar(caminho: str, senha: str = None, progresso=None, cancelar=None) -> 
     rep = BM.Reporter(progresso, cancelar)
     if not os.path.isfile(caminho):
         raise ErroRestauracao("Arquivo de backup não encontrado.")
+    if BM.eh_banco_sqlite(caminho):
+        return _preparar_sqlite(caminho, rep)
     cifrado = BC.eh_cifrado(caminho)
     if cifrado and not senha:
         raise BC.ErroSenha("Este backup é protegido por senha. Informe a senha usada na exportação.")
@@ -183,6 +185,42 @@ def preparar(caminho: str, senha: str = None, progresso=None, cancelar=None) -> 
             raise ErroRestauracao(f"O banco de dados do backup está danificado: {ok}")
         rep.etapa("Backup conferido e pronto para importar", 100)
         return p
+    except BaseException:
+        shutil.rmtree(pasta, ignore_errors=True)
+        raise
+
+
+def _preparar_sqlite(caminho: str, rep) -> Pacote:
+    """Cópia simples do banco (.sqlite3/.db, ex.: "Cópia rápida do banco" ou cópia antes de migração): vira um
+    pacote só com o banco, sem arquivos nem credenciais."""
+    from pathlib import Path
+    pasta = tempfile.mkdtemp(prefix=BM.PREFIXO_TMP + "importacao_")
+    try:
+        conteudo = os.path.join(pasta, "conteudo")
+        destino = os.path.join(conteudo, *BM.ARQ_BANCO.split("/"))
+        os.makedirs(os.path.dirname(destino))
+        rep.etapa("Copiando o banco de dados", 10)
+        try:
+            versao = BM.copiar_banco(destino, origem=Path(os.path.abspath(caminho)).as_uri() + "?mode=ro")
+        except (sqlite3.Error, BM.ErroBackup) as exc:
+            raise ErroRestauracao(f"A cópia do banco está danificada ou não é do AtivaLICITEI: {exc}") from None
+        con = sqlite3.connect(f"file:{destino}?mode=ro", uri=True)
+        try:
+            tem_config = con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='configuracoes'"
+                                     ).fetchone()
+        finally:
+            con.close()
+        if not tem_config:
+            raise ErroRestauracao("Este arquivo SQLite não é um banco do AtivaLICITEI.")
+        manifesto = {"formato": BM.FORMATO, "versao_formato": BM.VERSAO_FORMATO, "finalidade": "copia_banco",
+                     "criado_em": datetime.fromtimestamp(os.path.getmtime(caminho)).strftime(BM.FMT),
+                     "versao_app": "", "versao_banco": versao, "computador": "", "credenciais": 0,
+                     "conteudo": BM.resumo_banco(destino),
+                     "arquivos": [{"caminho": BM.ARQ_BANCO, "tamanho": os.path.getsize(destino),
+                                   "sha256": BM.sha256_arquivo(destino)}]}
+        manifesto["total_bytes"] = manifesto["arquivos"][0]["tamanho"]
+        rep.etapa("Cópia do banco conferida e pronta para importar", 100)
+        return Pacote(caminho, conteudo, manifesto, False, None, pasta)
     except BaseException:
         shutil.rmtree(pasta, ignore_errors=True)
         raise
