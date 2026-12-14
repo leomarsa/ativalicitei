@@ -151,6 +151,11 @@ class Base(BaseBanco):
                             "VALUES (?,?,?,?,?,?)", (self.lid, n, desc, q, un, teto))
         self.itens = [dict(r) for r in con.execute("SELECT * FROM itens WHERE licitacao_id=? ORDER BY id", (self.lid,))]
         self.ctx = CC.montar("cotacoes", self.lid, itens=self.itens)
+        import cadastro_cnpj
+        self.consultar_real = cadastro_cnpj.consultar
+        p = mock.patch.object(cadastro_cnpj, "consultar", return_value=None)   # nunca consulta a rede nos testes
+        p.start()
+        self.addCleanup(p.stop)
         for alvo, valor in ((IP, "elegibilidade"), (IP, "registrar"), (CD, "registrar_consumo")):
             p = mock.patch.object(alvo, valor, return_value=None)
             p.start()
@@ -707,7 +712,79 @@ class TestRevisao364(Base):
         self.assertEqual(r["urls_ferramentas"], ["https://loja.exemplo.com.br/x"])
         nomes = [t["name"] for t in enviados[0]["tools"]]
         self.assertEqual(nomes, ["web_search", "web_fetch"])
-        self.assertGreaterEqual(enviados[0]["tools"][0]["max_uses"], 10)
+        self.assertGreaterEqual(enviados[0]["tools"][0]["max_uses"], 8)
+
+
+class TestCadastroCNPJ(Base):
+    """3.6.4: cadastro do vendedor completado pela consulta pública do CNPJ (sem buscas da IA)."""
+    RECEITA = {"razao_social": "LOJA EXEMPLO COMERCIO LTDA", "nome_fantasia": "LOJA EXEMPLO", "cep": "78005000",
+               "descricao_tipo_de_logradouro": "AVENIDA", "logradouro": "GETULIO VARGAS", "numero": "100",
+               "complemento": "", "bairro": "CENTRO", "municipio": "CUIABA", "uf": "MT",
+               "ddd_telefone_1": "6533334444", "email": None, "descricao_situacao_cadastral": "ATIVA"}
+
+    def test_completa_endereco_e_telefone_pela_receita(self):
+        o = oferta()
+        for k in ("razao_social", "cep", "logradouro", "numero", "bairro", "municipio", "uf", "telefone"):
+            o["oferta"]["fornecedor"][k] = ""
+        o["fontes"] = [{"url": "https://loja.exemplo.com.br/caixa"}]        # página cadastral não citada
+        self.assertIsNone(F.avaliar(o)[0])
+        res, nota = F.completar_cadastro(o, lambda c: dict(self.RECEITA))
+        self.assertIn("situação ATIVA", nota)
+        ok, motivo = F.avaliar(res)
+        self.assertEqual(motivo, "")
+        f = ok["fornecedor"]
+        self.assertEqual((f["logradouro"], f["cep"], f["telefone"], f["municipio"]),
+                         ("AVENIDA GETULIO VARGAS", "78005-000", "(65) 3333-4444", "CUIABA"))
+        self.assertEqual(ok["fonte_cadastro"], "https://brasilapi.com.br/api/cnpj/v1/11222333000181")
+
+    def test_cnpj_baixado_ou_inexistente_recusa(self):
+        import cadastro_cnpj as CN
+        res, nota = F.completar_cadastro(oferta(), lambda c: dict(self.RECEITA, descricao_situacao_cadastral="BAIXADA"))
+        self.assertIn("BAIXADA", nota)
+        self.assertIn("CNPJ do vendedor recusado", F.avaliar(res)[1])
+
+        def nao_existe(c):
+            raise CN.CNPJNaoEncontrado("CNPJ 11.222.333/0001-81 não encontrado na Receita")
+        res, nota = F.completar_cadastro(oferta(), nao_existe)
+        self.assertIsNone(F.avaliar(res)[0])
+
+    def test_servico_indisponivel_mantem_dados_da_loja(self):
+        res, nota = F.completar_cadastro(oferta(), lambda c: None)
+        self.assertIn("indisponível", nota)
+        self.assertIsNotNone(F.avaliar(res)[0])
+
+    def test_consulta_http(self):
+        import cadastro_cnpj as CN
+
+        class R:
+            def __init__(self, st, d=None):
+                self.status_code, self._d = st, d
+
+            def json(self):
+                return self._d
+
+        class S:
+            def __init__(self, r):
+                self.r, self.urls = r, []
+
+            def get(self, url, **k):
+                self.urls.append(url)
+                return self.r
+        s = S(R(200, {"razao_social": "X"}))
+        self.assertEqual(self.consultar_real("11.222.333/0001-81", sessao=s)["razao_social"], "X")
+        self.assertEqual(s.urls, ["https://brasilapi.com.br/api/cnpj/v1/11222333000181"])
+        with self.assertRaises(CN.CNPJNaoEncontrado):
+            self.consultar_real(CNPJ, sessao=S(R(404)))
+        self.assertIsNone(self.consultar_real(CNPJ, sessao=S(R(503))))
+
+    def test_ou_similar_nao_e_conflito(self):
+        a = self.itens_ok("TR", 1)[1:]
+        b = self.itens_ok("TR", 2)[1:]
+        b[0]["descricao"] = campo("MICROFONE PROFISSIONAL DINAMICO COM FIO OU SIMILAR DE QUALIDADE NAO INFERIOR", "TR", 2)
+        m = LE.mesclar([{"itens": a}, {"itens": b}])
+        self.assertEqual(m[0]["conflitos"], [])
+        self.assertIn("OU SIMILAR", m[0]["descricao"]["valor"])
+        self.assertFalse(LE.cruzar(self.itens, m)[1]["pendente"])
 
 
 @unittest.skipUnless(os.environ.get("ATIVALICITEI_PDF_TEXTO") and os.environ.get("ATIVALICITEI_PDF_TR_PETI"),

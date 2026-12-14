@@ -58,6 +58,8 @@ def avaliar(resultado):
         return None, ""
     if not isinstance(oferta.get("fornecedor"), dict):
         return None, "oferta sem dados do vendedor"
+    if oferta.get("aderencia") == "recusada_cnpj":
+        return None, "CNPJ do vendedor recusado na consulta pública"
     if oferta.get("aderencia") not in ("comprovada", "pendente"):
         return None, "incompatibilidade técnica comprovada com o edital"
     dados = {k: str(oferta["fornecedor"].get(k) or "").strip() for k in CAMPOS}
@@ -98,6 +100,34 @@ def avaliar(resultado):
     dados.update(nome=dados["nome"].upper(), razao_social=dados["razao_social"].upper(), uf=dados["uf"].upper(),
                  cnpj=f"{cnpj[:2]}.{cnpj[2:5]}.{cnpj[5:8]}/{cnpj[8:12]}-{cnpj[12:]}")
     return dict(valores, fornecedor=dados, preco=format(preco, ".2f"), aderencia=oferta["aderencia"]), ""
+
+
+def completar_cadastro(res, consultar):
+    """Completa o vendedor com a consulta pública do CNPJ (Receita, via BrasilAPI). Devolve (res, nota)."""
+    import cadastro_cnpj as CN
+    oferta = res.get("oferta")
+    if not isinstance(oferta, dict) or not isinstance(oferta.get("fornecedor"), dict):
+        return res, ""
+    cnpj = _digitos(oferta["fornecedor"].get("cnpj"))
+    if len(cnpj) != 14:
+        return res, ""
+    try:
+        dados = consultar(cnpj)
+    except CN.CNPJNaoEncontrado as exc:
+        return dict(res, oferta=dict(oferta, aderencia="recusada_cnpj")), f"{exc}"
+    if not dados:
+        return res, "consulta pública do CNPJ indisponível; cadastro conforme a página da loja"
+    sit = CN.situacao(dados)
+    if sit and sit != "ATIVA":
+        return dict(res, oferta=dict(oferta, aderencia="recusada_cnpj")), f"CNPJ {oferta['fornecedor'].get('cnpj')} com situação {sit} na Receita"
+    url = CN.url_consulta(cnpj)
+    oferta = dict(oferta, fornecedor=CN.completar(oferta["fornecedor"], dados))
+    verificaveis = {f["url"].rstrip("/") for f in res.get("fontes", [])} | {
+        u.rstrip("/") for u in res.get("urls_ferramentas", [])}
+    if str(oferta.get("fonte_cadastro") or "").rstrip("/") not in verificaveis:
+        oferta["fonte_cadastro"] = url
+    res = dict(res, oferta=oferta, urls_ferramentas=list(res.get("urls_ferramentas", [])) + [url])
+    return res, f"cadastro conferido na Receita (situação {sit or 'não informada'})"
 
 
 def marcar_teto(item, oferta):
@@ -235,7 +265,8 @@ def localizar_documentos(ctx, parar, aviso):
 # Orquestração (roda em thread de fundo; eventos vão para a janela de progresso)
 # ==========================================================================
 
-def executar(ctx, evento, parar, autorizar, *, cliente=None, provedor=None, pesquisar=None, documentos=None):
+def executar(ctx, evento, parar, autorizar, *, cliente=None, provedor=None, pesquisar=None, documentos=None,
+             consultar_cnpj=None):
     """evento(tipo, dado): ("etapa", (nome, percentual)), ("linha", texto), ("item", (item, oferta|None, motivo)).
 
     Devolve {"ofertas": [(item, oferta)], "pendentes": {numero: motivo}}. Levanta LE.LeituraInterrompida
@@ -315,6 +346,15 @@ def executar(ctx, evento, parar, autorizar, *, cliente=None, provedor=None, pesq
     checar()
 
     pesquisar = pesquisar or CI.pesquisar_fornecedores_web
+    if consultar_cnpj is None:
+        import cadastro_cnpj as CN
+        consultar_cnpj = CN.consultar
+    cache_cnpj = {}
+
+    def consultar(cnpj):
+        if cnpj not in cache_cnpj:
+            cache_cnpj[cnpj] = consultar_cnpj(cnpj)
+        return cache_cnpj[cnpj]
     ofertas = []
     for n, c in enumerate(verificaveis, 1):
         checar()
@@ -340,6 +380,9 @@ def executar(ctx, evento, parar, autorizar, *, cliente=None, provedor=None, pesq
                 break
             continue
         checar()
+        res, nota = completar_cadastro(res, consultar)
+        if nota:
+            linha(f"Item {item.get('numero_item')} · {nota}.")
         oferta, motivo = avaliar(res)
         aviso = str(res.get("aviso") or "").strip()
         limite = res.get("limite_ferramenta") or []

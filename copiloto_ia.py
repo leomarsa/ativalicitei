@@ -176,8 +176,8 @@ def perguntar(pergunta: str, ctx: CC.Contexto, conversa: list = None, incluir_do
 
 FERRAMENTA_BUSCA = {"type": "web_search_20260318", "name": "web_search", "max_uses": 5}
 #: Cotação com IA: oferta + cadastro do vendedor exigem mais buscas e abrir as páginas (anúncio, "quem somos", CNPJ)
-FERRAMENTA_BUSCA_OFERTA = {"type": "web_search_20260318", "name": "web_search", "max_uses": 12}
-FERRAMENTA_LEITURA = {"type": "web_fetch_20260318", "name": "web_fetch", "max_uses": 6,
+FERRAMENTA_BUSCA_OFERTA = {"type": "web_search_20260318", "name": "web_search", "max_uses": 8}
+FERRAMENTA_LEITURA = {"type": "web_fetch_20260318", "name": "web_fetch", "max_uses": 5,
                       "citations": {"enabled": True}, "max_content_tokens": 12000}
 MAX_RETOMADAS = 8
 
@@ -206,10 +206,12 @@ Enumere os requisitos pendentes em observacoes.
 reais e se o valor se refere ao produto ou ao conjunto pedido. Descarte preço sugerido de fabricante,
 comparador sem vendedor identificado, anúncios sem preço e ofertas de usados quando exigido produto novo.
 Em marketplace, identifique a empresa que vende o produto. Não atribua o preço ou o CNPJ à plataforma.
-4. Pesquise o cadastro da empresa em página institucional ou fonte cadastral pública. Preencha nome,
-razão social, CNPJ, CEP, logradouro, número, bairro, município, UF, telefone, e-mail e site. O complemento
-pode ficar vazio. Confirme que o cadastro pertence ao vendedor da oferta. Nunca complete campos por
-inferência. Se o vendedor estiver incompleto, continue procurando outro antes de concluir o item.
+4. Identifique o CNPJ do vendedor efetivo na própria loja (rodapé, "quem somos", política de privacidade ou
+termos). O AtivaLICITEI consulta esse CNPJ na base pública da Receita e completa sozinho razão social, endereço,
+CEP, município, UF e telefone: NÃO gaste buscas com isso. Você precisa trazer o nome, o CNPJ, o e-mail de contato
+e o site do vendedor, como aparecem na loja (campos que não achar ficam vazios). Em fonte_cadastro use a página
+onde viu o CNPJ. Nunca complete campos por inferência. Sem CNPJ visível, passe para outro vendedor.
+Assim que tiver UMA oferta elegível dentro do teto com CNPJ do vendedor, encerre a pesquisa e responda.
 5. Priorize ofertas compatíveis dentro do teto. Se só houver uma oferta comercial válida acima do teto,
 retorne-a como referência preliminar e destaque "ACIMA DO TETO" em observacoes. Informe frete, tributos,
 disponibilidade e entrega como pendentes quando não comprovados. O preço encontrado é de compra.

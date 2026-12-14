@@ -707,6 +707,10 @@ def mesclar(resultados: list) -> list:
                 if b.get("situacao") in ("legivel", "conferir"):
                     if _rank(b) > _rank(a):
                         atual[c] = b
+                    elif a.get("situacao") == "legivel" == b.get("situacao") and c != "numero" and \
+                            _equivalentes(a.get("valor"), b.get("valor")):
+                        if len(str(b.get("valor") or "")) > len(str(a.get("valor") or "")):
+                            atual[c] = b                  # mesmo texto, com complemento: fica o mais completo
                     elif a.get("situacao") == "legivel" == b.get("situacao") and \
                             _norm(a.get("valor")) != _norm(b.get("valor")) and c != "numero":
                         atual["conflitos"].append(
@@ -723,6 +727,17 @@ def mesclar(resultados: list) -> list:
             if item.get("observacoes"):
                 atual["observacoes"] = " ".join(filter(None, [atual.get("observacoes"), item["observacoes"]]))
     return [por_numero[k] for k in sorted(por_numero, key=int)] + sem_numero
+
+
+_SIMILAR = re.compile(r"\b(ou|e/ou)\s+(similar|equivalente|superior)\b.*$")
+
+
+def _equivalentes(a, b) -> bool:
+    """Mesmo texto, salvo "ou similar/equivalente…" ou um complemento no fim de um deles (não é conflito)."""
+    x, y = _SIMILAR.sub("", _norm(a)).strip(), _SIMILAR.sub("", _norm(b)).strip()
+    if not x or not y:
+        return False
+    return x == y or x.startswith(y) or y.startswith(x)
 
 
 def _rank(c) -> int:
