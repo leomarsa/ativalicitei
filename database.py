@@ -1134,6 +1134,29 @@ MIGRACOES[21] = """
     ALTER TABLE fornecedores ADD COLUMN uf TEXT NOT NULL DEFAULT '';
 """
 
+# v22: Backup e migração (exportar todos os dados para instalar o AtivaLICITEI em outro computador e importar lá).
+# Só o histórico das operações; nenhuma senha ou credencial é registrada aqui.
+MIGRACOES[22] = """
+    CREATE TABLE IF NOT EXISTS backup_historico (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        criado_em      TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        operacao       TEXT NOT NULL DEFAULT 'exportacao',  -- exportacao | importacao
+        arquivo        TEXT NOT NULL DEFAULT '',
+        caminho        TEXT NOT NULL DEFAULT '',
+        tamanho        INTEGER,
+        sha256         TEXT NOT NULL DEFAULT '',
+        versao_app     TEXT NOT NULL DEFAULT '',
+        versao_banco   INTEGER,
+        computador     TEXT NOT NULL DEFAULT '',
+        criptografado  INTEGER NOT NULL DEFAULT 0,
+        credenciais    INTEGER NOT NULL DEFAULT 0,             -- quantidade exportada/importada
+        arquivos       INTEGER,
+        resultado      TEXT NOT NULL DEFAULT 'concluido',      -- concluido | falha | cancelado
+        mensagem       TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS ix_backup_historico_data ON backup_historico(criado_em);
+"""
+
 VERSAO_ATUAL = max(MIGRACOES)
 
 CONFIG_PADRAO = {

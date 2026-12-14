@@ -301,8 +301,10 @@ class App(tk.Tk):
         arq.add_command(label="Importar itens do Excel…", command=self.importar_excel)
         arq.add_command(label="Gerar planilha modelo de importação", command=self.gerar_modelo)
         arq.add_separator()
-        arq.add_command(label="Fazer backup do banco de dados", command=self.backup)
-        arq.add_command(label="Salvar backup como…", command=lambda: self.backup(escolher=True))
+        arq.add_command(label="Backup e migração (exportar / importar)…",
+                        command=lambda: self.configuracoes(aba="backup"))
+        arq.add_command(label="Cópia rápida do banco de dados", command=self.backup)
+        arq.add_command(label="Salvar cópia do banco como…", command=lambda: self.backup(escolher=True))
         arq.add_command(label="Abrir pasta de backups", command=lambda: abrir_no_sistema(database.BACKUP_DIR))
         arq.add_separator()
         arq.add_command(label="Sair", command=self.sair_confirmando)
@@ -343,6 +345,7 @@ class App(tk.Tk):
         cfg.add_command(label="Dashboard (tela inicial)…", command=self.configurar_dashboard)
         cfg.add_command(label="Copiloto IA…", command=lambda: self.copiloto.configurar())
         cfg.add_command(label="Segurança e Credenciais…", command=self.seguranca_credenciais)
+        cfg.add_command(label="Backup e migração…", command=lambda: self.configuracoes(aba="backup"))
         cfg.add_command(label="WhatsApp Connect (Evolution API)…", command=self.abrir_whatsapp)
         cfg.add_command(label="Automações e Worker…", command=self.abrir_automacoes)
         cfg.add_command(label="Agente de IA…", command=self.abrir_agente)
@@ -1682,19 +1685,24 @@ class DialogoPercentuais(E.Dialogo):
             emitente = E.QuadroRolavel(nb)
             ia = E.QuadroRolavel(nb)
             seguranca = E.QuadroRolavel(nb)
+            backup = E.QuadroRolavel(nb)
             nb.add(geral, text="Geral")
             nb.add(emitente, text="Emitente")
             self.form_emitente = logistica.FormEmitente(emitente.interior)
             self.form_emitente.pack(fill="x")
             nb.add(ia, text="Inteligência Artificial")
             nb.add(seguranca, text="Segurança e Credenciais")
+            nb.add(backup, text="Backup e migração")
             corpo = geral.interior
             self.aba_ia = analise_ia.AbaConfigIA(ia.interior)
             self.aba_ia.pack(fill="x")
             import credenciais_ui
             aba_credenciais = credenciais_ui.AbaCredenciais(seguranca.interior)
             aba_credenciais.pack(fill="x")
-            nb.select({"emitente": emitente, "ia": ia, "seguranca": seguranca}.get(aba, geral))
+            import backup_ui
+            self.aba_backup = backup_ui.AbaBackup(backup.interior, app=master)
+            self.aba_backup.pack(fill="x")
+            nb.select({"emitente": emitente, "ia": ia, "seguranca": seguranca, "backup": backup}.get(aba, geral))
         corpo.columnconfigure(1, weight=1)
         ttk.Label(corpo, text=titulo if aplicar_em else "Percentuais padrão",
                   style="Titulo.TLabel").grid(row=0, column=0, columnspan=2, sticky="w")
@@ -1738,6 +1746,7 @@ class DialogoPercentuais(E.Dialogo):
                 str(emitente): (self.form_emitente.salvar, ""),
                 str(ia): (self.aba_ia.salvar, "As ações dos provedores são gravadas na hora."),
                 str(seguranca): (aba_credenciais.carregar, "As ações de credenciais são gravadas na hora."),
+                str(backup): (self.aba_backup.carregar, "Exportar e importar são feitos pelos botões desta aba."),
             }
 
             def atualizar_rodape(_=None):
