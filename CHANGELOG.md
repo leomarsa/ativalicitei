@@ -59,6 +59,11 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
 - Logo do menu lateral centralizada e 50% maior (redimensionada com Pillow, sem serrilhado).
 - A pontuação de compatibilidade do Radar usa o texto e também os nomes e termos de busca das fichas **ativas**; já funciona quando só há fichas cadastradas.
 
+## Em desenvolvimento — correções
+
+- **Mapa de cotação**: digitar o preço na tabela com *Replicar em idênticos* ligado não dá mais erro quando um item idêntico ainda está vazio. O idêntico vazio recebe o preço junto com o fornecedor do item editado (antes, o item editado era gravado, o idêntico recusado com "Informe o fornecedor" e o campo ficava preso).
+- Testes: as 2 falhas antigas foram corrigidas. `test_sobre` agora compara a versão do banco com a última migração (estava fixa em 18) e `test_interface_v30` segue o fluxo atual, em que o fornecedor vem do Portfólio e só o preço é editável na tabela.
+
 ## 3.5.0 — Mapa de cotação em páginas e Copiloto no menu (2026-12-13)
 
 - **Nova navegação do Mapa de cotação em três níveis**, com trilha clicável *Licitações › Licitação › Item* e Alt+← para voltar:
