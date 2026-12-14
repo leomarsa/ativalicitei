@@ -315,7 +315,8 @@ class TestLeituraClaude(Base):
         r = LE.extrair([d], self.itens, Provedor(), cliente, autorizar=lambda l: self.fail("não há PDF a enviar"))
         conteudo = cliente.pedidos[0]["messages"][0]["content"]
         self.assertFalse(any(b["type"] == "document" for b in conteudo))
-        self.assertIn("[ARQUIVO: Edital | PÁGINA ORIGINAL: 1]", conteudo[1]["text"])
+        self.assertIn("[ARQUIVO: Edital | PÁGINA ORIGINAL: 1]", conteudo[0]["text"])
+        self.assertEqual(conteudo[0]["cache_control"], {"type": "ephemeral"})
         self.assertEqual(len(r["itens"]), 2)
 
     def test_esquema_sem_tipos_uniao(self):
@@ -351,6 +352,43 @@ class TestLeituraClaude(Base):
             LE.extrair([d], self.itens, Provedor(), ClienteFalso([BadRequestError()]), autorizar=lambda l: True)
         self.assertIn("extração pelo Claude indisponível", str(e.exception))
         self.assertIn("HTTP 400", str(e.exception))
+
+    def test_resposta_cortada_divide_os_itens(self):
+        """Erro real (3.6.2): "resposta interrompida pelo limite de tokens" com 10 itens num só pedido."""
+        c = self.caminho("edital.pdf")
+        pdf_texto(c, ["ITEM 1 CAIXA DE SOM ATIVA 300W", "ITEM 2 MICROFONE"])
+        d = LE.ler_local("Edital", c, usar_ocr=False)
+        ok = self.itens_ok("Edital", 1)
+        cliente = ClienteFalso([Mensagem('{"itens": [', stop="max_tokens"), resposta(ok[:1]), resposta(ok[1:])])
+        avisos = []
+        r = LE.extrair([d], self.itens, Provedor(), cliente, autorizar=lambda l: True, aviso=avisos.append)
+        self.assertEqual(len(cliente.pedidos), 3)
+        pedidos = [" ".join(b.get("text", "") for b in p["messages"][0]["content"]) for p in cliente.pedidos]
+        self.assertIn("SOMENTE os itens de número 1, 2", pedidos[0])
+        self.assertIn("SOMENTE os itens de número 1.", pedidos[1])
+        self.assertIn("SOMENTE os itens de número 2.", pedidos[2])
+        self.assertEqual([i["numero"]["valor"] for i in r["itens"]], ["1", "2"])
+        self.assertTrue(any("dividindo" in a for a in avisos))
+        self.assertGreaterEqual(cliente.pedidos[0]["max_tokens"], 32000)
+
+    def test_itens_em_grupos(self):
+        c = self.caminho("edital.pdf")
+        pdf_texto(c, ["ITEM 1 CAIXA DE SOM ATIVA 300W", "ITEM 2 MICROFONE"])
+        d = LE.ler_local("Edital", c, usar_ocr=False)
+        cliente = ClienteFalso([resposta(self.itens_ok("Edital", 1))])
+        with mock.patch.object(LE, "ITENS_POR_PEDIDO", 1):
+            LE.extrair([d], self.itens, Provedor(), cliente, autorizar=lambda l: True)
+        self.assertEqual(len(cliente.pedidos), 2)
+
+    def test_um_item_ainda_cortado_interrompe(self):
+        c = self.caminho("edital.pdf")
+        pdf_texto(c, ["ITEM 1 CAIXA DE SOM ATIVA 300W"])
+        d = LE.ler_local("Edital", c, usar_ocr=False)
+        cliente = ClienteFalso([Mensagem("{", stop="max_tokens")])
+        with self.assertRaises(LE.LeituraInterrompida) as e:
+            LE.extrair([d], self.itens, Provedor(), cliente, autorizar=lambda l: True)
+        self.assertIn("cortada pelo limite de tokens", str(e.exception))
+        self.assertEqual(len(cliente.pedidos), 2)                 # [1,2] cortado → [1] cortado → interrompe
 
     def test_limite_de_tokens_do_copiloto(self):
         d = self.doc_digitalizado()
