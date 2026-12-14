@@ -3,21 +3,7 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
-## Próxima versão — Backup e migração, IA com memória do portfólio e Copiloto interativo
-
-- **Nova aba Configurações › Backup e migração** (também em *Arquivo* e no menu Configurações) para instalar o AtivaLICITEI em outro computador com tudo o que já existe.
-- **Exportar**: um único arquivo com o banco inteiro (licitações, itens, cotações, fornecedores, portfólio, despesas, logística, Radar, automações, WhatsApp, Copiloto e todas as configurações), relatórios exportados e documentos do Radar, com manifesto e SHA-256 de cada arquivo, conferido antes de ser publicado.
-- **Senha (recomendado)**: protege o arquivo inteiro com AES-256-GCM e leva as credenciais (chaves de API) cifradas; sem senha elas ficam de fora. Nunca há credencial em texto puro.
-- **Importar**: confere a senha e a integridade numa pasta temporária, mostra origem, versão e resumo do conteúdo, para o Worker, guarda uma cópia do banco atual, descarta o cofre do outro computador (DPAPI), grava o banco numa transação do SQLite, corrige os caminhos dos documentos do Radar, re-cifra as credenciais com a chave do computador novo e reinicia o programa. Qualquer falha recoloca os dados anteriores.
-- *Só verificar um backup* confere um arquivo sem alterar nada; histórico de exportações e importações na própria aba.
-- Bloqueia backup de banco mais novo que o programa; banco mais antigo é migrado ao reiniciar.
-- Banco: migração **22** (`backup_historico`). Novos módulos `backup_manager.py`, `backup_restore.py`, `backup_crypto.py` e `backup_ui.py` (reaproveitados da Central de Backup do PR 1). Documentação em `docs/BACKUP.md`.
-
-- **Todas as IAs passam a conhecer o portfólio da empresa pelas duas fontes**: o texto *Portfólio da empresa* (Agente de IA / Radar) e as fichas de produtos e serviços da janela Portfólio. O bloco entra nas instruções permanentes de todos os provedores (análise do Radar, viabilidade, Dashboard, Agente do WhatsApp e Copiloto).
-- Preços, custos, impostos e fornecedores **não** são enviados: a IA sabe o que a empresa oferece, não quanto custa. Fichas em rascunho aparecem marcadas como tal.
-- A análise de uma licitação no Radar e no WhatsApp recebe o texto do portfólio e as fichas que combinam com o objeto e os itens.
-- Logo do menu lateral centralizada e 50% maior (redimensionada com Pillow, sem serrilhado).
-- A pontuação de compatibilidade do Radar usa o texto e também os nomes e termos de busca das fichas **ativas**; já funciona quando só há fichas cadastradas.
+## Próxima versão — Copiloto interativo
 
 - **Copiloto interativo**: acompanha as telas abertas (registro só neste computador, sem conteúdo digitado nem dados das licitações) e pergunta no momento certo, com botões no balão:
   - passou por várias telas em pouco tempo: *"Está procurando alguma função?"* → abre a conversa com as telas recentes e pede o objetivo;
@@ -28,6 +14,30 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
   - *Configurações › Copiloto IA*: "Observar as telas que abro…" (liga/desliga) e "Apagar registro de navegação". Novo módulo `copiloto_observador.py` (sem tkinter); sem mudança no banco (config `copiloto_uso`).
 - Correção: fechar o sistema com o Portfólio aberto não mostra mais erro.
 
+## 3.6.0 — Backup e migração; IA com memória do portfólio (2026-12-14)
+
+### Backup e migração
+
+- **Nova aba Configurações › Backup e migração** (também em *Arquivo* e no menu Configurações) para instalar o AtivaLICITEI em outro computador com tudo o que já existe.
+- **Exportar**: um único arquivo com o banco inteiro (licitações, itens, cotações, fornecedores, portfólio, despesas, logística, Radar, automações, WhatsApp, Copiloto e todas as configurações), relatórios exportados e documentos do Radar, com manifesto e SHA-256 de cada arquivo, conferido antes de ser publicado.
+- **Senha (recomendado)**: protege o arquivo inteiro com AES-256-GCM e leva as credenciais (chaves de API) cifradas; sem senha elas ficam de fora. Nunca há credencial em texto puro.
+- **Importar**: confere a senha e a integridade numa pasta temporária, mostra origem, versão e resumo do conteúdo, para o Worker, guarda uma cópia do banco atual, descarta o cofre do outro computador (DPAPI), grava o banco numa transação do SQLite, corrige os caminhos dos documentos do Radar, re-cifra as credenciais com a chave do computador novo e reinicia o programa. Qualquer falha recoloca os dados anteriores.
+- *Só verificar um backup* confere um arquivo sem alterar nada; histórico de exportações e importações na própria aba.
+- A importação **lista sozinha os backups encontrados** na pasta de backups do computador, nas pastas `data\backups`/`backups` ao lado do programa instalado, na Área de Trabalho, Downloads, Documentos (também do OneDrive) e na raiz de pendrives e discos (D: a Z:); *Procurar arquivo…* continua disponível.
+- Também importa **cópias simples do banco** (`.sqlite3`/`.db`, como as de *Cópia rápida do banco* e as automáticas antes de migração), sem arquivos nem credenciais.
+- Correção: ao reiniciar depois de importar, eventos pendentes da janela (Copiloto, menu lateral, Configurações) não abrem mais várias janelas "Erro inesperado: bad window path name".
+- Correção: a importação falhava com "PermissionError [WinError 5] Acesso negado" ao substituir um documento do Radar já existente (bloqueado por antivírus/indexador ou somente leitura). Agora arquivos iguais são mantidos, a substituição tenta de novo e tira o "somente leitura", e um documento que continua em uso fica como estava, com aviso, sem impedir a importação dos dados.
+- Bloqueia backup de banco mais novo que o programa; banco mais antigo é migrado ao reiniciar.
+- Banco: migração **22** (`backup_historico`). Novos módulos `backup_manager.py`, `backup_restore.py`, `backup_crypto.py` e `backup_ui.py` (reaproveitados da Central de Backup do PR 1). Documentação em `docs/BACKUP.md`.
+- Correção: fechar uma janela própria (ex.: *Percentuais*) enquanto o balão de dica do Copiloto estava por cima dela fazia aparecer "Erro inesperado — bad window path name" ao trocar de tela ou abrir *Configurações*. O balão some junto com a janela e o Copiloto descarta a referência antes de reposicioná-lo.
+
+### IA com memória do portfólio
+
+- **Todas as IAs passam a conhecer o portfólio da empresa pelas duas fontes**: o texto *Portfólio da empresa* (Agente de IA / Radar) e as fichas de produtos e serviços da janela Portfólio. O bloco entra nas instruções permanentes de todos os provedores (análise do Radar, viabilidade, Dashboard, Agente do WhatsApp e Copiloto).
+- Preços, custos, impostos e fornecedores **não** são enviados: a IA sabe o que a empresa oferece, não quanto custa. Fichas em rascunho aparecem marcadas como tal.
+- A análise de uma licitação no Radar e no WhatsApp recebe o texto do portfólio e as fichas que combinam com o objeto e os itens.
+- Logo do menu lateral centralizada e 50% maior (redimensionada com Pillow, sem serrilhado).
+- A pontuação de compatibilidade do Radar usa o texto e também os nomes e termos de busca das fichas **ativas**; já funciona quando só há fichas cadastradas.
 
 ## 3.5.0 — Mapa de cotação em páginas e Copiloto no menu (2026-12-13)
 

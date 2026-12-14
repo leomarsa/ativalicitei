@@ -462,8 +462,21 @@ class Copiloto:
         self._posicionar_balao()
         self._balao_id = self.app.after(segundos * 1000, self._fechar_balao)
 
+    def _balao_vivo(self) -> bool:
+        """True se o balão ainda existe. Aberto sobre uma janela própria (ex.: Percentuais), ele morre
+        junto com ela; aí só descartamos a referência para não usar um widget já destruído."""
+        if self._balao is None:
+            return False
+        try:
+            if self._balao.winfo_exists():
+                return True
+        except tk.TclError:
+            pass
+        self._fechar_balao()
+        return False
+
     def _posicionar_balao(self):
-        if self._balao is None or not self.avatar.winfo_ismapped():
+        if not self._balao_vivo() or not self.avatar.winfo_ismapped():
             return
         self._balao.update_idletasks()
         bw, bh = self._balao.winfo_reqwidth(), self._balao.winfo_reqheight()

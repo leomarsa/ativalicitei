@@ -245,6 +245,22 @@ class TestCopilotoUI(BaseBanco):
         self.girar()
         self.assertTrue(cop.avatar.winfo_ismapped())
 
+    def test_balao_sobre_janela_fechada_sem_erro(self):
+        """Regressão: o balão aberto sobre uma janela própria (ex.: Percentuais) morre junto com ela; o
+        reposicionamento seguinte (troca de tela, redimensionar) não pode usar o widget destruído."""
+        app, cop = self.app, self.app.copiloto
+        app._mostrar_mapa(); self.girar()
+        self.assertTrue(cop.avatar.winfo_ismapped())
+        janela = tk.Toplevel(app)
+        janela.geometry("300x200+100+100"); self.girar()
+        cop.mostrar_balao("Dica de teste")
+        self.assertIsNotNone(cop._balao_top)
+        janela.destroy(); self.girar()               # fechada sem avisar o Copiloto
+        cop._posicionar_avatar()                     # antes: TclError "bad window path name"
+        cop.contexto_mudou("cotacoes"); self.girar()
+        self.assertIsNone(cop._balao)
+        self.assertIsNone(cop._balao_top)
+
 
 if __name__ == "__main__":
     unittest.main()

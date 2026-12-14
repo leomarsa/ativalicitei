@@ -211,6 +211,58 @@ class TestMigracao(Base):
         self.assertEqual(config("empresa"), "Empresa de Teste Ltda")
         self.assertEqual(C.obter("openai"), FICTICIA)
 
+    def test_importar_duas_vezes_e_documento_em_uso(self):
+        """Arquivos iguais já presentes são mantidos; um documento bloqueado pelo Windows (WinError 5) não impede a
+        importação: fica como estava e vira aviso."""
+        self.popular()
+        r = BM.exportar(self.destino)
+        self.novo_computador()
+        for _ in range(2):                              # importação repetida não regrava os mesmos arquivos
+            p = BR.preparar(r["caminho"])
+            res = BR.importar(p)
+            BR.descartar(p)
+            self.assertEqual(res["resultado"], "concluido")
+        self.assertEqual(res["arquivos"], 0)
+        doc = os.path.join(database.BASE_DIR, "documentos_radar", "123", "edital.pdf")
+        with open(doc, "wb") as f:
+            f.write(b"versao local diferente")
+        gravar_config("empresa", "Outra")
+        orig = BR._substituir
+
+        def bloqueado(tmp, alvo, **kw):
+            if alvo.endswith("edital.pdf"):
+                raise PermissionError(5, "Acesso negado")
+            return orig(tmp, alvo, **kw)
+        p = BR.preparar(r["caminho"])
+        with mock.patch.object(BR, "_substituir", side_effect=bloqueado):
+            res = BR.importar(p)
+        BR.descartar(p)
+        self.assertEqual(res["resultado"], "concluido")
+        self.assertTrue(any("em uso" in a for a in res["avisos"]))
+        self.assertEqual(config("empresa"), "Empresa de Teste Ltda")
+        with open(doc, "rb") as f:
+            self.assertEqual(f.read(), b"versao local diferente")
+        self.assertFalse(os.path.exists(doc + ".importando"))
+
+    def test_substituir_tenta_de_novo(self):
+        alvo = os.path.join(self.destino, "a.txt")
+        tmp = alvo + ".importando"
+        for caminho, txt in ((alvo, "velho"), (tmp, "novo")):
+            with open(caminho, "w") as f:
+                f.write(txt)
+        os.chmod(alvo, 0o444)                           # somente leitura
+        real, falhas = os.replace, []
+
+        def replace(a, b):
+            if not falhas:
+                falhas.append(1)
+                raise PermissionError(5, "Acesso negado")
+            return real(a, b)
+        with mock.patch.object(BR.os, "replace", side_effect=replace):
+            BR._substituir(tmp, alvo, espera_s=0)
+        with open(alvo) as f:
+            self.assertEqual(f.read(), "novo")
+
     def test_falha_depois_do_ponto_sem_retorno_reverte(self):
         self.popular()
         r = BM.exportar(self.destino)
@@ -237,6 +289,46 @@ class TestMigracao(Base):
             self.assertEqual(config("empresa"), "Intocada")
         finally:
             BR.descartar(p)
+
+
+class TestLocalizarEArquivoSqlite(Base):
+    def test_localiza_pacotes_e_copias_do_banco(self):
+        outra = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, outra, True)
+        r = BM.exportar(outra)
+        os.makedirs(database.BACKUP_DIR, exist_ok=True)
+        copia = os.path.join(database.BACKUP_DIR, "backup_20261213_100712.sqlite3")
+        BM.copiar_banco(copia)
+        with open(os.path.join(outra, "nada.sqlite3"), "wb") as f:      # fora da pasta de backups: ignorado
+            f.write(b"x")
+        achados = BM.localizar_backups([database.BACKUP_DIR, os.path.join(self.dir, "nao_existe"), outra,
+                                        os.path.join(outra, "nao_existe")])
+        self.assertEqual([a["arquivo"] for a in achados], [r["arquivo"], os.path.basename(copia)])
+        self.assertEqual(achados[0]["tipo"], "Pacote")
+        self.assertEqual(achados[1]["tipo"], "Cópia do banco")
+        self.assertIn(database.BACKUP_DIR, BM.pastas_procura())
+
+    def test_importa_copia_simples_do_banco(self):
+        self.popular()
+        copia = os.path.join(self.destino, "backup_20261213_100712.sqlite3")
+        BM.copiar_banco(copia)
+        self.novo_computador()
+        p = BR.preparar(copia)
+        self.assertEqual(BR.informacoes(p)["versao_banco"], database.VERSAO_ATUAL)
+        res = BR.importar(p)
+        BR.descartar(p)
+        self.assertEqual(res["resultado"], "concluido")
+        self.assertEqual(config("empresa"), "Empresa de Teste Ltda")
+        self.assertIsNone(C.obter("openai"))                     # cofre do outro computador descartado
+
+    def test_sqlite_que_nao_e_do_ativalicitei(self):
+        alheio = os.path.join(self.destino, "outro.db")
+        c = sqlite3.connect(alheio)
+        c.execute("CREATE TABLE x (a)")
+        c.commit()
+        c.close()
+        with self.assertRaises(BR.ErroRestauracao):
+            BR.preparar(alheio)
 
 
 class TestExtracaoSegura(Base):
@@ -302,6 +394,12 @@ class TestBancoDoPacote(Base):
             c.close()
 
 
+try:
+    import tkinter as tk
+except ImportError:  # pragma: no cover
+    tk = None
+
+
 class TestReinicio(unittest.TestCase):
     def test_comando_de_reinicio(self):
         import importlib
@@ -315,6 +413,27 @@ class TestReinicio(unittest.TestCase):
             backup_ui.reiniciar_programa(app, popen=lambda cmd, **kw: chamadas.append((cmd, kw)))
         self.assertTrue(chamadas[0][0][-1].endswith("main.py"))
         app.destroy.assert_called_once()
+        app.withdraw.assert_called_once()
+        self.assertIsNone(app.report_callback_exception(Exception, Exception("x"), None))   # erros silenciados
+
+    def test_reinicio_sem_janelas_de_erro_com_eventos_pendentes(self):
+        """Eventos que chegam a widgets destruídos durante o reinício não abrem "Erro inesperado"."""
+        try:
+            import backup_ui
+            raiz = tk.Tk()
+        except Exception as exc:  # noqa: BLE001
+            self.skipTest(str(exc))
+        erros = []
+        raiz.report_callback_exception = lambda *a: erros.append(a)
+        filho = tk.Frame(raiz)
+        filho.pack()
+
+        def ao_destruir(_):
+            filho.winfo_y()                     # widget já destruído: TclError como no Copiloto
+        raiz.bind("<Destroy>", ao_destruir, add="+")
+        with mock.patch.object(database, "fechar"):
+            backup_ui.reiniciar_programa(raiz, popen=lambda *a, **k: None)
+        self.assertEqual(erros, [])
         with mock.patch.object(sys, "frozen", True, create=True):
             self.assertEqual(backup_ui.comando_reinicio(), [sys.executable])
 
@@ -385,6 +504,15 @@ class TestTelaBackup(Base):
         self.assertEqual(aba.v_senha.get(), "")                       # senha não fica na tela
         self.assertEqual(len(aba.tv.get_children()), 1)
         arquivo = os.path.join(self.destino, os.listdir(self.destino)[0])
+        with mock.patch.object(BM, "pastas_procura", return_value=[self.destino]):
+            aba.procurar_backups()
+            for _ in range(100):
+                self.raiz.update()
+                if aba.achados:
+                    break
+                import time
+                time.sleep(0.02)
+        self.assertEqual(list(aba.achados.values()), [arquivo])
         aba.importar(arquivo, senha=SENHA, so_verificar=True)
         self.esperar(aba)
         self.assertIn("íntegro", self.msgs[-1][1] if isinstance(self.msgs[-1][1], str) else "")

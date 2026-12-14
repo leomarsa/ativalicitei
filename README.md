@@ -19,6 +19,10 @@
 **Quer apenas usar o AtivaLICITEI?** Veja como [baixar o instalador para Windows](#instalação-windows).
 
 
+## Novidades da 3.6.0
+
+Nova aba **Configurações › Backup e migração**: exporta um único arquivo (protegido por senha, com AES-256-GCM) com o banco, todas as configurações, credenciais, relatórios e documentos do Radar, e importa tudo em outro computador, com conferência de integridade e volta automática em caso de falha. As IAs passam a conhecer o portfólio da empresa (texto e fichas). Veja [Backup e migração](docs/BACKUP.md).
+
 ## Novidades da 3.5.0
 
 O Mapa de cotação agora é navegado em páginas (*Licitações › Itens › Item*). O Copiloto fica fixo no menu lateral, com o avatar animado, e mostra uma dica de uso a cada tela aberta; a conversa abre do lado direito. O Portfólio ganhou o catálogo de serviços próprios da Ativa. Veja o [histórico de versões](CHANGELOG.md).
