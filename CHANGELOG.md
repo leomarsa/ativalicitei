@@ -3,6 +3,10 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
+## Próxima versão
+
+- Correção: fechar uma janela própria (ex.: *Percentuais*) enquanto o balão de dica do Copiloto estava por cima dela fazia aparecer "Erro inesperado — bad window path name" ao trocar de tela ou abrir *Configurações*. O balão some junto com a janela e o Copiloto descarta a referência antes de reposicioná-lo.
+
 ## 3.5.0 — Mapa de cotação em páginas e Copiloto no menu (2026-12-13)
 
 - **Nova navegação do Mapa de cotação em três níveis**, com trilha clicável *Licitações › Licitação › Item* e Alt+← para voltar:
