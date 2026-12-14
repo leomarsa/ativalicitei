@@ -37,7 +37,7 @@ import mapa_lista_ui  # noqa: E402
 import relatorios  # noqa: E402
 from calculos import ErroValor, ZERO, de_db, fmt_moeda, fmt_pct, fmt_qtd, para_campo, resumir_licitacao  # noqa: E402
 
-VERSAO = "3.6.1"
+VERSAO = "3.6.2"
 LOG = os.path.join(BASE_DIR, "logs", "erros.log")
 
 # Ícones (fonte Segoe MDL2 Assets do Windows; símbolos simples como alternativa)

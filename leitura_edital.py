@@ -29,7 +29,7 @@ from importlib.util import find_spec
 from typing import Callable, Optional
 
 #: versão do prompt/esquema; muda a chave do cache de leituras
-VERSAO_EXTRACAO = "1"
+VERSAO_EXTRACAO = "2"
 #: partes enviadas ao Claude (a API aceita até 100 páginas por pedido com janela < 1M tokens; usamos menos para
 #: caber com folga no contexto e no tempo de resposta)
 MAX_PAGINAS_PARTE = 20
@@ -50,8 +50,8 @@ entrega e local de entrega.
 Regras:
 1. Copie os dados do documento; não invente, não complete por inferência e não use conhecimento externo.
 2. Cada informação leva "arquivo" (exatamente como recebido) e "pagina" (número ORIGINAL da página no arquivo,
-   conforme a indicação que acompanha cada trecho ou PDF). Sem página identificável, use null.
-3. Informação que não aparece: valor null e situacao "ausente". Informação ilegível, cortada ou duvidosa: valor null
+   conforme a indicação que acompanha cada trecho ou PDF). Sem arquivo ou página identificável, use "" e 0.
+3. Informação que não aparece: valor "" e situacao "ausente". Informação ilegível, cortada ou duvidosa: valor ""
    (ou o trecho legível) e situacao "pendente". Somente o que foi lido com segurança fica "legivel".
 4. Requisito obrigatório é o que o documento exige (deve, deverá, mínimo, obrigatório, no mínimo, compatível com).
    Marque "obrigatorio": false só para características descritas como desejáveis ou exemplificativas.
@@ -62,10 +62,10 @@ Regras:
 
 def _campo():
     return {"type": "object", "additionalProperties": False,
-            "properties": {"valor": {"type": ["string", "null"]},
+            "properties": {"valor": {"type": "string"},
                            "situacao": {"type": "string", "enum": ["legivel", "ausente", "pendente"]},
-                           "arquivo": {"type": ["string", "null"]},
-                           "pagina": {"type": ["integer", "null"]}},
+                           "arquivo": {"type": "string"},
+                           "pagina": {"type": "integer"}},
             "required": ["valor", "situacao", "arquivo", "pagina"]}
 
 
@@ -74,7 +74,7 @@ def _lista_requisitos():
         "type": "object", "additionalProperties": False,
         "properties": {"texto": {"type": "string"}, "obrigatorio": {"type": "boolean"},
                        "situacao": {"type": "string", "enum": ["legivel", "pendente"]},
-                       "arquivo": {"type": ["string", "null"]}, "pagina": {"type": ["integer", "null"]}},
+                       "arquivo": {"type": "string"}, "pagina": {"type": "integer"}},
         "required": ["texto", "obrigatorio", "situacao", "arquivo", "pagina"]}}
 
 
@@ -97,6 +97,17 @@ ESQUEMA_EXTRACAO = {
             "required": ["arquivo", "pagina"]}},
         "observacoes": {"type": "string"}},
     "required": ["itens", "paginas_ilegiveis", "observacoes"]}
+
+
+def tipos_uniao(esquema) -> int:
+    """Quantidade de parâmetros com união de tipos (lista em "type" ou anyOf/oneOf). A API recusa esquemas com
+    muitas uniões (HTTP 400: "too many parameters with union types"); o esquema da extração não usa nenhuma."""
+    if isinstance(esquema, dict):
+        proprio = int(isinstance(esquema.get("type"), list) or "anyOf" in esquema or "oneOf" in esquema)
+        return proprio + sum(tipos_uniao(v) for v in esquema.values())
+    if isinstance(esquema, list):
+        return sum(tipos_uniao(v) for v in esquema)
+    return 0
 
 
 # ==========================================================================
@@ -375,7 +386,8 @@ def normalizar(d: dict, lote: Lote, totais: dict) -> dict:
         item = {"observacoes": _txt(bruto.get("observacoes")) or ""}
         for c in CAMPOS_ESCALARES:
             v = bruto.get(c) if isinstance(bruto.get(c), dict) else {}
-            situacao = v.get("situacao") if v.get("situacao") in ("legivel", "ausente", "pendente") else "pendente"
+            situacao = str(v.get("situacao") or "").strip().lower()       # enum pode vir com outra caixa
+            situacao = situacao if situacao in ("legivel", "ausente", "pendente") else "pendente"
             valor = _txt(v.get("valor"))
             arquivo, pagina = _pagina_valida(lote, v.get("arquivo"), v.get("pagina"), totais)
             if situacao == "legivel" and (valor is None or pagina is None):
@@ -389,7 +401,8 @@ def normalizar(d: dict, lote: Lote, totais: dict) -> dict:
                 if not isinstance(r, dict) or not _txt(r.get("texto")):
                     continue
                 arquivo, pagina = _pagina_valida(lote, r.get("arquivo"), r.get("pagina"), totais)
-                situacao = r.get("situacao") if r.get("situacao") in ("legivel", "pendente") else "pendente"
+                situacao = str(r.get("situacao") or "").strip().lower()
+                situacao = situacao if situacao in ("legivel", "pendente") else "pendente"
                 if pagina is None:
                     situacao = "pendente"
                 lista.append({"texto": _txt(r["texto"])[:600], "obrigatorio": r.get("obrigatorio") is not False,
@@ -444,7 +457,8 @@ def _chamar(cliente, p, lote: Lote, itens_lic, lic_id=None) -> dict:
     except Exception as exc:  # noqa: BLE001 - exceções do SDK/httpx
         erro = IP._erro_anthropic(exc)
         IP.registrar(lic_id, p, {}, False, f"cotacao_leitura: {erro}", int((time.monotonic() - t0) * 1000))
-        raise LeituraInterrompida(f"{lote.descricao()}: leitura pelo Claude indisponível ({erro}).",
+        raise LeituraInterrompida(f"{lote.descricao()}: {'leitura' if lote.pdf is not None else 'extração'} pelo "
+                                  f"Claude indisponível ({erro}).",
                                   lote.arquivos) from None
     u = getattr(msg, "usage", None)
     entrada = sum(int(getattr(u, k, 0) or 0) for k in
