@@ -425,7 +425,7 @@ class App(tk.Tk):
         ttk.Button(acoes, text="Logística", command=self.abrir_logistica).pack(side="left", padx=(0, 4))
         ttk.Button(acoes, text="Analisar licitação", command=lambda: self.abrir_analise("diagnostico")).pack(side="left", padx=(0, 4))
         ttk.Button(acoes, text="Relatório estratégico", command=lambda: self.abrir_analise("estrategia")).pack(side="left")
-        ttk.Button(acoes, text="✦ Analisar com IA", style="Accent.TButton", command=lambda: self.abrir_analise("diagnostico", com_chatgpt=True)).pack(side="right")
+        ttk.Button(acoes, text="Cotação com IA", style="Accent.TButton", command=self.abrir_cotacao_ia).pack(side="right")
         self._montar_tabela(pg).grid(row=4, column=0, sticky="nsew")
 
         # ---- página 3: item em tela cheia
@@ -1421,6 +1421,14 @@ class App(tk.Tk):
         self._marcar_nav("config")
         despesas.JanelaTiposDespesa(self, ao_alterar=self._despesas_alteradas)
         self.after(300, lambda: self._marcar_nav("cotacoes"))
+
+    def abrir_cotacao_ia(self):
+        if not self._exige_licitacao() or not self._confirmar_descarte():
+            return
+        import cotacao_ia
+        import copiloto_contexto as CC
+        ctx = CC.montar("cotacoes", self.lic_id, itens=self.itens)
+        cotacao_ia.abrir(self, ctx, self.recarregar_itens)
 
     def abrir_analise(self, aba="diagnostico", com_chatgpt=False):
         if not self._confirmar_descarte():
