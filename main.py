@@ -1161,7 +1161,16 @@ class App(tk.Tk):
 
         self._marcar_nav("fornecedores")   # Copiloto: dica da tela do Portfólio
         janela = portfolio_ui.JanelaPortfolio(self, ao_alterar=self.recarregar_itens)
-        janela.bind("<Destroy>", lambda e: self._marcar_nav("cotacoes") if e.widget is janela else None)
+        janela.bind("<Destroy>", lambda e: self._ao_fechar_janela_tela(e, janela))
+
+    def _ao_fechar_janela_tela(self, evento, janela):
+        """Janela de tela fechada: volta a marcação do menu (ignora quando o app inteiro está fechando)."""
+        if evento.widget is not janela:
+            return
+        try:
+            self._marcar_nav("cotacoes")
+        except tk.TclError:
+            pass
 
     def abrir_fornecedores(self):
         fornecedores.JanelaFornecedores(self, ao_alterar=lambda: self.recarregar_itens())

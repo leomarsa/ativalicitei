@@ -74,6 +74,7 @@ class Contexto:
     prazo_propostas: str = ""
     alteracoes_nao_salvas: bool = False
     memoria: list = field(default_factory=list)
+    navegacao: list = field(default_factory=list)   # últimas telas abertas (copiloto_observador, só local)
 
     @property
     def rotulo_modulo(self) -> str:
@@ -376,6 +377,7 @@ def para_ia(ctx: Contexto, incluir_documentos: bool = False, max_chars_docs: int
     Documentos e descrições vão marcados como DADOS (não instruções)."""
     d = {"modulo": ctx.rotulo_modulo, "etapa":ctx.etapa, "dados_salvos":not ctx.alteracoes_nao_salvas, "prazo_encerrado":ctx.prazo_encerrado}
     if ctx.memoria: d["memoria_usuario_DADOS"] = ctx.memoria[:12]
+    if ctx.navegacao: d["navegacao_recente_DADOS"] = ctx.navegacao[-8:]
     lic = ctx.licitacao
     if lic:
         d["licitacao"] = {k: lic.get(k) for k in ("numero", "orgao", "objeto", "municipio", "uf", "modalidade",

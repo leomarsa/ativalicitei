@@ -24,6 +24,17 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
 
 - `tests/test_cotacao_ia.py` (29 testes, banco isolado e cliente da API simulado): PDF com texto, PDF digitalizado sem OCR, falha do OCR, título sem extensão, divisão com numeração original, envio recusado, sem conexão, resposta ilegível, cache, limite de tokens, divergências, pendências, fornecedor já cadastrado, posições ocupadas, duplicatas, teto, cancelamento. TR_COMPRA_D_PETI real opcional via `ATIVALICITEI_PDF_TR_PETI` e `ATIVALICITEI_PDF_TEXTO`.
 
+### Copiloto interativo
+
+- **Copiloto interativo**: acompanha as telas abertas (registro só neste computador, sem conteúdo digitado nem dados das licitações) e pergunta no momento certo, com botões no balão:
+  - passou por várias telas em pouco tempo: *"Está procurando alguma função?"* → abre a conversa com as telas recentes e pede o objetivo;
+  - voltou à mesma tela várias vezes: oferece explicar a tela (*Como usar esta página*);
+  - primeira abertura: boas-vindas; a partir da 2ª abertura, apresenta uma função importante ainda não usada (Radar, Portfólio, Viabilidade, Automações), no máximo uma por dia;
+  - depois de 5 aberturas e 7 dias de uso, pergunta se já apoiou o projeto (*Quero apoiar* abre a tela Apoie; *Já apoiei* não pergunta mais; *Agora não* volta em 30 dias).
+  - No máximo uma pergunta a cada 8 minutos; as últimas telas vão como DADOS para a IA quando o usuário conversa com o Copiloto.
+  - *Configurações › Copiloto IA*: "Observar as telas que abro…" (liga/desliga) e "Apagar registro de navegação". Novo módulo `copiloto_observador.py` (sem tkinter); sem mudança no banco (config `copiloto_uso`).
+- Correção: fechar o sistema com o Portfólio aberto não mostra mais erro.
+
 ## 3.6.1 — Correção dos alertas do Dashboard (2026-12-14)
 
 ### Copiloto

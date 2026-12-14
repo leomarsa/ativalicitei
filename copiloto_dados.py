@@ -20,7 +20,9 @@ CONFIG_PADRAO = {
     "copiloto_avatar": "1",
     "copiloto_dicas": "1",
     "copiloto_dicas_tela": "1",
-    "copiloto_animacao": "1",           # flutuação suave do avatar no menu lateral         # dica de uso ao abrir cada tela (v3.4+)
+    "copiloto_animacao": "1",           # flutuação suave do avatar no menu lateral
+    "copiloto_observar": "1",           # registra localmente as telas abertas para oferecer ajuda (copiloto_observador)
+    "copiloto_uso": "",                 # JSON do registro local de uso (copiloto_observador.Observador)
     "copiloto_frequencia": "normal",
     "copiloto_provedor": "",            # id do provedor preferencial ('' = ordem configurada em Provedores de IA)
     "copiloto_limite_tokens": "",       # tokens por mês usados pelo Copiloto ('' = sem limite próprio)

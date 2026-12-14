@@ -171,7 +171,12 @@ class TestCopilotoUI(BaseBanco):
         cop._fechar_balao()
         app.abrir_portfolio(); self.girar(); time.sleep(0.5); self.girar()
         self.assertIsNotNone(cop._balao)
-        textos = [w.cget("text") for w in cop._balao.winfo_children()]
+        def textos_de(w):
+            out = [w.cget("text")] if isinstance(w, tk.Label) else []
+            for c in w.winfo_children():
+                out += textos_de(c)
+            return out
+        textos = textos_de(cop._balao)
         self.assertIn(CDI.DICAS_TELA[("fornecedores", "")][0], textos)
         # Portfólio abre em janela própria: o balão fica por cima dela, logo à direita do menu lateral
         self.assertIsNotNone(cop._balao_top)
@@ -192,6 +197,34 @@ class TestCopilotoUI(BaseBanco):
         CD.salvar("copiloto_dicas_tela", False)
         app.abrir_dashboard(); self.girar(); time.sleep(0.5); self.girar()
         self.assertIsNone(cop._balao)
+
+    def test_pergunta_interativa_com_botoes_e_apoio(self):
+        import copiloto_observador as CO
+        app, cop = self.app, self.app.copiloto
+        self.assertGreaterEqual(cop.obs.estado["sessoes"], 1)                  # abertura registrada
+        self.assertIn("dashboard", cop.obs.estado["telas"])                    # navegação registrada
+        abertos = []
+        app.sobre = lambda apoio=False: abertos.append(apoio)
+        cop._fechar_balao()
+        p = CO.Pergunta("apoio", "Você já apoiou o projeto?", [("apoiar", "Quero apoiar"), ("apoiou", "Já apoiei"),
+                                                               ("depois", "Agora não")])
+        cop.obs.pendentes, cop.obs.ultima_pergunta = [p], None
+        app.mostrar_lista_licitacoes(); self.girar(); time.sleep(0.5); self.girar()
+        self.assertIsNotNone(cop._balao)
+        botoes = {}
+        def varrer(w):
+            for c in w.winfo_children():
+                if isinstance(c, tk.Label) and c.cget("text") in ("Quero apoiar", "Já apoiei", "Agora não"):
+                    botoes[c.cget("text")] = c
+                varrer(c)
+        varrer(cop._balao)
+        self.assertEqual(set(botoes), {"Quero apoiar", "Já apoiei", "Agora não"})
+        botoes["Quero apoiar"].event_generate("<Button-1>"); self.girar()
+        self.assertEqual(abertos, [True])                                      # abriu a tela Apoie
+        self.assertTrue(cop.obs.estado["apoio"]["perguntado_em"])
+        # contexto da IA leva as últimas telas como DADOS
+        import copiloto_contexto as CC
+        cop.contexto_mudou(); self.assertIn("navegacao_recente_DADOS", CC.para_ia(cop.ctx))
 
     def test_modulo_desativado_e_configuracao(self):
         import copiloto
