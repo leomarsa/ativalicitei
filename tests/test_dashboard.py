@@ -429,6 +429,23 @@ class TestAlertas(BaseBanco):
         depois = {a["tipo"] for a in self.D.listar_alertas()}
         self.assertTrue(antes <= depois)
 
+    def test_licitacao_excluida_depois_do_retrato_nao_quebra_alertas(self):
+        """Regressão: o ciclo de agenda reaproveita o painel antigo; se a licitação foi excluída
+        nesse intervalo, gravar o alerta dava "FOREIGN KEY constraint failed"."""
+        l2 = self.lic("PE 2/2026", "Em cotação")
+        self.res[l2] = resumo(cotados=0, precificados=0)
+        agora = datetime.now()
+        self.D.salvar_prazo({"licitacao_id": l2, "tipo": "proposta", "data_hora": agora + timedelta(days=2)})
+        p = self.painel()                                  # retrato com as duas licitações
+        with self.con:
+            self.con.execute("DELETE FROM licitacoes WHERE id = ?", (l2,))
+        self.D.gerar_alertas(p, agora)                     # não pode levantar IntegrityError
+        self.D._gravar([("edital:X:1", "edital", "atencao", "Edital alterado", "", l2, "X")], agora)
+        abertos = self.D.listar_alertas()
+        self.assertFalse([a for a in abertos if a["licitacao_id"] == l2])
+        self.assertIn(f"cot_pend:{self.l1}", {a["chave"] for a in abertos})
+        self.assertIn("edital:X:1", {a["chave"] for a in abertos})  # do Radar: mantido sem o vínculo
+
     def test_falha_de_api_uma_vez_por_dia(self):
         agora = datetime(2026, 12, 10, 9)
         self.D._gravar([self.D.alerta_api("cambio", "HTTP 429", agora)], agora)

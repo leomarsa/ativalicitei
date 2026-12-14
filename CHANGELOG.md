@@ -3,6 +3,16 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
+## 3.6.1 — Correção dos alertas do Dashboard (2026-12-14)
+
+### Copiloto
+
+- No Mapa de Cotação, o Copiloto segue um procedimento de pesquisa de fornecedores: confere edital/TR por item, valida aderência técnica pela ficha, exige fornecedor identificado (razão social, CNPJ, endereço, contato) antes de sugerir gravação, mostra uma prévia com pendências e trata os preços pesquisados como referência de compra (`copiloto_ia.PROCEDIMENTO_PESQUISA_COTACAO`).
+
+### Correções
+
+- **"Erro inesperado: FOREIGN KEY constraint failed" a cada minuto, em qualquer tela** (visto em Cotações): o ciclo de agenda do Dashboard reaproveita o retrato dos indicadores tirado no último ciclo; depois que uma licitação era excluída, ele tentava gravar um alerta (prazo, cotação pendente…) para o id que não existe mais. Agora alertas de licitação excluída são descartados (os do Radar ficam, sem o vínculo) e uma falha nesse ciclo em segundo plano só vai para o `erros.log`, sem abrir janela de erro.
+
 ## 3.6.0 — Backup e migração; IA com memória do portfólio (2026-12-14)
 
 ### Backup e migração
