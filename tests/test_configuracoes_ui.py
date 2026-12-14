@@ -24,12 +24,12 @@ class TestConfiguracoes(BaseBanco):
         with patch("responsive_layout.area_util", return_value=(0, 0, 854, 448)):
             janela = DialogoPercentuais(raiz)
         abas = next(w for w in janela.winfo_children() if isinstance(w, ttk.Notebook))
-        geral, emitente, ia, seguranca = abas.tabs()
+        geral, emitente, ia, seguranca, backup = abas.tabs()
         cadastro = janela.form_emitente
         cadastro.v["razao_social"].set("Empresa de teste")
         cadastro.v["cnpj"].set("11.222.333/0001-81")
         janela.v["impostos_padrao"].set("8")
-        for aba in (ia, seguranca, emitente, geral):
+        for aba in (ia, seguranca, backup, emitente, geral):
             with self.subTest(aba=abas.tab(aba, "text")):
                 abas.select(aba)
                 raiz.update()
@@ -40,7 +40,7 @@ class TestConfiguracoes(BaseBanco):
                     janela.winfo_rooty() + janela.winfo_height(),
                 )
                 botao.invoke()
-                if aba in (ia, seguranca):
+                if aba in (ia, seguranca, backup):
                     self.assertTrue(janela.winfo_exists())
                     self.assertEqual(database.obter_config("empresa"), "Empresa anterior")
                     self.assertEqual(cadastro.v["razao_social"].get(), "Empresa de teste")

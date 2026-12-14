@@ -3,6 +3,16 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
+## Próxima versão — Backup e migração
+
+- **Nova aba Configurações › Backup e migração** (também em *Arquivo* e no menu Configurações) para instalar o AtivaLICITEI em outro computador com tudo o que já existe.
+- **Exportar**: um único arquivo com o banco inteiro (licitações, itens, cotações, fornecedores, portfólio, despesas, logística, Radar, automações, WhatsApp, Copiloto e todas as configurações), relatórios exportados e documentos do Radar, com manifesto e SHA-256 de cada arquivo, conferido antes de ser publicado.
+- **Senha (recomendado)**: protege o arquivo inteiro com AES-256-GCM e leva as credenciais (chaves de API) cifradas; sem senha elas ficam de fora. Nunca há credencial em texto puro.
+- **Importar**: confere a senha e a integridade numa pasta temporária, mostra origem, versão e resumo do conteúdo, para o Worker, guarda uma cópia do banco atual, descarta o cofre do outro computador (DPAPI), grava o banco numa transação do SQLite, corrige os caminhos dos documentos do Radar, re-cifra as credenciais com a chave do computador novo e reinicia o programa. Qualquer falha recoloca os dados anteriores.
+- *Só verificar um backup* confere um arquivo sem alterar nada; histórico de exportações e importações na própria aba.
+- Bloqueia backup de banco mais novo que o programa; banco mais antigo é migrado ao reiniciar.
+- Banco: migração **22** (`backup_historico`). Novos módulos `backup_manager.py`, `backup_restore.py`, `backup_crypto.py` e `backup_ui.py` (reaproveitados da Central de Backup do PR 1). Documentação em `docs/BACKUP.md`.
+
 ## Em desenvolvimento — correções
 
 - **Mapa de cotação**: digitar o preço na tabela com *Replicar em idênticos* ligado não dá mais erro quando um item idêntico ainda está vazio. O idêntico vazio recebe o preço junto com o fornecedor do item editado (antes, o item editado era gravado, o idêntico recusado com "Informe o fornecedor" e o campo ficava preso).
