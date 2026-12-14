@@ -98,7 +98,7 @@ def _validar(d: dict):
 
 
 def instrucoes(ctx=None) -> str:
-    base = conhecimento_ia.base_atual() + "\n\n" + REGRAS_COPILOTO
+    base = "\n\n".join(filter(None, (conhecimento_ia.base_atual(), conhecimento_ia.memoria_portfolio(), REGRAS_COPILOTO)))
     if ctx is not None: base += "\nPERFIL ATIVO: " + ctx.perfil + ". " + ctx.orientacao
     return base
 

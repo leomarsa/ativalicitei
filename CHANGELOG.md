@@ -3,7 +3,9 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
-## Próxima versão — Backup e migração
+## Próxima versão — Backup e migração; IA com memória do portfólio
+
+### Backup e migração
 
 - **Nova aba Configurações › Backup e migração** (também em *Arquivo* e no menu Configurações) para instalar o AtivaLICITEI em outro computador com tudo o que já existe.
 - **Exportar**: um único arquivo com o banco inteiro (licitações, itens, cotações, fornecedores, portfólio, despesas, logística, Radar, automações, WhatsApp, Copiloto e todas as configurações), relatórios exportados e documentos do Radar, com manifesto e SHA-256 de cada arquivo, conferido antes de ser publicado.
@@ -17,6 +19,14 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
 - Bloqueia backup de banco mais novo que o programa; banco mais antigo é migrado ao reiniciar.
 - Banco: migração **22** (`backup_historico`). Novos módulos `backup_manager.py`, `backup_restore.py`, `backup_crypto.py` e `backup_ui.py` (reaproveitados da Central de Backup do PR 1). Documentação em `docs/BACKUP.md`.
 - Correção: fechar uma janela própria (ex.: *Percentuais*) enquanto o balão de dica do Copiloto estava por cima dela fazia aparecer "Erro inesperado — bad window path name" ao trocar de tela ou abrir *Configurações*. O balão some junto com a janela e o Copiloto descarta a referência antes de reposicioná-lo.
+
+### IA com memória do portfólio
+
+- **Todas as IAs passam a conhecer o portfólio da empresa pelas duas fontes**: o texto *Portfólio da empresa* (Agente de IA / Radar) e as fichas de produtos e serviços da janela Portfólio. O bloco entra nas instruções permanentes de todos os provedores (análise do Radar, viabilidade, Dashboard, Agente do WhatsApp e Copiloto).
+- Preços, custos, impostos e fornecedores **não** são enviados: a IA sabe o que a empresa oferece, não quanto custa. Fichas em rascunho aparecem marcadas como tal.
+- A análise de uma licitação no Radar e no WhatsApp recebe o texto do portfólio e as fichas que combinam com o objeto e os itens.
+- Logo do menu lateral centralizada e 50% maior (redimensionada com Pillow, sem serrilhado).
+- A pontuação de compatibilidade do Radar usa o texto e também os nomes e termos de busca das fichas **ativas**; já funciona quando só há fichas cadastradas.
 
 ## 3.5.0 — Mapa de cotação em páginas e Copiloto no menu (2026-12-13)
 

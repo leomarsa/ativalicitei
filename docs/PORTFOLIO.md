@@ -91,3 +91,9 @@ As colunas Venda, Imposto e Margem ficam com "—" enquanto a ficha não tiver v
 - `ativa_servicos.json`: 9 serviços próprios do texto "Portfólio da empresa" (painéis de LED, AtivaSGE, iluminação cênica, estruturas e palcos, geradores, climatização, internet Starlink/fibra, infraestrutura de TI e AtivaPOS), sem preço.
 
 Confirme custo, frete e imposto com o fornecedor antes de ativar as fichas no Radar.
+
+### Memória do portfólio na IA
+
+Todas as IAs do sistema (análise do Radar, viabilidade, Dashboard, Agente do WhatsApp e Copiloto) recebem, nas instruções permanentes, as duas fontes do portfólio: o texto **Portfólio da empresa** (Agente de IA / Radar › Configurações) e um resumo de cada ficha de produto ou serviço (tipo, nome, marca/modelo, categoria, unidade, termos de busca e se está ativa ou em rascunho). Custos, preços, impostos e fornecedores nunca vão para a IA. Basta manter o texto e as fichas atualizados: a próxima consulta já usa a versão nova.
+
+A pontuação de compatibilidade do Radar usa o texto e os nomes e termos das fichas **ativas**. Ao alterar o portfólio, as pontuações guardadas são recalculadas.
