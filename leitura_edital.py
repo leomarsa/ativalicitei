@@ -29,7 +29,7 @@ from importlib.util import find_spec
 from typing import Callable, Optional
 
 #: versão do prompt/esquema; muda a chave do cache de leituras
-VERSAO_EXTRACAO = "3"
+VERSAO_EXTRACAO = "4"
 #: partes enviadas ao Claude (a API aceita até 100 páginas por pedido com janela < 1M tokens; usamos menos para
 #: caber com folga no contexto e no tempo de resposta)
 MAX_PAGINAS_PARTE = 20
@@ -55,6 +55,10 @@ Regras:
    conforme a indicação que acompanha cada trecho ou PDF). Sem arquivo ou página identificável, use "" e 0.
 3. Informação que não aparece: valor "" e situacao "ausente". Informação ilegível, cortada ou duvidosa: valor ""
    (ou o trecho legível) e situacao "pendente". Somente o que foi lido com segurança fica "legivel".
+   Texto vindo de OCR pode ter erros de reconhecimento. Quando a correção for inequívoca pelo contexto técnico
+   (ex.: "1 ½4" em conector P10/TRS = 1/4"; "0" no lugar de "O"), escreva o valor corrigido, acrescente o trecho
+   original entre colchetes (ex.: "Entradas XLR e TRS 1/4\" [OCR: 1½4]") e use situacao "conferir". Use
+   "pendente" somente quando houver mais de uma leitura plausível ou o trecho estiver realmente faltando.
 4. Requisito obrigatório é o que o documento exige (deve, deverá, mínimo, obrigatório, no mínimo, compatível com).
    Marque "obrigatorio": false só para características descritas como desejáveis ou exemplificativas.
 5. Se o mesmo item aparecer com dados diferentes em trechos distintos, registre o conflito em "observacoes" do item.
@@ -65,7 +69,7 @@ Regras:
 def _campo():
     return {"type": "object", "additionalProperties": False,
             "properties": {"valor": {"type": "string"},
-                           "situacao": {"type": "string", "enum": ["legivel", "ausente", "pendente"]},
+                           "situacao": {"type": "string", "enum": ["legivel", "conferir", "ausente", "pendente"]},
                            "arquivo": {"type": "string"},
                            "pagina": {"type": "integer"}},
             "required": ["valor", "situacao", "arquivo", "pagina"]}
@@ -75,7 +79,7 @@ def _lista_requisitos():
     return {"type": "array", "items": {
         "type": "object", "additionalProperties": False,
         "properties": {"texto": {"type": "string"}, "obrigatorio": {"type": "boolean"},
-                       "situacao": {"type": "string", "enum": ["legivel", "pendente"]},
+                       "situacao": {"type": "string", "enum": ["legivel", "conferir", "pendente"]},
                        "arquivo": {"type": "string"}, "pagina": {"type": "integer"}},
         "required": ["texto", "obrigatorio", "situacao", "arquivo", "pagina"]}}
 
@@ -403,10 +407,10 @@ def normalizar(d: dict, lote: Lote, totais: dict) -> dict:
         for c in CAMPOS_ESCALARES:
             v = bruto.get(c) if isinstance(bruto.get(c), dict) else {}
             situacao = str(v.get("situacao") or "").strip().lower()       # enum pode vir com outra caixa
-            situacao = situacao if situacao in ("legivel", "ausente", "pendente") else "pendente"
+            situacao = situacao if situacao in ("legivel", "conferir", "ausente", "pendente") else "pendente"
             valor = _txt(v.get("valor"))
             arquivo, pagina = _pagina_valida(lote, v.get("arquivo"), v.get("pagina"), totais)
-            if situacao == "legivel" and (valor is None or pagina is None):
+            if situacao in ("legivel", "conferir") and (valor is None or pagina is None):
                 situacao = "pendente"                       # sem valor ou sem fonte verificável
             if situacao == "ausente":
                 valor = None
@@ -418,7 +422,7 @@ def normalizar(d: dict, lote: Lote, totais: dict) -> dict:
                     continue
                 arquivo, pagina = _pagina_valida(lote, r.get("arquivo"), r.get("pagina"), totais)
                 situacao = str(r.get("situacao") or "").strip().lower()
-                situacao = situacao if situacao in ("legivel", "pendente") else "pendente"
+                situacao = situacao if situacao in ("legivel", "conferir", "pendente") else "pendente"
                 if pagina is None:
                     situacao = "pendente"
                 lista.append({"texto": _txt(r["texto"])[:600], "obrigatorio": r.get("obrigatorio") is not False,
@@ -544,7 +548,7 @@ def _gravar_cache(pasta, chave, dados):
 # ==========================================================================
 
 def extrair(documentos: list, itens_lic: list, provedor, cliente, *, autorizar: Callable, aviso: Callable = lambda _t: None,
-            etapa: Callable = None, parar=None, lic_id=None) -> dict:
+            etapa: Callable = None, parar=None, lic_id=None, reler_ocr: bool = True) -> dict:
     """Envia os lotes ao Claude (pedindo autorização antes de qualquer PDF) e devolve a extração mesclada.
 
     autorizar(lista) recebe [{"arquivo", "paginas", "tamanho_kb"}] dos PDFs ainda não lidos e devolve bool."""
@@ -615,7 +619,62 @@ def extrair(documentos: list, itens_lic: list, provedor, cliente, *, autorizar: 
                 ilegiveis += [p for p in bruto.get("paginas_ilegiveis", []) if p not in ilegiveis]
     if parar is not None and parar.is_set():
         raise Cancelado()
-    return {"itens": mesclar(resultados), "paginas_ilegiveis": ilegiveis}
+    itens = mesclar(resultados)
+    if reler_ocr:
+        itens = _reler_paginas_ocr(itens, resultados, documentos, itens_lic, pedir, autorizar, aviso, etapa,
+                                   pasta, modelo)
+    return {"itens": itens, "paginas_ilegiveis": ilegiveis}
+
+
+def _reler_paginas_ocr(itens, resultados, documentos, itens_lic, pedir, autorizar, aviso, etapa, pasta, modelo):
+    """Requisito obrigatório ilegível numa página que veio do OCR local: oferece reenviar SÓ essas páginas, como PDF,
+    para o Claude ler a imagem original. Recusa não interrompe a cotação (o item segue pendente)."""
+    por_titulo = {d.titulo: d for d in documentos}
+    alvo, numeros = {}, set()
+    for it in itens:
+        for c in CAMPOS_LISTA:
+            for req in it.get(c, []):
+                d = por_titulo.get(req.get("arquivo"))
+                if (req.get("obrigatorio") and req.get("situacao") == "pendente" and d is not None
+                        and req.get("pagina") in d.ocr):
+                    alvo.setdefault(d.titulo, set()).add(req["pagina"])
+                    numeros.add(_chave_numero((it.get("numero") or {}).get("valor")))
+    numeros.discard(None)
+    grupo = [str(i.get("numero_item")) for i in itens_lic if _chave_numero(i.get("numero_item")) in numeros]
+    if not alvo or not grupo:
+        return itens
+    lotes = []
+    for titulo, paginas in alvo.items():
+        d = por_titulo[titulo]
+        for dados, faixa in partes_pdf(d.caminho, sorted(paginas)):
+            lotes.append(Lote(arquivos=[titulo], pdf=dados, paginas_pdf=faixa, titulo_pdf=titulo, sha_pdf=d.sha256))
+    novos = [l for l in lotes if _ler_cache(pasta, l.chave(modelo, grupo)) is None]
+    if novos:
+        envio = {}
+        for l in novos:
+            e = envio.setdefault(l.titulo_pdf, {"arquivo": l.titulo_pdf, "paginas": [], "tamanho_kb": 0,
+                                                "motivo": "trechos ilegíveis no OCR local (itens " + ", ".join(grupo) + ")"})
+            e["paginas"] += l.paginas_pdf
+            e["tamanho_kb"] += len(l.pdf) // 1024 + 1
+        if not autorizar(list(envio.values())):
+            aviso("Releitura pelo Claude não autorizada: os requisitos ilegíveis continuam pendentes.")
+            return itens
+    relidos = []
+    for n, lote in enumerate(lotes, 1):
+        etapa("Leitura pelo Claude", n, len(lotes))
+        relidos += pedir(lote, grupo, f"Leitura pelo Claude (releitura {n}/{len(lotes)}): {lote.descricao()}"
+                                      f" · itens {', '.join(grupo)}")
+    renovados = {_chave_numero((i.get("numero") or {}).get("valor")) for r in relidos for i in r.get("itens", [])}
+    base = []
+    for r in resultados:
+        r = dict(r, itens=[dict(i) for i in r.get("itens", [])])
+        for i in r["itens"]:
+            if _chave_numero((i.get("numero") or {}).get("valor")) in renovados:
+                for c in CAMPOS_LISTA:          # o trecho ilegível do OCR é substituído pela releitura da imagem
+                    i[c] = [x for x in i.get(c, []) if not (x.get("situacao") == "pendente"
+                            and x.get("pagina") in alvo.get(x.get("arquivo"), ()))]
+        base.append(r)
+    return mesclar(relidos + base)
 
 
 # ==========================================================================
@@ -645,10 +704,11 @@ def mesclar(resultados: list) -> list:
                 continue
             for c in CAMPOS_ESCALARES:
                 a, b = atual.get(c) or {}, item.get(c) or {}
-                if b.get("situacao") == "legivel":
-                    if a.get("situacao") != "legivel":
+                if b.get("situacao") in ("legivel", "conferir"):
+                    if _rank(b) > _rank(a):
                         atual[c] = b
-                    elif _norm(a.get("valor")) != _norm(b.get("valor")) and c != "numero":
+                    elif a.get("situacao") == "legivel" == b.get("situacao") and \
+                            _norm(a.get("valor")) != _norm(b.get("valor")) and c != "numero":
                         atual["conflitos"].append(
                             f"{c}: \"{a.get('valor')}\" ({a.get('arquivo')}, p. {a.get('pagina')}) × "
                             f"\"{b.get('valor')}\" ({b.get('arquivo')}, p. {b.get('pagina')})")
@@ -663,6 +723,10 @@ def mesclar(resultados: list) -> list:
             if item.get("observacoes"):
                 atual["observacoes"] = " ".join(filter(None, [atual.get("observacoes"), item["observacoes"]]))
     return [por_numero[k] for k in sorted(por_numero, key=int)] + sem_numero
+
+
+def _rank(c) -> int:
+    return {"legivel": 3, "conferir": 2, "pendente": 1}.get((c or {}).get("situacao"), 0)
 
 
 def _norm(t) -> str:
@@ -746,7 +810,7 @@ def cruzar(itens_lic: list, extraidos: list) -> list:
             saida.append(r)
             continue
         desc = e.get("descricao") or {}
-        if desc.get("situacao") != "legivel":
+        if desc.get("situacao") not in ("legivel", "conferir"):
             r["pendencias"].append(f"descrição oficial ilegível ou ausente ({_fonte(desc)})")
             r["pendente"] = True
         elif similaridade(item.get("descricao"), desc.get("valor")) < LIMIAR_CORRESPONDENCIA:
@@ -764,9 +828,12 @@ def cruzar(itens_lic: list, extraidos: list) -> list:
             r["divergencias"].append(f"unidade: licitação {item.get('unidade')} × documento oficial {un['valor']} "
                                      f"({_fonte(un)}); vale o documento oficial")
         for req in e.get("requisitos", []):
-            if req["obrigatorio"] and req["situacao"] != "legivel":
+            if req["obrigatorio"] and req["situacao"] == "pendente":
                 r["pendencias"].append(f"requisito obrigatório ilegível: \"{req['texto'][:120]}\" ({_fonte(req)})")
                 r["pendente"] = True
+            elif req["situacao"] == "conferir":
+                r["divergencias"].append(f"conferir no documento (correção de OCR): \"{req['texto'][:140]}\" "
+                                         f"({_fonte(req)})")
         for c in e.get("conflitos", []):
             r["pendencias"].append(f"conflito entre trechos oficiais — {c}")
             r["pendente"] = True
@@ -783,7 +850,8 @@ def ficha_para_pesquisa(cruzamento: dict) -> dict:
         return {"valor": v.get("valor"), "situacao": v.get("situacao"), "fonte": _fonte(v)}
 
     def lista(c):
-        return [{"texto": x["texto"], "obrigatorio": x["obrigatorio"], "fonte": _fonte(x)} for x in e.get(c, [])]
+        return [{"texto": x["texto"], "obrigatorio": x["obrigatorio"], "situacao": x["situacao"], "fonte": _fonte(x)}
+                for x in e.get(c, [])]
 
     return {"documento": "Extração técnica do edital/Termo de Referência (documentos oficiais)",
             **{c: campo(c) for c in CAMPOS_ESCALARES}, **{c: lista(c) for c in CAMPOS_LISTA},

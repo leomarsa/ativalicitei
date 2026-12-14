@@ -3,6 +3,15 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
+## 3.6.4 — Cotação com IA: mais pesquisa por item e releitura de trechos do OCR (2026-12-14)
+
+Primeiro teste completo na DL 005/SMSOCIAL: leitura e extração funcionaram, mas nenhum preço foi gravado.
+
+- **Pesquisa por item com mais fôlego**: a busca na web parava após poucas consultas ("limite de buscas"), antes de confirmar preço e cadastro do vendedor. Agora cada item tem até 12 buscas e pode **abrir as páginas** (anúncio, "quem somos", consulta de CNPJ) com a ferramenta oficial `web_fetch` (até 6 páginas). Os links abertos também valem como fonte verificável. Antes de cada item, os limites de tokens/gastos configurados são conferidos.
+- **O log diz a causa**: "Limite de busca por item atingido…" quando a ferramenta esgota, e "Oferta descartada: <motivo>" quando o Claude devolve uma oferta que não passa na validação (ex.: cadastro incompleto — falta telefone; link que não veio das páginas consultadas; CNPJ inválido). Antes aparecia só o comentário do modelo (caso do item 10).
+- **Erros óbvios de OCR não travam mais o item**: quando a correção é inequívoca (ex.: "1 ½4" = 1/4"), a extração grava o valor corrigido com o trecho original e situação **conferir**; o item segue para a pesquisa e a janela pede conferência no documento.
+- **Releitura pelo Claude**: se ainda restar requisito obrigatório ilegível numa página lida pelo OCR, o sistema oferece enviar **só essa página** como PDF para o Claude ler a imagem original (com autorização). Recusar não interrompe a cotação: o item fica pendente.
+
 ## 3.6.3 — Extração do edital em grupos de itens (2026-12-14)
 
 ### Correção

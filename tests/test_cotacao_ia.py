@@ -607,6 +607,109 @@ class TestJanela(Base):
         self.assertEqual(len(gravados), 1)
 
 
+class TestRevisao364(Base):
+    """3.6.4: correção de OCR "conferir", releitura das páginas pelo Claude, motivo da recusa e limite de buscas."""
+
+    def doc_ocr(self, n=2):
+        class OCRFalso:
+            def reconhecer(self, doc, i):
+                return f"ITEM {i + 1} CAIXA DE SOM ENTRADAS XLR E TRS 1 1/24 TEXTO RECONHECIDO PELO OCR"
+        c = self.caminho("TR_COMPRA_D_PETI.pdf")
+        pdf_digitalizado(c, n)
+        return LE.ler_local("TR_COMPRA_D_PETI", c, ocr=OCRFalso(), usar_ocr=True)
+
+    def test_conferir_nao_bloqueia_e_aparece(self):
+        ext = self.itens_ok("TR", 1)
+        ext[0]["requisitos"].append({"texto": 'Entradas XLR e TRS 1/4" [OCR: 1½4]', "obrigatorio": True,
+                                     "situacao": "conferir", "arquivo": "TR", "pagina": 1})
+        r = LE.cruzar(self.itens, LE.mesclar([{"itens": ext}]))
+        self.assertFalse(r[0]["pendente"])
+        self.assertTrue(any("conferir no documento" in d for d in r[0]["divergencias"]))
+
+    def test_releitura_da_pagina_do_ocr_resolve_pendencia(self):
+        d = self.doc_ocr()
+        self.assertEqual(d.ocr, [1, 2])
+        primeiro = self.itens_ok("TR_COMPRA_D_PETI", 1)
+        primeiro[0]["requisitos"].append({"texto": "Entradas TRS 1½4 (ilegível)", "obrigatorio": True,
+                                          "situacao": "pendente", "arquivo": "TR_COMPRA_D_PETI", "pagina": 1})
+        relido = self.itens_ok("TR_COMPRA_D_PETI", 1)[:1]
+        relido[0]["requisitos"].append({"texto": 'Entradas TRS 1/4"', "obrigatorio": True, "situacao": "legivel",
+                                        "arquivo": "TR_COMPRA_D_PETI", "pagina": 1})
+        cliente = ClienteFalso([resposta(primeiro), resposta(relido)])
+        pedidos = []
+        r = LE.extrair([d], self.itens, Provedor(), cliente, autorizar=lambda l: pedidos.append(l) or True)
+        self.assertEqual(len(pedidos), 1)
+        self.assertEqual(pedidos[0][0]["paginas"], [1])
+        self.assertIn("trechos ilegíveis no OCR", pedidos[0][0]["motivo"])
+        self.assertTrue(any(b["type"] == "document" for b in cliente.pedidos[1]["messages"][0]["content"]))
+        cruz = LE.cruzar(self.itens, r["itens"])
+        self.assertFalse(cruz[0]["pendente"], cruz[0]["pendencias"])
+        self.assertIn('Entradas TRS 1/4"', [x["texto"] for x in r["itens"][0]["requisitos"]])
+
+    def test_releitura_recusada_mantem_pendente_sem_interromper(self):
+        d = self.doc_ocr()
+        primeiro = self.itens_ok("TR_COMPRA_D_PETI", 1)
+        primeiro[0]["requisitos"].append({"texto": "Entradas TRS 1½4", "obrigatorio": True, "situacao": "pendente",
+                                          "arquivo": "TR_COMPRA_D_PETI", "pagina": 2})
+        cliente = ClienteFalso([resposta(primeiro)])
+        avisos = []
+        r = LE.extrair([d], self.itens, Provedor(), cliente, autorizar=lambda l: False, aviso=avisos.append)
+        self.assertEqual(len(cliente.pedidos), 1)
+        self.assertTrue(LE.cruzar(self.itens, r["itens"])[0]["pendente"])
+        self.assertTrue(any("não autorizada" in a for a in avisos))
+
+    def test_motivo_da_recusa_da_oferta(self):
+        o = oferta()
+        o["oferta"]["fornecedor"]["telefone"] = ""
+        self.assertEqual(F.avaliar(o), (None, "cadastro do vendedor incompleto (falta telefone)"))
+        o = oferta()
+        o["fontes"] = []
+        self.assertIn("não veio das páginas consultadas", F.avaliar(o)[1])
+        o["urls_ferramentas"] = ["https://loja.exemplo.com.br/caixa", "https://loja.exemplo.com.br/empresa/"]
+        self.assertIsNotNone(F.avaliar(o)[0])                 # link aberto pelo web_fetch também vale
+
+    def test_log_informa_limite_e_motivo(self):
+        c = self.caminho("tr.pdf")
+        pdf_texto(c, ["ITEM 1 CAIXA DE SOM ATIVA 300W", "ITEM 2 MICROFONE"])
+        cliente = ClienteFalso([resposta(self.itens_ok("tr", 1))])
+        eventos = []
+        res = {"oferta": None, "aviso": "sem cadastro", "limite_ferramenta": ["busca"], "fontes": []}
+        with mock.patch.object(LE, "ocr_disponivel", return_value=False):
+            r = F.executar(self.ctx, lambda t, d: eventos.append((t, d)), threading.Event(), lambda l: True,
+                           cliente=cliente, provedor=Provedor(), pesquisar=lambda *a, **k: res,
+                           documentos=[{"titulo": "tr", "arquivo_local": c}])
+        self.assertIn("Limite de busca por item atingido", r["pendentes"]["1"])
+
+    def test_pesquisa_coleta_urls_das_ferramentas_e_limite(self):
+        import copiloto_ia as CI
+
+        class Obj:
+            def __init__(self, **k):
+                self.__dict__.update(k)
+        texto = 'Oferta. {"oferta": null, "aviso": "faltou cadastro"}'
+        resp = Obj(stop_reason="end_turn", usage=Obj(input_tokens=10, output_tokens=5), content=[
+            Obj(type="web_search_tool_result", content=Obj(type="web_search_tool_result_error",
+                                                           error_code="max_uses_exceeded")),
+            Obj(type="web_fetch_tool_result", content=Obj(type="web_fetch_result", url="https://loja.exemplo.com.br/x")),
+            Obj(type="text", text=texto, citations=[])])
+        enviados = []
+
+        class Cli:
+            class messages:
+                @staticmethod
+                def create(**kw):
+                    enviados.append(kw)
+                    return resp
+        with mock.patch.object(CI, "pesquisa_web_disponivel", return_value=""), \
+                mock.patch.object(CI, "provedor_busca", return_value=Provedor()):
+            r = CI.pesquisar_fornecedores_web(self.itens[0], self.ctx, Cli(), oferta=True, documentos=[{}])
+        self.assertEqual(r["limite_ferramenta"], ["busca"])
+        self.assertEqual(r["urls_ferramentas"], ["https://loja.exemplo.com.br/x"])
+        nomes = [t["name"] for t in enviados[0]["tools"]]
+        self.assertEqual(nomes, ["web_search", "web_fetch"])
+        self.assertGreaterEqual(enviados[0]["tools"][0]["max_uses"], 10)
+
+
 @unittest.skipUnless(os.environ.get("ATIVALICITEI_PDF_TEXTO") and os.environ.get("ATIVALICITEI_PDF_TR_PETI"),
                      "PDFs reais não informados")
 class TestPdfsReais(Base):

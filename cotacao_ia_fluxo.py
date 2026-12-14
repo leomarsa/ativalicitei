@@ -22,6 +22,8 @@ ETAPAS = ("Download", "Leitura local", "Leitura pelo Claude", "Extração", "Pes
 
 #: categorias de erro do provedor que encerram a pesquisa dos demais itens (repetir não adianta)
 ERROS_FATAIS = ("auth", "creditos", "config", "modelo")
+#: estimativa de entrada de uma pesquisa por item (buscas + páginas abertas), usada só para respeitar os limites
+TOKENS_PESQUISA_ITEM = 60000
 
 
 def _digitos(texto):
@@ -45,41 +47,57 @@ def _dec(v):
 
 
 def validar(resultado):
-    """Oferta só passa com vendedor completo, CNPJ válido, links citados e preço em reais."""
+    """Oferta só passa com vendedor completo, CNPJ válido, links verificáveis e preço em reais."""
+    return avaliar(resultado)[0]
+
+
+def avaliar(resultado):
+    """(oferta normalizada, '') ou (None, motivo objetivo da recusa)."""
     oferta = resultado.get("oferta")
-    if not isinstance(oferta, dict) or not isinstance(oferta.get("fornecedor"), dict):
-        return None
+    if not isinstance(oferta, dict):
+        return None, ""
+    if not isinstance(oferta.get("fornecedor"), dict):
+        return None, "oferta sem dados do vendedor"
     if oferta.get("aderencia") not in ("comprovada", "pendente"):
-        return None                                     # divergência técnica comprovada: descarta
+        return None, "incompatibilidade técnica comprovada com o edital"
     dados = {k: str(oferta["fornecedor"].get(k) or "").strip() for k in CAMPOS}
-    if any(not dados[k] for k in CAMPOS if k != "complemento"):
-        return None
+    faltam = [k for k in CAMPOS if k != "complemento" and not dados[k]]
+    if faltam:
+        return None, "cadastro do vendedor incompleto (falta " + ", ".join(faltam) + ")"
     cnpj = _digitos(dados["cnpj"])
     if len(cnpj) != 14 or len(set(cnpj)) == 1:
-        return None
+        return None, f"CNPJ inválido ({dados['cnpj']})"
     for n, pesos in ((12, (5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2)),
                      (13, (6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2))):
         resto = sum(int(d) * p for d, p in zip(cnpj, pesos)) % 11
         if int(cnpj[n]) != (11 - resto if resto >= 2 else 0):
-            return None
-    if (len(_digitos(dados["cep"])) != 8 or len(_digitos(dados["telefone"])) < 10
-            or len(dados["uf"]) != 2 or "@" not in dados["email"] or not _url(dados["website"])):
-        return None
+            return None, f"CNPJ com dígito verificador inválido ({dados['cnpj']})"
+    for campo, ok in (("CEP", len(_digitos(dados["cep"])) == 8), ("telefone", len(_digitos(dados["telefone"])) >= 10),
+                      ("UF", len(dados["uf"]) == 2), ("e-mail", "@" in dados["email"]),
+                      ("site", _url(dados["website"]))):
+        if not ok:
+            return None, f"{campo} do vendedor inválido"
     valores = {k: str(oferta.get(k) or "").strip() for k in
                ("marca", "modelo", "preco", "link", "fonte_cadastro", "observacoes", "pagamento")}
-    citadas = {f["url"].rstrip("/") for f in resultado.get("fontes", [])}
-    if any(not _url(valores[k]) or valores[k].rstrip("/") not in citadas
-           for k in ("link", "fonte_cadastro")) or not valores["modelo"]:
-        return None
+    # o link precisa ter sido citado ou devolvido pelas ferramentas de busca/leitura (nunca inventado)
+    verificaveis = ({f["url"].rstrip("/") for f in resultado.get("fontes", [])}
+                    | {u.rstrip("/") for u in resultado.get("urls_ferramentas", [])})
+    for k, rotulo in (("link", "anúncio"), ("fonte_cadastro", "página cadastral")):
+        if not _url(valores[k]):
+            return None, f"link da {rotulo} ausente"
+        if valores[k].rstrip("/") not in verificaveis:
+            return None, f"link da {rotulo} não veio das páginas consultadas ({valores[k][:90]})"
+    if not valores["modelo"]:
+        return None, "modelo não informado"
     try:
         preco = Decimal(valores["preco"])
         if not preco.is_finite() or not 0 < preco < 10**9 or preco != preco.quantize(Decimal("0.01")):
-            return None
+            return None, f"preço inválido ({valores['preco']})"
     except InvalidOperation:
-        return None
+        return None, f"preço inválido ({valores['preco']})"
     dados.update(nome=dados["nome"].upper(), razao_social=dados["razao_social"].upper(), uf=dados["uf"].upper(),
                  cnpj=f"{cnpj[:2]}.{cnpj[2:5]}.{cnpj[5:8]}/{cnpj[8:12]}-{cnpj[12:]}")
-    return dict(valores, fornecedor=dados, preco=format(preco, ".2f"), aderencia=oferta["aderencia"])
+    return dict(valores, fornecedor=dados, preco=format(preco, ".2f"), aderencia=oferta["aderencia"]), ""
 
 
 def marcar_teto(item, oferta):
@@ -304,6 +322,13 @@ def executar(ctx, evento, parar, autorizar, *, cliente=None, provedor=None, pesq
         etapa("Pesquisa por item", 40 + 55 * (n - 1) / max(len(verificaveis), 1))
         linha(f"Pesquisa por item ({n}/{len(verificaveis)}): item {item.get('numero_item')}.")
         try:
+            LE.verificar_limites(provedor, TOKENS_PESQUISA_ITEM, 8000)
+        except LE.LeituraInterrompida as exc:
+            for resto in verificaveis[n - 1:]:
+                pendentes[str(resto["item"].get("numero_item"))] = f"pesquisa não realizada ({exc})"
+            linha(f"Pesquisa encerrada: {exc} Itens restantes ficam pendentes.")
+            break
+        try:
             res = pesquisar(item, ctx, oferta=True, documentos=[LE.ficha_para_pesquisa(c)])
         except IP.ErroProvedor as exc:
             pendentes[str(item.get("numero_item"))] = f"pesquisa indisponível ({exc})"
@@ -315,7 +340,14 @@ def executar(ctx, evento, parar, autorizar, *, cliente=None, provedor=None, pesq
                 break
             continue
         checar()
-        oferta = validar(res)
+        oferta, motivo = avaliar(res)
+        aviso = str(res.get("aviso") or "").strip()
+        limite = res.get("limite_ferramenta") or []
+        if limite and not oferta:
+            aviso = (f"Limite de {' e '.join(limite)} por item atingido antes de concluir. " + aviso).strip()
+        if motivo:
+            aviso = (f"Oferta descartada: {motivo}. " + aviso).strip()
+        res = dict(res, aviso=aviso)
         if oferta:
             fontes = sorted({LE._fonte(r) for r in (c["extraido"] or {}).get("requisitos", []) if r.get("pagina")})
             oferta = marcar_teto(item, dict(oferta, fontes_edital="; ".join(fontes)[:400]))

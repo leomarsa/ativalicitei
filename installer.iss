@@ -1,6 +1,6 @@
 ﻿#define AppName "AtivaLICITEI"
 #ifndef AppVersion
-  #define AppVersion "3.6.3"
+  #define AppVersion "3.6.4"
 #endif
 #define AppKey "{05E62D6C-2F9F-4F8A-8A83-9D3F1AE01B7B}"
 #define AppExe "AtivaLICITEI.exe"

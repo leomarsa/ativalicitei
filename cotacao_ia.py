@@ -12,13 +12,13 @@ from cotacao_ia_fluxo import CAMPOS, gravar, validar  # noqa: F401  (compatibili
 
 
 def texto_autorizacao(lista) -> str:
-    linhas = [f"• {e['arquivo']} — páginas {LE._rotulo_paginas(e['paginas'])} ({len(e['paginas'])} pág., "
-              f"~{e['tamanho_kb']} KB)" for e in lista]
-    return ("Estas páginas dos anexos oficiais não puderam ser lidas no computador (PDF digitalizado sem OCR "
-            "local disponível ou ilegível):\n\n" + "\n".join(linhas) + "\n\n"
+    linhas = [f"• {e['arquivo']} — páginas {', '.join(map(str, e['paginas']))} ({len(e['paginas'])} pág., "
+              f"~{e['tamanho_kb']} KB)" + (f"\n   Motivo: {e['motivo']}" if e.get("motivo") else "") for e in lista]
+    return ("Estas páginas dos anexos oficiais não puderam ser lidas com segurança no computador (PDF digitalizado "
+            "sem OCR local ou com trechos ilegíveis no OCR):\n\n" + "\n".join(linhas) + "\n\n"
             "Para continuar, somente essas páginas serão enviadas como PDF ao provedor Claude (Anthropic), com as "
             "credenciais e os limites de consumo já configurados. Nenhum outro arquivo é enviado.\n\n"
-            "Autoriza o envio? Se recusar, a cotação é interrompida e o documento fica pendente.")
+            "Autoriza o envio? Se recusar, o documento ou os itens afetados ficam pendentes.")
 
 
 def abrir(master, ctx, ao_salvar):
