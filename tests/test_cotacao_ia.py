@@ -318,6 +318,40 @@ class TestLeituraClaude(Base):
         self.assertIn("[ARQUIVO: Edital | PÁGINA ORIGINAL: 1]", conteudo[1]["text"])
         self.assertEqual(len(r["itens"]), 2)
 
+    def test_esquema_sem_tipos_uniao(self):
+        """HTTP 400 real (3.6.1): "Schemas contains too many parameters with union types (30 ...)"."""
+        self.assertEqual(LE.tipos_uniao(LE.ESQUEMA_EXTRACAO), 0)
+        self.assertEqual(LE.tipos_uniao({"a": {"type": ["string", "null"]}, "b": {"anyOf": []}}), 2)
+        d = self.doc_digitalizado()
+        cliente = ClienteFalso([resposta(self.itens_ok("TR_COMPRA_D_PETI", 1))])
+        LE.extrair([d], self.itens, Provedor(), cliente, autorizar=lambda l: True)
+        esquema = cliente.pedidos[0]["output_config"]["format"]["schema"]
+        self.assertEqual(LE.tipos_uniao(esquema), 0)
+
+    def test_vazio_e_pagina_zero_viram_ausente_e_sem_fonte(self):
+        d = self.doc_digitalizado()
+        ext = self.itens_ok("TR_COMPRA_D_PETI", 1)
+        ext[0]["garantia"] = campo("", "", 0, "ausente")
+        ext[0]["requisitos"].append({"texto": "Alça para transporte", "obrigatorio": True, "situacao": "legivel",
+                                     "arquivo": "", "pagina": 0})
+        cliente = ClienteFalso([resposta(ext)])
+        r = LE.extrair([d], self.itens, Provedor(), cliente, autorizar=lambda l: True)
+        self.assertEqual(r["itens"][0]["garantia"]["valor"], None)
+        req = r["itens"][0]["requisitos"][1]
+        self.assertEqual((req["pagina"], req["situacao"]), (None, "pendente"))
+
+    def test_requisicao_recusada_pela_api(self):
+        class BadRequestError(Exception):
+            status_code = 400
+            body = {"error": {"type": "invalid_request_error", "message": "Schemas contains too many parameters"}}
+        c = self.caminho("edital.pdf")
+        pdf_texto(c, ["ITEM 1 CAIXA DE SOM ATIVA 300W"])
+        d = LE.ler_local("Edital", c, usar_ocr=False)
+        with self.assertRaises(LE.LeituraInterrompida) as e:
+            LE.extrair([d], self.itens, Provedor(), ClienteFalso([BadRequestError()]), autorizar=lambda l: True)
+        self.assertIn("extração pelo Claude indisponível", str(e.exception))
+        self.assertIn("HTTP 400", str(e.exception))
+
     def test_limite_de_tokens_do_copiloto(self):
         d = self.doc_digitalizado()
         cliente = ClienteFalso([resposta([])])

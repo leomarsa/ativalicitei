@@ -3,7 +3,11 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
-## Próxima versão — Cotação com IA lê o edital e o Termo de Referência (2026-12-14)
+## 3.6.2 — Cotação com IA lê o edital e o Termo de Referência (2026-12-14)
+
+### Correção
+
+- **"requisição recusada pela API (HTTP 400): Schemas contains too many parameters with union types"** na etapa *Extração técnica pelo Claude* (visto no primeiro teste real, com o TR_COMPRA_D_PETI lido pelo OCR local): o esquema da resposta usava 30 campos anuláveis (`["string","null"]`), acima do que a API aceita em saídas estruturadas. O esquema agora não tem nenhum tipo união — campo ausente vem como texto vazio e página desconhecida como 0, convertidos em nulo/pendente pelo AtivaLICITEI — e um teste impede que uniões voltem (`leitura_edital.tipos_uniao`). O OCR local, o download e a autorização não mudaram.
 
 ### Cotação com IA
 
