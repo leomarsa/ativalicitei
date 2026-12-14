@@ -211,6 +211,58 @@ class TestMigracao(Base):
         self.assertEqual(config("empresa"), "Empresa de Teste Ltda")
         self.assertEqual(C.obter("openai"), FICTICIA)
 
+    def test_importar_duas_vezes_e_documento_em_uso(self):
+        """Arquivos iguais já presentes são mantidos; um documento bloqueado pelo Windows (WinError 5) não impede a
+        importação: fica como estava e vira aviso."""
+        self.popular()
+        r = BM.exportar(self.destino)
+        self.novo_computador()
+        for _ in range(2):                              # importação repetida não regrava os mesmos arquivos
+            p = BR.preparar(r["caminho"])
+            res = BR.importar(p)
+            BR.descartar(p)
+            self.assertEqual(res["resultado"], "concluido")
+        self.assertEqual(res["arquivos"], 0)
+        doc = os.path.join(database.BASE_DIR, "documentos_radar", "123", "edital.pdf")
+        with open(doc, "wb") as f:
+            f.write(b"versao local diferente")
+        gravar_config("empresa", "Outra")
+        orig = BR._substituir
+
+        def bloqueado(tmp, alvo, **kw):
+            if alvo.endswith("edital.pdf"):
+                raise PermissionError(5, "Acesso negado")
+            return orig(tmp, alvo, **kw)
+        p = BR.preparar(r["caminho"])
+        with mock.patch.object(BR, "_substituir", side_effect=bloqueado):
+            res = BR.importar(p)
+        BR.descartar(p)
+        self.assertEqual(res["resultado"], "concluido")
+        self.assertTrue(any("em uso" in a for a in res["avisos"]))
+        self.assertEqual(config("empresa"), "Empresa de Teste Ltda")
+        with open(doc, "rb") as f:
+            self.assertEqual(f.read(), b"versao local diferente")
+        self.assertFalse(os.path.exists(doc + ".importando"))
+
+    def test_substituir_tenta_de_novo(self):
+        alvo = os.path.join(self.destino, "a.txt")
+        tmp = alvo + ".importando"
+        for caminho, txt in ((alvo, "velho"), (tmp, "novo")):
+            with open(caminho, "w") as f:
+                f.write(txt)
+        os.chmod(alvo, 0o444)                           # somente leitura
+        real, falhas = os.replace, []
+
+        def replace(a, b):
+            if not falhas:
+                falhas.append(1)
+                raise PermissionError(5, "Acesso negado")
+            return real(a, b)
+        with mock.patch.object(BR.os, "replace", side_effect=replace):
+            BR._substituir(tmp, alvo, espera_s=0)
+        with open(alvo) as f:
+            self.assertEqual(f.read(), "novo")
+
     def test_falha_depois_do_ponto_sem_retorno_reverte(self):
         self.popular()
         r = BM.exportar(self.destino)

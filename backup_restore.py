@@ -442,11 +442,31 @@ def _validar_banco(caminho: str) -> int:
     return versao
 
 
-def _copiar_arquivos(pacote: Pacote, reversao: str, rep, faixa) -> list:
+def _substituir(tmp: str, alvo: str, tentativas: int = 6, espera_s: float = 0.5) -> None:
+    """os.replace com novas tentativas: no Windows o destino pode estar momentaneamente bloqueado (antivírus,
+    indexação, visualizador de PDF aberto) ou marcado como somente leitura (WinError 5 - Acesso negado)."""
+    for n in range(tentativas):
+        try:
+            if os.path.exists(alvo):
+                os.chmod(alvo, stat.S_IREAD | stat.S_IWRITE)
+            os.replace(tmp, alvo)
+            return
+        except PermissionError:
+            if n == tentativas - 1:
+                raise
+            time.sleep(espera_s)
+
+
+def _copiar_arquivos(pacote: Pacote, reversao: str, rep, faixa, avisos: list = None) -> list:
     """Copia arquivos/<grupo>/… para as pastas padrão deste computador. Cada arquivo substituído vai antes para
-    `reversao`. Devolve [(destino, cópia_anterior_ou_None)] para desfazer."""
+    `reversao`. Arquivos iguais (mesmo SHA-256) são mantidos; um arquivo em uso que o Windows não deixa substituir
+    é mantido como está e vira aviso (documentos não impedem a importação dos dados).
+    Devolve [(destino, cópia_anterior_ou_None)] para desfazer."""
     feitos = []
+    avisos = avisos if avisos is not None else []
+    hashes = {a["caminho"]: a.get("sha256") for a in pacote.manifesto.get("arquivos", [])}
     nomes = pacote.arquivos("arquivos/")
+    em_uso = []
     for n, nome in enumerate(nomes, 1):
         partes = nome.split("/")
         grupo, rel = partes[1], partes[2:]
@@ -458,17 +478,35 @@ def _copiar_arquivos(pacote: Pacote, reversao: str, rep, faixa) -> list:
         if os.path.commonpath([alvo, raiz]) != raiz or os.path.islink(alvo):
             raise ErroRestauracao(f"Destino não permitido: {'/'.join(rel)}")
         os.makedirs(os.path.dirname(alvo), exist_ok=True)
-        copia = None
-        if os.path.exists(alvo):
-            copia = os.path.join(reversao, grupo, *rel)
-            os.makedirs(os.path.dirname(copia), exist_ok=True)
-            shutil.copy2(alvo, copia)
-        tmp = alvo + ".importando"
-        shutil.copy2(os.path.join(pacote.pasta, *partes), tmp)
-        os.replace(tmp, alvo)
-        feitos.append((alvo, copia))
         rep.etapa("Copiando relatórios e documentos", faixa[0] + (faixa[1] - faixa[0]) * n / max(len(nomes), 1),
                   "/".join(rel))
+        copia = None
+        if os.path.exists(alvo):
+            try:
+                if hashes.get(nome) and BM.sha256_arquivo(alvo) == hashes[nome]:
+                    continue                                  # já é o mesmo arquivo (ex.: importação repetida)
+                copia = os.path.join(reversao, grupo, *rel)
+                os.makedirs(os.path.dirname(copia), exist_ok=True)
+                shutil.copy2(alvo, copia)
+            except PermissionError:
+                em_uso.append("/".join(rel))
+                continue
+        tmp = alvo + ".importando"
+        shutil.copy2(os.path.join(pacote.pasta, *partes), tmp)
+        try:
+            _substituir(tmp, alvo)
+        except PermissionError:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            em_uso.append("/".join(rel))
+            continue
+        feitos.append((alvo, copia))
+    if em_uso:
+        avisos.append(f"{len(em_uso)} documento(s) em uso no Windows não foram substituídos e ficaram como estavam "
+                      f"(feche o arquivo e importe de novo se precisar): " + ", ".join(em_uso[:3])
+                      + ("…" if len(em_uso) > 3 else ""))
     return feitos
 
 
@@ -527,7 +565,7 @@ def importar(pacote: Pacote, *, importar_credenciais: bool = True, importar_arqu
 
         if importar_arquivos and pacote.arquivos("arquivos/"):
             reversao = tempfile.mkdtemp(prefix=BM.PREFIXO_TMP + "reversao_", dir=database.BACKUP_DIR)
-            feitos = _copiar_arquivos(pacote, reversao, rep, (25, 60))
+            feitos = _copiar_arquivos(pacote, reversao, rep, (25, 60), registro["avisos"])
         _corrigir_caminhos_documentos(pacote.banco, pacote.manifesto.get("pastas_origem"))
 
         rep.etapa("Gravando o banco de dados (transação do SQLite)", 65, BM.ARQ_BANCO)
