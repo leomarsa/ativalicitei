@@ -3,7 +3,7 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
-## Próxima versão
+## 3.6.1 — Correção dos alertas do Dashboard (2026-12-14)
 
 ### Correções
 
