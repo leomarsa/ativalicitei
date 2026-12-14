@@ -426,7 +426,8 @@ def _analisar(numero, p, agora, sessao):
         except Exception:  # noqa: BLE001 - analisa só com os dados da contratação
             itens = []
     import radar_ia
-    a = radar_ia.analisar(reg, itens, RD.documentos(nc), RD.obter("portfolio"))
+    import portfolio_memoria
+    a = radar_ia.analisar(reg, itens, RD.documentos(nc), portfolio_memoria.contexto_licitacao(reg, itens))
     RD.salvar_analise(nc, a)
     pont = C.avaliar([reg]).get(nc, {})
     riscos = "\n".join(f"• [{(r.get('nivel') or '?').upper()}] {r.get('descricao', '')}" for r in (a.get("riscos") or [])[:6])

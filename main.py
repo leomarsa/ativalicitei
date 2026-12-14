@@ -37,7 +37,7 @@ import mapa_lista_ui  # noqa: E402
 import relatorios  # noqa: E402
 from calculos import ErroValor, ZERO, de_db, fmt_moeda, fmt_pct, fmt_qtd, para_campo, resumir_licitacao  # noqa: E402
 
-VERSAO = "3.5.0"
+VERSAO = "3.6.0"
 LOG = os.path.join(BASE_DIR, "logs", "erros.log")
 
 # Ícones (fonte Segoe MDL2 Assets do Windows; símbolos simples como alternativa)
@@ -59,6 +59,7 @@ ICONES_MDL2["historico"], ICONES_TEXTO["historico"] = "\uE81C", "↺"
 ICONES_MDL2["sair"], ICONES_TEXTO["sair"] = "\uF3B1", "⎋"   # v2.8 - botão Sair do menu lateral
 # Barra lateral (paleta do Dashboard v2.4): azul-marinho com item ativo em verde
 LATERAL, LATERAL_ATIVO, LATERAL_HOVER = "#102B49", "#1D4961", "#193B56"
+LOGO_ALTURA = 39  # logo do menu lateral: 26 px de altura antes, ampliada em 50% (pedido do Leomar)
 
 STATUS_TABELA = {
     "Cotação pendente": "◷ Pendente",
@@ -486,14 +487,10 @@ class App(tk.Tk):
         logo = os.path.join(database.ASSETS_DIR, "logo.png")
         self._logo_img = None
         if os.path.exists(logo):
-            try:
-                img = tk.PhotoImage(file=logo)
-                fator = max(1, -(-img.width() // 174))  # reduz logos maiores que 200 px
-                self._logo_img = img.subsample(fator, fator) if fator > 1 else img
-            except tk.TclError:
-                self._logo_img = None
-        if self._logo_img:  # logotipo (versão clara) já contém o nome AtivaLICITEI
-            tk.Label(marca, image=self._logo_img, bg=LATERAL).pack(side="left")
+            import sobre_ui  # redimensiona com Pillow (LANCZOS); sem Pillow, subsample do Tk
+            self._logo_img = sobre_ui.imagem(logo, LOGO_ALTURA, LATERAL)
+        if self._logo_img:  # logotipo (versão clara) já contém o nome AtivaLICITEI; centralizado no menu
+            tk.Label(marca, image=self._logo_img, bg=LATERAL).pack(anchor="center")
         else:
             tk.Label(marca, text="▲", fg="#2EC4B6", bg=LATERAL, font=(E.FONTE, 24, "bold")).pack(
                 side="left", padx=(0, 8))
