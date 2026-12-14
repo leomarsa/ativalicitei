@@ -19,6 +19,10 @@
 **Quer apenas usar o AtivaLICITEI?** Veja como [baixar o instalador para Windows](#instalação-windows).
 
 
+## Novidades da 3.5.0
+
+O Mapa de cotação agora é navegado em páginas (*Licitações › Itens › Item*). O Copiloto fica fixo no menu lateral, com o avatar animado, e mostra uma dica de uso a cada tela aberta; a conversa abre do lado direito. O Portfólio ganhou o catálogo de serviços próprios da Ativa. Veja o [histórico de versões](CHANGELOG.md).
+
 ## Novidades da 3.4.0
 
 O Portfólio reúne produtos, serviços e fornecedores. O Radar usa as fichas ativas para localizar itens de editais. O Mapa de cotação vincula as ofertas e a tela Viabilidade permite escolher a licitação e gerar um parecer com IA.
@@ -402,7 +406,7 @@ código, em logs ou em arquivos de configuração. Guia: [docs/SEGURANCA_CREDENC
 - **Configurações › Segurança e Credenciais**: credenciais mascaradas, status da criptografia e da conexão,
   cadastro com campo mascarado, teste, ativar ou desativar, excluir, eventos, restrição de acesso à pasta do banco e
   **exportação protegida por senha** (Argon2id ou scrypt com AES-256-GCM) para levar as chaves a outro computador.
-- Backups do banco levam só o conteúdo cifrado. Em outro computador ou usuário do Windows, use a exportação por
+- Backups do banco levam só o conteúdo cifrado. Em outro computador ou usuário do Windows, use Backup e migração com senha, a exportação por
   senha ou cadastre as chaves de novo. A criptografia em repouso não protege contra o comprometimento do próprio
   usuário do Windows ou do processo do programa.
 - Banco: migração **18** (`credenciais_api`, `credenciais_chave_mestra`, `credenciais_eventos`). Nova dependência:
@@ -668,7 +672,7 @@ Mudanças futuras de estrutura serão feitas por migrações numeradas (`PRAGMA 
 Os erros inesperados ficam registrados em `database\erros.log`.
 ## Privacidade e dados locais
 
-O banco de dados de produção, credenciais, backups, documentos baixados e exportações não fazem parte do repositório. A instalação limpa não cria licitações de exemplo nem autoriza IA em nuvem automaticamente. Os endereços públicos de serviços e modelos disponíveis são padrões técnicos, não credenciais. Para migrar uma instalação, restaure um backup confiável separadamente. Configure as chaves de API no novo computador.
+O banco de dados de produção, credenciais, backups, documentos baixados e exportações não fazem parte do repositório. A instalação limpa não cria licitações de exemplo nem autoriza IA em nuvem automaticamente. Os endereços públicos de serviços e modelos disponíveis são padrões técnicos, não credenciais. Para migrar uma instalação, use **Configurações › Backup e migração**: exporte no computador atual (com senha, para levar também as chaves de API cifradas) e importe no computador novo. Detalhes em [docs/BACKUP.md](docs/BACKUP.md).
 
 ## Desenvolvedor e apoio ao projeto
 
