@@ -3,7 +3,7 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
-## Próxima versão — Backup e migração; IA com memória do portfólio
+## 3.6.0 — Backup e migração; IA com memória do portfólio (2026-12-14)
 
 ### Backup e migração
 
