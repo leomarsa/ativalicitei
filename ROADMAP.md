@@ -28,6 +28,13 @@
 - [x] Simular falhas no Radar, Dashboard e Copiloto na regressão isolada.
 - [ ] Homologar consultas às APIs reais em ambiente com acesso externo.
 
+## Backup e migração
+
+- [x] Exportar e importar todos os dados e configurações entre computadores (Configurações › Backup e migração).
+- [x] Credenciais cifradas por senha e re-cifradas no computador novo.
+- [ ] Homologar a importação numa instalação nova pelo Setup em outro computador.
+- [ ] Backup automático agendado pelo Worker (opcional).
+
 ## Configurações
 
 - [x] Compactar o diálogo e manter Salvar acessível em todas as abas.

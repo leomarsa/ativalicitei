@@ -23,7 +23,8 @@ a = Analysis(
     datas=datas,
     excludes=["pymupdf", "fitz"],
     hiddenimports=["tkinter", "sqlite3", "apscheduler.executors.pool",
-                   "apscheduler.schedulers.background", *libraries.values()],
+                   "apscheduler.schedulers.background", "backup_ui", "backup_manager",
+                   "backup_restore", "backup_crypto", *libraries.values()],
 )
 pyz = PYZ(a.pure)
 exe = EXE(

@@ -3,7 +3,15 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
-## Próxima versão — IA com memória do portfólio e Copiloto interativo
+## Próxima versão — Backup e migração, IA com memória do portfólio e Copiloto interativo
+
+- **Nova aba Configurações › Backup e migração** (também em *Arquivo* e no menu Configurações) para instalar o AtivaLICITEI em outro computador com tudo o que já existe.
+- **Exportar**: um único arquivo com o banco inteiro (licitações, itens, cotações, fornecedores, portfólio, despesas, logística, Radar, automações, WhatsApp, Copiloto e todas as configurações), relatórios exportados e documentos do Radar, com manifesto e SHA-256 de cada arquivo, conferido antes de ser publicado.
+- **Senha (recomendado)**: protege o arquivo inteiro com AES-256-GCM e leva as credenciais (chaves de API) cifradas; sem senha elas ficam de fora. Nunca há credencial em texto puro.
+- **Importar**: confere a senha e a integridade numa pasta temporária, mostra origem, versão e resumo do conteúdo, para o Worker, guarda uma cópia do banco atual, descarta o cofre do outro computador (DPAPI), grava o banco numa transação do SQLite, corrige os caminhos dos documentos do Radar, re-cifra as credenciais com a chave do computador novo e reinicia o programa. Qualquer falha recoloca os dados anteriores.
+- *Só verificar um backup* confere um arquivo sem alterar nada; histórico de exportações e importações na própria aba.
+- Bloqueia backup de banco mais novo que o programa; banco mais antigo é migrado ao reiniciar.
+- Banco: migração **22** (`backup_historico`). Novos módulos `backup_manager.py`, `backup_restore.py`, `backup_crypto.py` e `backup_ui.py` (reaproveitados da Central de Backup do PR 1). Documentação em `docs/BACKUP.md`.
 
 - **Todas as IAs passam a conhecer o portfólio da empresa pelas duas fontes**: o texto *Portfólio da empresa* (Agente de IA / Radar) e as fichas de produtos e serviços da janela Portfólio. O bloco entra nas instruções permanentes de todos os provedores (análise do Radar, viabilidade, Dashboard, Agente do WhatsApp e Copiloto).
 - Preços, custos, impostos e fornecedores **não** são enviados: a IA sabe o que a empresa oferece, não quanto custa. Fichas em rascunho aparecem marcadas como tal.
@@ -19,6 +27,7 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
   - No máximo uma pergunta a cada 8 minutos; as últimas telas vão como DADOS para a IA quando o usuário conversa com o Copiloto.
   - *Configurações › Copiloto IA*: "Observar as telas que abro…" (liga/desliga) e "Apagar registro de navegação". Novo módulo `copiloto_observador.py` (sem tkinter); sem mudança no banco (config `copiloto_uso`).
 - Correção: fechar o sistema com o Portfólio aberto não mostra mais erro.
+
 
 ## 3.5.0 — Mapa de cotação em páginas e Copiloto no menu (2026-12-13)
 
