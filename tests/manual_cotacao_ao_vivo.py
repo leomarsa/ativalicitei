@@ -42,6 +42,8 @@ def main():
     ap.add_argument("--autorizar-envio", action="store_true")
     ap.add_argument("--itens", type=int, default=0)
     ap.add_argument("--banco", default="", help="banco de origem (padrão: o do programa)")
+    ap.add_argument("--reabrir-prazo", action="store_true",
+                    help="SÓ NA CÓPIA: adia o encerramento da licitação em 7 dias para permitir a gravação de teste")
     a = ap.parse_args()
 
     import database
@@ -62,8 +64,15 @@ def main():
                       (f"%{a.licitacao}%",)).fetchone()
     if not lic:
         sys.exit(f"Licitação '{a.licitacao}' não encontrada.")
+    if a.reabrir_prazo:
+        nc = con.execute("SELECT numero_controle_pncp FROM licitacoes WHERE id=?", (lic["id"],)).fetchone()[0]
+        with con:
+            con.execute("UPDATE radar_licitacoes SET data_encerramento=strftime('%Y-%m-%dT%H:%M:%S', 'now', "
+                        "'localtime', '+7 days') WHERE numero_controle=?", (nc,))
+        print("Prazo adiado em 7 dias SOMENTE na cópia do banco.")
     itens = [dict(r) for r in con.execute("SELECT * FROM itens WHERE licitacao_id=? ORDER BY id", (lic["id"],))]
     ctx = CC.montar("cotacoes", lic["id"], itens=itens)
+    print(f"Prazo encerrado: {ctx.prazo_encerrado}")
     print(f"Licitação {lic['numero']} · {len(itens)} itens · OCR local: {'sim' if LE.ocr_disponivel() else 'não'}\n")
 
     def evento(tipo, dado):

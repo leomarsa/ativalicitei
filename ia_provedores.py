@@ -551,7 +551,9 @@ def _erro_anthropic(exc) -> ErroProvedor:
     baixo = (tipo + " " + msg).lower()
     if any(x in nome for x in _ERROS_CREDITO) or status == 402 or "billing" in baixo \
             or "credit balance" in baixo or "spend limit" in baixo:
-        return ErroProvedor("creditos", f"créditos ou limite de gastos da conta Anthropic esgotados (HTTP {status})")
+        detalhe = (": " + msg[:200]) if msg else ""
+        return ErroProvedor("creditos", f"créditos ou limite de gastos da conta Anthropic esgotados (HTTP {status})"
+                                        f"{detalhe}")
     if status == 413:
         return ErroProvedor("config", "solicitação grande demais para a API (HTTP 413)")
     if status == 529 or tipo == "overloaded_error":
