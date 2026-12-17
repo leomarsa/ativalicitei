@@ -46,7 +46,7 @@ class Base(unittest.TestCase):
         self._obter, self._http, self._dormir = IP.segredos.obter, IP._http, IP._dormir
         IP.segredos.obter = lambda nome: None       # nenhuma chave no semeio
         database.inicializar(os.path.join(self.dir, "t.db"))
-        IP.segredos.obter = lambda nome: "CHAVE-" + nome
+        IP.segredos.obter = lambda nome: None if nome == "nvidia" else "CHAVE-" + nome
         IP._dormir = lambda s: None
         IP.autorizar_nuvem(True)
         self.chamadas = []
@@ -78,9 +78,9 @@ class Base(unittest.TestCase):
 
 
 class TestSemeio(Base):
-    def test_cinco_provedores_gratuitos_primeiro(self):
+    def test_provedores_padrao_gratuitos_primeiro(self):
         ps = IP.listar()
-        self.assertEqual({p.tipo for p in ps}, {"gemini", "groq", "openrouter", "ollama", "openai", "anthropic"})
+        self.assertEqual({p.tipo for p in ps}, set(IP.PADROES))
         o = self.prov("openai")
         self.assertFalse(o.ativo)                    # sem chave anterior: não ativa pago
         self.assertFalse(o.pago_autorizado)
@@ -221,7 +221,7 @@ class TestAutorizacoes(Base):
         self.assertIn("bloqueado", IP.elegibilidade(self.prov("openrouter")))
 
     def test_sem_chave_ignora(self):
-        IP.segredos.obter = lambda nome: None if nome == "gemini" else "K"
+        IP.segredos.obter = lambda nome: None if nome in ("gemini", "nvidia") else "K"
         self.assertEqual(self.executar().provedor, "GroqCloud")
 
     def test_limite_mensal(self):

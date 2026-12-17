@@ -229,13 +229,11 @@ class PainelRadar(ttk.Frame):
 # ==========================================================================
 
 class TelaBusca(ttk.Frame):
-    COLUNAS = (("fav", "★", 34, "center"), ("edital", "Edital", 124, "w"), ("orgao", "Órgão", 220, "w"),
-               ("objeto", "Objeto", 330, "w"), ("itens", "Itens compat.", 96, "center"),
-               ("municipio", "Município", 130, "w"), ("uf", "UF", 40, "center"),
-               ("modalidade", "Modalidade", 150, "w"), ("valor", "Valor estimado", 128, "e"),
-               ("publicacao", "Publicação", 92, "center"), ("abertura", "Abertura propostas", 128, "center"),
-               ("encerramento", "Encerramento", 128, "center"), ("situacao", "Situação", 120, "w"),
-               ("fonte", "Fonte", 160, "w"))
+    COLUNAS = (("edital", "Edital", 100, "w"), ("orgao", "Órgão", 125, "w"),
+               ("objeto", "Objeto", 150, "w"), ("municipio", "Cidade", 84, "w"),
+               ("uf", "UF", 40, "center"), ("situacao", "Status", 80, "w"),
+               ("publicacao", "Publicação", 78, "center"), ("abertura", "Abertura", 90, "center"),
+               ("encerramento", "Encerramento", 104, "center"), ("modalidade", "Modalidade", 110, "w"))
 
     def __init__(self, painel: PainelRadar):
         super().__init__(painel)
@@ -430,7 +428,13 @@ class TelaBusca(ttk.Frame):
         self.tv.tag_configure("compativel", background=E.FUNDO_POSITIVO)
         self.tv.tag_configure("encerrada", foreground=E.TEXTO_SUAVE)
         self.tv.tag_configure("cancelada", foreground=E.NEGATIVO)
-        self.tv.bind("<Button-1>", self._clique)
+        self._previa = None
+        self._previa_timer = None
+        self._previa_iid = ""
+        self._linhas_radar = {}
+        self.tv.bind("<Motion>", self._agendar_previa)
+        for evento in ("<Leave>", "<ButtonPress>", "<MouseWheel>", "<Unmap>", "<Destroy>"):
+            self.tv.bind(evento, self._fechar_previa, add="+")
         self.tv.bind("<Double-1>", lambda e: self.visualizar() if self.tv.identify_region(e.x, e.y) == "cell" else None)
         self.tv.bind("<Button-3>", self._menu_contexto)
         self.tv.bind("<<TreeviewSelect>>", lambda e: getattr(self.painel.app,"copiloto",None) and self.painel.app.copiloto.contexto_mudou(), add="+")
@@ -984,14 +988,15 @@ class TelaBusca(ttk.Frame):
     def _linha(self, r):
         sit = R.classificar_situacao(r)
         dias = R.dias_para_encerrar(r)
-        rot_sit = {"Aberta": "● Aberta", "Encerrada": "○ Encerrada"}.get(sit, sit)
         def limpo(t):
             return " ".join((t or "").split())
-        return (("★" if r["numero_controle"] in self.favs else "☆"), D.numero_edital(r), limpo(r["orgao"]),
-                limpo(r["objeto"]), self._rotulo_itens(r["numero_controle"]),
-                r["municipio"], r["uf"], r["modalidade"], fmt_moeda(de_db(r["valor_estimado"]), "Sigiloso/—"),
-                data_br(r["data_publicacao"], False), data_br(r["data_abertura"]), data_br(r["data_encerramento"]),
-                rot_sit, r["fonte"]), sit, dias
+
+        edital = D.numero_edital(r)
+        if r["numero_controle"] in self.favs:
+            edital = f"★ {edital}"
+        return (edital, limpo(r["orgao"]), limpo(r["objeto"]), r["municipio"], r["uf"], sit,
+                data_br(r["data_publicacao"], False), data_br(r["data_abertura"], False),
+                data_br(r["data_encerramento"], False), r["modalidade"]), sit, dias
 
     def _rotulo_itens(self, nc) -> str:
         if self.achados is None:
@@ -1051,8 +1056,11 @@ class TelaBusca(ttk.Frame):
         self.visiveis = lista
         paginas = max(1, -(-len(lista) // POR_PAGINA))
         self.pagina = min(self.pagina, paginas)
+        self._fechar_previa()
         self.tv.delete(*self.tv.get_children())
-        for n, r in enumerate(lista[(self.pagina - 1) * POR_PAGINA:self.pagina * POR_PAGINA]):
+        pagina = lista[(self.pagina - 1) * POR_PAGINA:self.pagina * POR_PAGINA]
+        self._linhas_radar = {r["numero_controle"]: r for r in pagina}
+        for n, r in enumerate(pagina):
             valores, sit, dias = self._linha(r)
             tags = ["par" if n % 2 == 0 else "impar"]
             if sit == R.ABERTA and dias is not None and dias <= 7:
@@ -1103,16 +1111,61 @@ class TelaBusca(ttk.Frame):
         self.cards["fav"]["sub"].configure(text=f"{sum(1 for r in regs if r['numero_controle'] in self.favs)} "
                                                 "nesta consulta")
 
-    def _clique(self, e):
-        if self.tv.identify_region(e.x, e.y) == "cell" and self.tv.identify_column(e.x) == "#1":
-            iid = self.tv.identify_row(e.y)
-            if iid:
-                D.alternar_favorito(iid)
-                self.favs = D.favoritos()
-                vals = list(self.tv.item(iid, "values"))
-                vals[0] = "★" if iid in self.favs else "☆"
-                self.tv.item(iid, values=vals)
-                self._atualizar_cards()
+    def _fechar_previa(self, evento=None):
+        self._previa_iid = ""
+        if self._previa_timer is not None:
+            self.tv.after_cancel(self._previa_timer)
+            self._previa_timer = None
+        if self._previa is not None:
+            self._previa.destroy()
+            self._previa = None
+
+    def _agendar_previa(self, e):
+        iid = self.tv.identify_row(e.y) if self.tv.identify_region(e.x, e.y) == "cell" else ""
+        if iid == self._previa_iid:
+            return
+        self._fechar_previa()
+        if iid:
+            self._previa_iid = iid
+            self._previa_timer = self.tv.after(420, lambda: self._mostrar_previa(iid))
+
+    def _mostrar_previa(self, iid):
+        self._previa_timer = None
+        x, y = self.tv.winfo_pointerxy()
+        if self.tv.identify_row(y - self.tv.winfo_rooty()) != iid:
+            return
+        r = self._linhas_radar.get(iid)
+        if not r:
+            return
+        janela = self._previa = tk.Toplevel(self.tv)
+        janela.overrideredirect(True)
+        janela.transient(self.winfo_toplevel())
+        janela.bind("<Enter>", self._fechar_previa)
+        corpo = ttk.Frame(janela, padding=12, relief="solid", borderwidth=1)
+        corpo.pack()
+        ttk.Label(corpo, text=f"{D.numero_edital(r)}  ·  {R.classificar_situacao(r)}",
+                  font=E.F_NEGRITO, wraplength=460).pack(anchor="w")
+        ttk.Label(corpo, text=f"{r['orgao']} · {r['municipio']}/{r['uf']} · {r['modalidade']}",
+                  wraplength=460).pack(anchor="w", pady=(4, 6))
+        objeto = " ".join((r.get("objeto") or "").split())
+        if len(objeto) > 820:
+            objeto = objeto[:820].rsplit(" ", 1)[0] + "…"
+        ttk.Label(corpo, text=objeto, wraplength=460, justify="left").pack(anchor="w")
+        prazos = (f"Publicação  {data_br(r.get('data_publicacao'), False)}\n"
+                  f"Abertura  {data_br(r.get('data_abertura'))}    Encerramento  {data_br(r.get('data_encerramento'))}\n"
+                  f"Valor estimado  {fmt_moeda(de_db(r.get('valor_estimado')), 'Sigiloso/-')}    Fonte  {r.get('fonte') or '-'}")
+        ttk.Label(corpo, text=prazos, wraplength=460, justify="left").pack(anchor="w", pady=(6, 0))
+        itens = self._rotulo_itens(iid)
+        if itens and itens != "-":
+            ttk.Label(corpo, text=f"Itens compatíveis  {itens}", wraplength=460).pack(anchor="w")
+        ttk.Label(corpo, text="Duplo clique para abrir os detalhes", style="Suave.TLabel").pack(anchor="w", pady=(6, 0))
+        janela.update_idletasks()
+        largura, altura = janela.winfo_reqwidth(), janela.winfo_reqheight()
+        direita = self.tv.winfo_vrootx() + self.tv.winfo_vrootwidth()
+        inferior = self.tv.winfo_vrooty() + self.tv.winfo_vrootheight()
+        px = min(x + 14, direita - largura)
+        py = y + 18 if y + 18 + altura <= inferior else y - altura - 12
+        janela.geometry(f"{px:+d}{py:+d}")
 
     def _menu_contexto(self, e):
         iid = self.tv.identify_row(e.y)

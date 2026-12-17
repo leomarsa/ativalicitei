@@ -20,10 +20,10 @@ Primeiro teste completo na DL 005/SMSOCIAL: leitura e extração funcionaram, ma
 
 - **"resposta ilegível do Claude (resposta interrompida pelo limite de tokens)"** na *Extração técnica pelo Claude* do TR_COMPRA_D_PETI (16 páginas lidas pelo OCR local, 10 itens): a ficha técnica dos 10 itens não cabia numa única resposta. Agora a extração pede no máximo 4 itens por chamada, com limite de saída de 32 mil tokens; se mesmo assim a resposta for cortada, o grupo é dividido ao meio automaticamente (até 1 item por pedido) e os resultados são unidos. O texto do edital vai com cache de prompt, reaproveitado entre os grupos, e cada grupo fica no cache local de leituras. A cotação só para se um único item ainda não couber.
 
-## 3.6.2 — Cotação com IA lê o edital e o Termo de Referência (2026-12-14)
-
-### Correção
-
+## 3.6.2 — Cotação com IA lê o edital e o Termo de Referência (2026-12-14)
+
+### Correção
+
 - **"requisição recusada pela API (HTTP 400): Schemas contains too many parameters with union types"** na etapa *Extração técnica pelo Claude* (visto no primeiro teste real, com o TR_COMPRA_D_PETI lido pelo OCR local): o esquema da resposta usava 30 campos anuláveis (`["string","null"]`), acima do que a API aceita em saídas estruturadas. O esquema agora não tem nenhum tipo união — campo ausente vem como texto vazio e página desconhecida como 0, convertidos em nulo/pendente pelo AtivaLICITEI — e um teste impede que uniões voltem (`leitura_edital.tipos_uniao`). O OCR local, o download e a autorização não mudaram.
 
 ### Cotação com IA
@@ -46,10 +46,6 @@ Primeiro teste completo na DL 005/SMSOCIAL: leitura e extração funcionaram, ma
 - `tests/test_cotacao_ia.py` (29 testes, banco isolado e cliente da API simulado): PDF com texto, PDF digitalizado sem OCR, falha do OCR, título sem extensão, divisão com numeração original, envio recusado, sem conexão, resposta ilegível, cache, limite de tokens, divergências, pendências, fornecedor já cadastrado, posições ocupadas, duplicatas, teto, cancelamento. TR_COMPRA_D_PETI real opcional via `ATIVALICITEI_PDF_TR_PETI` e `ATIVALICITEI_PDF_TEXTO`.
 
 ## 3.6.1 — Correção dos alertas do Dashboard (2026-12-14)
-
-### Copiloto
-
-- No Mapa de Cotação, o Copiloto segue um procedimento de pesquisa de fornecedores: confere edital/TR por item, valida aderência técnica pela ficha, exige fornecedor identificado (razão social, CNPJ, endereço, contato) antes de sugerir gravação, mostra uma prévia com pendências e trata os preços pesquisados como referência de compra (`copiloto_ia.PROCEDIMENTO_PESQUISA_COTACAO`).
 
 ### Correções
 
@@ -297,3 +293,93 @@ Primeiro teste completo na DL 005/SMSOCIAL: leitura e extração funcionaram, ma
 - Ficha do produto exibe o endereço do fornecedor vinculado e permite registrar preço histórico separado do custo de compra.
 
 - Produtos incompletos ficam fora da busca pelo Portfólio. A aba Produtos ganhou exclusão com proteção de referências em cotações.
+
+
+## 2026-12-14 — Memória do Copiloto em Cotação
+
+O Copiloto do Mapa de Cotação passa a aplicar critérios de pesquisa, identificação de fornecedores e revisão de ofertas.
+
+
+## 2026-12-14 — Cotação com IA
+
+O botão Cotação com IA pesquisa ofertas, apresenta uma prévia e grava cotações aprovadas vinculadas aos fornecedores.
+
+
+## 2026-12-14 — Anexos na Cotação com IA
+
+A pesquisa tenta baixar os PDFs oficiais do PNCP pelo fluxo do Radar antes de consultar fornecedores.
+
+
+## 2026-12-14 — Pesquisa por modelo e anexos PNCP
+
+A Cotação com IA tenta ler anexos oficiais com título sem extensão e pesquisa primeiro o modelo de referência, seguido de equivalentes técnicos.
+
+
+## 2026-12-14 — Prompt de ofertas da Cotação com IA
+
+O botão usa instruções de busca por modelo e equivalentes, validação do vendedor, citações na resposta e oferta estruturada para a prévia.
+
+
+## 2026-12-14 — Lançamento da Cotação com IA
+
+A confirmação inicial autoriza a pesquisa e o lançamento das ofertas elegíveis ao final. O sistema cadastra ou reutiliza o fornecedor pelo CNPJ e preserva as posições ocupadas.
+
+
+## 2026-12-14 — Progresso da Cotação com IA
+
+A janela mostra percentual por etapas, histórico por item, gravação e falhas. O cancelamento impede a gravação da pesquisa em andamento.
+
+
+## 2026-12-14 — Leitura obrigatória na Cotação com IA
+
+O fluxo baixa e lê os PDFs oficiais antes da busca e interrompe a cotação quando falta texto legível, inclusive quando o arquivo exige OCR.
+
+
+## 2026-12-14 — OCR de PDFs digitalizados
+
+A Cotação com IA usa OCR como alternativa para páginas digitalizadas, mantendo a extração de texto nativo para os demais PDFs.
+
+
+## 2026-12-14 — Verificação do OCR no build
+
+O PyInstaller verifica as dependências do OCR antes de criar o executável. O módulo apresenta uma mensagem de atualização se o motor estiver ausente.
+
+
+## DeepSeek e NVIDIA Nemotron
+
+Em **Configurações → Provedores de IA**, edite o provedor, informe a chave e autorize o uso conforme a modalidade. Os conectores começam inativos. Também reconhecem `DEEPSEEK_API_KEY` e `NVIDIA_API_KEY`. A migração v23 preserva as configurações existentes.
+
+
+## Qwen
+
+O conector Qwen usa o Alibaba Cloud Model Studio com qwen-plus e endpoint padrão de Singapura. Configure a chave DashScope da região do endpoint em Configurações → Provedores de IA. A variável DASHSCOPE_API_KEY também é aceita. O provedor começa inativo.
+
+
+## NVIDIA Nemotron como provedor padrão
+
+O perfil oficial NVIDIA NIM usa nvidia/nemotron-3.5-super-vl-120b-a12b no modo de prototipagem. A migração v25 promove o perfil oficial anterior. O roteador usa os demais provedores elegíveis quando a NVIDIA estiver indisponível.
+
+
+## Seleção do provedor de IA padrão
+
+Em Provedores de IA, selecione uma linha e clique em Definir como padrão. A estrela identifica a preferência. O roteador verifica a elegibilidade e alterna após falhas de crédito ou indisponibilidade. Usar ordem automática limpa a preferência.
+
+
+## Configuração dos novos provedores
+
+O diálogo de IA reconhece NVIDIA, DeepSeek e Qwen e usa uma orientação padrão para tipos sem dica específica.
+
+
+## 3.6.5
+
+Inclui DeepSeek, NVIDIA Nemotron e Qwen, seleção da IA padrão e correção de abertura da configuração dos novos provedores.
+
+
+## Configuração de provedores de IA
+
+Salvar e Cancelar ficam no rodapé fixo dos diálogos. As dicas explicam a cobrança da API direta do DeepSeek e a cota promocional do Qwen.
+
+
+## Grid compacto do Radar Licitei
+
+A tabela usa dez colunas. A prévia por linha mostra horários, objeto, valor, fonte e compatibilidade. Favoritos ficam sinalizados no edital e podem ser alterados pelo menu de contexto.

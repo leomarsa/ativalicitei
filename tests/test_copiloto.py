@@ -310,15 +310,16 @@ class TestIA(Base):
 
     def test_preferido_vai_primeiro(self):
         ordem = []
-        provs = [NS(id=1, nome="A", modelo="a", ativo=False), NS(id=2, nome="B", modelo="b", ativo=False)]
-        orig = (IP.ordenados, IP.elegibilidade)
-        IP.ordenados = lambda lista=None: list(provs)
+        provs = [NS(id=1, nome="A", modelo="a", ativo=False, modalidade="gratuita", prioridade=1),
+                 NS(id=2, nome="B", modelo="b", ativo=False, modalidade="gratuita", prioridade=2)]
+        orig = (IP.listar, IP.elegibilidade)
+        IP.listar = lambda: list(provs)
         IP.elegibilidade = lambda p, agora=None: ordem.append(p.id) or "inativo"
         try:
             with self.assertRaises(IP.SemIADisponivel):
                 IP.executar({}, "", {}, preferido=2)
         finally:
-            IP.ordenados, IP.elegibilidade = orig
+            IP.listar, IP.elegibilidade = orig
         self.assertEqual(ordem, [2, 1])
 
 

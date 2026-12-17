@@ -1157,6 +1157,80 @@ MIGRACOES[22] = """
     CREATE INDEX IF NOT EXISTS ix_backup_historico_data ON backup_historico(criado_em);
 """
 
+# v23 - Amplia os tipos de provedor e preserva os registros existentes.
+MIGRACOES[23] = """
+    CREATE TABLE provedores_ia_v23 (
+        id               INTEGER PRIMARY KEY AUTOINCREMENT,
+        nome             TEXT NOT NULL,
+        tipo             TEXT NOT NULL CHECK (tipo IN ('gemini', 'groq', 'openrouter', 'ollama', 'openai', 'anthropic', 'deepseek', 'nvidia')),
+        endpoint         TEXT NOT NULL DEFAULT '',
+        modelo           TEXT NOT NULL DEFAULT '',
+        prioridade       INTEGER NOT NULL DEFAULT 1,
+        ativo            INTEGER NOT NULL DEFAULT 0,
+        modalidade       TEXT NOT NULL DEFAULT 'gratuita' CHECK (modalidade IN ('gratuita', 'paga', 'local')),
+        pago_autorizado  INTEGER NOT NULL DEFAULT 0,
+        limite_tokens_mes INTEGER,
+        custo_entrada_1m TEXT,
+        custo_saida_1m   TEXT,
+        timeout          INTEGER NOT NULL DEFAULT 90,
+        max_tentativas   INTEGER NOT NULL DEFAULT 2,
+        max_tokens       INTEGER NOT NULL DEFAULT 8000,
+        indisponivel_ate TEXT,
+        ultimo_erro      TEXT NOT NULL DEFAULT '',
+        limite_custo_mes TEXT                         -- US$ por mês; NULL = sem limite de gastos
+    );
+    INSERT INTO provedores_ia_v23
+        SELECT * FROM provedores_ia;
+    DROP TABLE provedores_ia;
+    ALTER TABLE provedores_ia_v23 RENAME TO provedores_ia;
+"""
+
+
+# v24 - Habilita o provedor Qwen em instalações novas e existentes.
+MIGRACOES[24] = """
+    CREATE TABLE provedores_ia_v24 (
+        id               INTEGER PRIMARY KEY AUTOINCREMENT,
+        nome             TEXT NOT NULL,
+        tipo             TEXT NOT NULL CHECK (tipo IN ('gemini', 'groq', 'openrouter', 'ollama', 'openai', 'anthropic', 'deepseek', 'nvidia', 'qwen')),
+        endpoint         TEXT NOT NULL DEFAULT '',
+        modelo           TEXT NOT NULL DEFAULT '',
+        prioridade       INTEGER NOT NULL DEFAULT 1,
+        ativo            INTEGER NOT NULL DEFAULT 0,
+        modalidade       TEXT NOT NULL DEFAULT 'gratuita' CHECK (modalidade IN ('gratuita', 'paga', 'local')),
+        pago_autorizado  INTEGER NOT NULL DEFAULT 0,
+        limite_tokens_mes INTEGER,
+        custo_entrada_1m TEXT,
+        custo_saida_1m   TEXT,
+        timeout          INTEGER NOT NULL DEFAULT 90,
+        max_tentativas   INTEGER NOT NULL DEFAULT 2,
+        max_tokens       INTEGER NOT NULL DEFAULT 8000,
+        indisponivel_ate TEXT,
+        ultimo_erro      TEXT NOT NULL DEFAULT '',
+        limite_custo_mes TEXT                         -- US$ por mês; NULL = sem limite de gastos
+    );
+    INSERT INTO provedores_ia_v24
+        SELECT * FROM provedores_ia;
+    DROP TABLE provedores_ia;
+    ALTER TABLE provedores_ia_v24 RENAME TO provedores_ia;
+"""
+
+
+# v25 - Promove o perfil oficial NVIDIA NIM com os parâmetros de prototipagem.
+MIGRACOES[25] = """
+    UPDATE provedores_ia
+       SET modelo = 'nvidia/nemotron-3.5-super-vl-120b-a12b',
+           ativo = 1,
+           modalidade = 'gratuita',
+           prioridade = (SELECT MIN(prioridade) - 1 FROM provedores_ia),
+           max_tokens = 16384,
+           indisponivel_ate = NULL,
+           ultimo_erro = ''
+     WHERE tipo = 'nvidia'
+       AND rtrim(endpoint, '/') = 'https://integrate.api.nvidia.com/v1'
+       AND modelo = 'nvidia/nemotron-3-super-120b-a12b';
+"""
+
+
 VERSAO_ATUAL = max(MIGRACOES)
 
 CONFIG_PADRAO = {
@@ -1230,7 +1304,8 @@ def inicializar(caminho: str = None, *, criar_modelo: bool = False) -> sqlite3.C
     _conexao = con
     _semear_tipos_despesa(con)
     _semear_provedores_ia(con, permitir_legado=existia)
-    _garantir_provedor_claude(con)
+    for tipo in ("anthropic", "deepseek", "nvidia", "qwen"):
+        _garantir_provedor(con, tipo)
     if criar_modelo:  # instalação limpa: banco vazio, sem dados comerciais de exemplo
         _criar_licitacao_modelo(con)
     return con
@@ -1464,25 +1539,26 @@ def _semear_provedores_ia(con, *, permitir_legado: bool = True) -> None:
             con.execute("INSERT INTO configuracoes (chave, valor) VALUES ('ia_nuvem_autorizada', '1')")
 
 
-def _garantir_provedor_claude(con) -> None:
-    """Bancos que já tinham os 5 provedores recebem o "Claude — Anthropic" uma única vez: INATIVO, modalidade
-    paga e SEM autorização de consumo (o usuário cadastra a chave e autoriza em Configurações › IA). Se o
-    usuário excluir o provedor depois, ele não é recriado."""
-    if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='provedores_ia'").fetchone():
-        return
-    if con.execute("SELECT 1 FROM configuracoes WHERE chave = 'ia_claude_semeado'").fetchone():
-        return
+def _garantir_provedor(con, tipo) -> None:
+    """Inclui um provedor novo uma vez, mesmo em instalações existentes."""
     import ia_provedores as IP
-    d = IP.PADROES["anthropic"]
+
+    d = IP.PADROES[tipo]
+    marcador = "ia_claude_semeado" if tipo == "anthropic" else f"ia_{tipo}_semeado"
     with con:
-        if not con.execute("SELECT 1 FROM provedores_ia WHERE tipo = 'anthropic'").fetchone():
-            prox = con.execute("SELECT COALESCE(MAX(prioridade), 0) + 1 FROM provedores_ia").fetchone()[0]
+        criado = con.execute(
+            "INSERT OR IGNORE INTO configuracoes (chave, valor) VALUES (?, '1')", (marcador,)
+        ).rowcount
+        if criado and not con.execute("SELECT 1 FROM provedores_ia WHERE tipo=?", (tipo,)).fetchone():
+            if tipo == "nvidia":
+                prox = con.execute("SELECT COALESCE(MIN(prioridade), 1) - 1 FROM provedores_ia").fetchone()[0]
+            else:
+                prox = con.execute("SELECT COALESCE(MAX(prioridade), 0) + 1 FROM provedores_ia").fetchone()[0]
             con.execute("INSERT INTO provedores_ia (nome, tipo, endpoint, modelo, prioridade, ativo, modalidade, "
                         "pago_autorizado, timeout, max_tentativas, max_tokens, custo_entrada_1m, custo_saida_1m) "
-                        "VALUES (?,?,?,?,?,0,'paga',0,?,2,?,?,?)",
-                        (d["nome"], "anthropic", d["endpoint"], d["modelo"], prox, d["timeout"], d["max_tokens"],
-                         d["custo_entrada_1m"], d["custo_saida_1m"]))
-        con.execute("INSERT INTO configuracoes (chave, valor) VALUES ('ia_claude_semeado', '1')")
+                        "VALUES (?,?,?,?,?,?,?,0,?,2,?,?,?)",
+                        (d["nome"], tipo, d["endpoint"], d["modelo"], prox, d["ativo"], d["modalidade"], d.get("timeout", 90),
+                         d.get("max_tokens", 8000), d.get("custo_entrada_1m"), d.get("custo_saida_1m")))
 
 
 def marcar_analises_desatualizadas(licitacao_id=None, item_id=None) -> None:

@@ -67,6 +67,11 @@ Publique uma versão estável em GitHub Releases, com tag no formato vMAJOR.MINO
 Execute `gerar_instalador.bat` no Windows x64. Na primeira abertura, confira a migração para o esquema 21 em uma instalação de teste. Valide Portfólio, busca por itens no Radar, Viabilidade e atualização sobre uma cópia com dados antigos. Publique o executável do instalador validado na Release v3.4.0.
 
 
+## 2026-12-14 — OCR de PDFs digitalizados
+
+O OCR usa pypdfium2, RapidOCR e ONNX Runtime. Instale as dependências com `.venv\Scripts\python.exe -m pip install -r requirements.txt` e valide o reconhecimento de um PDF digitalizado no executável antes de distribuir o instalador. A configuração do PyInstaller coleta os recursos do RapidOCR presentes no ambiente de build.
+
+
 ## 2026-12-14 — OCR local opcional e leitura pelo Claude
 
 O executável inclui o OCR local (RapidOCR com os modelos, ONNX Runtime e pypdfium2) quando essas bibliotecas estão na `.venv` de build: `.venv\Scripts\python.exe -m pip install -r requirements.txt`. Se o OCR não estiver instalado, o `app.spec` mostra um aviso e gera o executável mesmo assim, porque a Cotação com IA lê as páginas digitalizadas pelo Claude (com autorização do usuário). O build só é interrompido se faltarem o OCR e o SDK `anthropic`.

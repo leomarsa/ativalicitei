@@ -36,7 +36,7 @@ class AbaConfigIA(ttk.Frame):
         ttk.Label(self, text="Provedores de IA com alternância automática", style="Titulo.TLabel").grid(
             row=0, column=0, sticky="w")
         ttk.Label(self, style="Suave.TLabel", wraplength=580, justify="left", text=(
-            "O sistema tenta os provedores na ordem da lista. Modelos pagos exigem autorização prévia.")).grid(
+            "Selecione um provedor e clique em Definir como padrão. Se ele estiver indisponível, o sistema tenta os demais provedores elegíveis.")).grid(
             row=1, column=0, sticky="w", pady=(2, 8))
         self.nuvem = tk.BooleanVar(value=IP.nuvem_autorizada())
         ttk.Checkbutton(self, variable=self.nuvem, command=self._nuvem,
@@ -60,6 +60,10 @@ class AbaConfigIA(ttk.Frame):
         self.bt_testar.pack(side="left")
         ferramentas = ttk.Frame(self)
         ferramentas.grid(row=6, column=0, sticky="ew")
+        ttk.Button(ferramentas, text="Definir como padrão",
+                   command=self._definir_padrao).pack(side="left", padx=(0, 6))
+        ttk.Button(ferramentas, text="Usar ordem automática",
+                   command=self._limpar_padrao).pack(side="left", padx=(0, 6))
         ttk.Button(ferramentas, text="Liberar pausa", command=self._liberar).pack(side="left")
         ttk.Button(ferramentas, text="Base de conhecimento…",
                    command=lambda: DialogoBaseConhecimento(self)).pack(side="left", padx=6)
@@ -77,13 +81,14 @@ class AbaConfigIA(ttk.Frame):
     def atualizar(self):
         sel = self.tv.selection()
         self.tv.delete(*self.tv.get_children())
+        padrao = IP.provedor_padrao()
         for n, p in enumerate(IP.ordenados(), start=1):
             motivo = IP.elegibilidade(p)
             nome_seg = IP.SEGREDO.get(p.tipo)
             chave = "não precisa (local)" if not nome_seg else segredos.origem(nome_seg)
             tags = ("ok",) if motivo is None else (("off",) if not p.ativo else ())
             self.tv.insert("", "end", iid=str(p.id), tags=tags, values=(
-                n, p.nome, p.modelo, IP.NOME_MODALIDADE.get(p.modalidade, p.modalidade), "Sim" if p.ativo else "Não",
+                n, f"{p.nome} ★" if p.id == padrao else p.nome, p.modelo, IP.NOME_MODALIDADE.get(p.modalidade, p.modalidade), "Sim" if p.ativo else "Não",
                 ("Sim" if p.pago_autorizado else "Não") if p.modalidade == "paga" else "—", chave,
                 "Disponível" if motivo is None else motivo.capitalize()))
         if sel and self.tv.exists(sel[0]):
@@ -121,6 +126,16 @@ class AbaConfigIA(ttk.Frame):
         if p:
             IP.mover(p.id, delta)
             self.atualizar()
+
+    def _definir_padrao(self):
+        p = self._sel()
+        if p:
+            IP.definir_provedor_padrao(p.id)
+            self.atualizar()
+
+    def _limpar_padrao(self):
+        IP.definir_provedor_padrao(None)
+        self.atualizar()
 
     def _alternar(self):
         p = self._sel()
@@ -179,7 +194,9 @@ class DialogoProvedor(E.Dialogo):
         super().__init__(master, f"Provedor de IA — {p.nome}", 800, 720 if p.tipo == "anthropic" else 650)
         self.p, self.ao_salvar = p, ao_salvar
         q = E.QuadroRolavel(self)
-        q.pack(fill="both", expand=True)
+        self.columnconfigure(0, weight=1)
+        self.rowconfigure(0, weight=1)
+        q.grid(row=0, column=0, sticky="nsew")
         c = q.interior
         c.columnconfigure(1, weight=1)
         self.v = {k: tk.StringVar(value="" if getattr(p, k) is None else str(getattr(p, k))) for k in (
@@ -205,7 +222,7 @@ class DialogoProvedor(E.Dialogo):
         else:
             E.campo(c, 3, 0, "Modelo", self.v["modelo"], 40, sticky="w")
         ttk.Label(c, text="Modalidade").grid(row=4, column=0, sticky="w", pady=4)
-        mods = ["Local"] if p.tipo == "ollama" else (["Paga"] if p.tipo == "anthropic" else ["Gratuita", "Paga"])
+        mods = ["Local"] if p.tipo == "ollama" else (["Paga"] if p.tipo in ("anthropic", "deepseek", "qwen") else ["Gratuita", "Paga"])
         cb = ttk.Combobox(c, textvariable=self.v["modalidade"], values=mods, state="readonly", width=14)
         cb.grid(row=4, column=1, sticky="w")
         cb.bind("<<ComboboxSelected>>", lambda e: self._modalidade())
@@ -241,19 +258,22 @@ class DialogoProvedor(E.Dialogo):
                 "gemini": "Chave gratuita em Google AI Studio. Modelo editável (ex.: gemini-2.5-flash).",
                 "groq": "Chave gratuita em console.groq.com (limites por minuto/dia).",
                 "openai": "Pago por uso. Informe os custos por milhão de tokens para estimar o gasto.",
+                "nvidia": "Use a chave NVIDIA NIM. O endpoint de prototipagem está sujeito às cotas da conta.",
+                "deepseek": "Use a chave da API DeepSeek. A API cobra por consumo. Para cotas gratuitas, use um modelo :free no OpenRouter quando disponível.",
+                "qwen": "Use uma chave DashScope da região do endpoint. A cota promocional de Singapura depende da conta e pode virar cobrança automática.",
                 "anthropic": "API oficial da Anthropic (não usa o Claude Code). Pago por uso: crie a chave em "
                              "platform.claude.com › API Keys e adicione créditos na conta. A chave fica no "
                              "Gerenciador de Credenciais do Windows. Ao escolher o modelo, os custos por milhão "
                              "de tokens são preenchidos com a tabela oficial (confira e ajuste se mudar). O limite de "
                              "gastos bloqueia o Claude quando o gasto estimado do mês o atingiria; o sistema então "
                              "usa o próximo provedor. O Claude só emite parecer: não executa comandos, não altera "
-                             "arquivos nem dá lances."}[p.tipo]
+                             "arquivos nem dá lances."}.get(p.tipo, "Confira o endpoint, o modelo e a chave na documentação do provedor.")
         ttk.Label(c, text=dica, style="Suave.TLabel", wraplength=700).grid(row=linha + 6, column=0, columnspan=3,
                                                                           sticky="w", pady=(10, 0))
-        bt = ttk.Frame(c)
-        bt.grid(row=linha + 7, column=0, columnspan=3, sticky="e", pady=(14, 0))
-        ttk.Button(bt, text="Cancelar", command=self.destroy).pack(side="left", padx=4)
-        ttk.Button(bt, text="Salvar", style="Accent.TButton", command=self.salvar).pack(side="left")
+        bt = ttk.Frame(self, padding=(12, 8))
+        bt.grid(row=1, column=0, sticky="ew")
+        ttk.Button(bt, text="Salvar", style="Accent.TButton", command=self.salvar).pack(side="right")
+        ttk.Button(bt, text="Cancelar", command=self.destroy).pack(side="right", padx=6)
         self._modalidade()
         self.mostrar()
 

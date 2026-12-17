@@ -143,6 +143,51 @@
 - [x] IA com memória do portfólio (texto da empresa + fichas) em todas as análises e no Copiloto.
 
 
+## 2026-12-14 — Memória do Copiloto em Cotação
+
+Procedimento contextual de cotação aplicado. Pesquisa e gravação integradas em lote seguem como etapa futura.
+
+
+## 2026-12-14 — Cotação com IA
+
+Implementado o fluxo de pesquisa e gravação assistida em Cotação. Homologação com o serviço Claude e uma licitação real pendente.
+
+
+## 2026-12-14 — Anexos na Cotação com IA
+
+A pesquisa tenta baixar os PDFs oficiais do PNCP pelo fluxo do Radar antes de consultar fornecedores.
+
+
+## 2026-12-14 — Pesquisa por modelo e anexos PNCP
+
+A Cotação com IA tenta ler anexos oficiais com título sem extensão e pesquisa primeiro o modelo de referência, seguido de equivalentes técnicos.
+
+
+## 2026-12-14 — Prompt de ofertas da Cotação com IA
+
+O botão usa instruções de busca por modelo e equivalentes, validação do vendedor, citações na resposta e oferta estruturada para a prévia.
+
+
+## 2026-12-14 — Lançamento da Cotação com IA
+
+A confirmação inicial autoriza a pesquisa e o lançamento das ofertas elegíveis ao final. O sistema cadastra ou reutiliza o fornecedor pelo CNPJ e preserva as posições ocupadas.
+
+
+## 2026-12-14 — Progresso da Cotação com IA
+
+A janela mostra percentual por etapas, histórico por item, gravação e falhas. O cancelamento impede a gravação da pesquisa em andamento.
+
+
+## 2026-12-14 — Leitura obrigatória na Cotação com IA
+
+O fluxo baixa e lê os PDFs oficiais antes da busca e interrompe a cotação quando falta texto legível, inclusive quando o arquivo exige OCR.
+
+
+## 2026-12-14 — OCR de PDFs digitalizados
+
+OCR de PDFs integrado ao código. Instalação do motor, preparação dos modelos e homologação do executável pendentes.
+
+
 ## 2026-12-14 — Leitura do edital na Cotação com IA
 
 - [x] Leitura em camadas dos anexos oficiais (texto nativo, OCR local, Claude com autorização) em `leitura_edital.py`.
@@ -152,3 +197,43 @@
 - [ ] Homologar a leitura ao vivo pela API do Claude com o TR_COMPRA_D_PETI (DL 005/SMSOCIAL).
 - [ ] Analisador IA de Licitação: reutilizar `leitura_edital.py` para ler os PDFs do edital no parecer.
 - [ ] Avaliar leitura de PDF por outros provedores com visão (OpenAI/Gemini) quando o Claude não estiver configurado.
+
+
+## DeepSeek e NVIDIA Nemotron
+
+Em **Configurações → Provedores de IA**, edite o provedor, informe a chave e autorize o uso conforme a modalidade. Os conectores começam inativos. Também reconhecem `DEEPSEEK_API_KEY` e `NVIDIA_API_KEY`. A migração v23 preserva as configurações existentes.
+
+
+## Qwen
+
+O conector Qwen usa o Alibaba Cloud Model Studio com qwen-plus e endpoint padrão de Singapura. Configure a chave DashScope da região do endpoint em Configurações → Provedores de IA. A variável DASHSCOPE_API_KEY também é aceita. O provedor começa inativo.
+
+
+## NVIDIA Nemotron como provedor padrão
+
+O perfil oficial NVIDIA NIM usa nvidia/nemotron-3.5-super-vl-120b-a12b no modo de prototipagem. A migração v25 promove o perfil oficial anterior. O roteador usa os demais provedores elegíveis quando a NVIDIA estiver indisponível.
+
+
+## Seleção do provedor de IA padrão
+
+Em Provedores de IA, selecione uma linha e clique em Definir como padrão. A estrela identifica a preferência. O roteador verifica a elegibilidade e alterna após falhas de crédito ou indisponibilidade. Usar ordem automática limpa a preferência.
+
+
+## Configuração dos novos provedores
+
+O diálogo de IA reconhece NVIDIA, DeepSeek e Qwen e usa uma orientação padrão para tipos sem dica específica.
+
+
+## 3.6.5
+
+Inclui DeepSeek, NVIDIA Nemotron e Qwen, seleção da IA padrão e correção de abertura da configuração dos novos provedores.
+
+
+## Configuração de provedores de IA
+
+Salvar e Cancelar ficam no rodapé fixo dos diálogos. As dicas explicam a cobrança da API direta do DeepSeek e a cota promocional do Qwen.
+
+
+## Grid compacto do Radar Licitei
+
+A tabela usa dez colunas. A prévia por linha mostra horários, objeto, valor, fonte e compatibilidade. Favoritos ficam sinalizados no edital e podem ser alterados pelo menu de contexto.

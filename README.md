@@ -708,3 +708,18 @@ em `creditos.py`. O histórico de versões está no [CHANGELOG](CHANGELOG.md).
 ## Licença
 
 Distribuído sob a [licença MIT](LICENSE).
+
+
+## DeepSeek e NVIDIA Nemotron
+
+Em **Configurações → Provedores de IA**, edite o provedor, informe a chave e autorize o uso conforme a modalidade. Os conectores começam inativos. Também reconhecem `DEEPSEEK_API_KEY` e `NVIDIA_API_KEY`. A migração v23 preserva as configurações existentes.
+
+
+## Qwen
+
+O conector Qwen usa o Alibaba Cloud Model Studio com qwen-plus e endpoint padrão de Singapura. Configure a chave DashScope da região do endpoint em Configurações → Provedores de IA. A variável DASHSCOPE_API_KEY também é aceita. O provedor começa inativo.
+
+
+## NVIDIA Nemotron como provedor padrão
+
+O perfil oficial NVIDIA NIM usa nvidia/nemotron-3.5-super-vl-120b-a12b no modo de prototipagem. A migração v25 promove o perfil oficial anterior. O roteador usa os demais provedores elegíveis quando a NVIDIA estiver indisponível.
