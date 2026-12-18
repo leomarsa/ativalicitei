@@ -941,15 +941,19 @@ class PainelDashboard(tk.Frame):
         cfg = RD.configuracao()
 
         def trabalho(cancelar, prog):
-            return R.buscar(filtros, R.ClienteHTTP(cancelar, cfg.timeout), cfg)
+            res = R.buscar(filtros, R.ClienteHTTP(cancelar, cfg.timeout), cfg)
+            if not cancelar.is_set():
+                # gravação em segundo plano (conexão própria desta thread), como faz a busca do Radar: antes
+                # milhares de licitações eram gravadas na thread da interface e as telas paravam de responder
+                RD.salvar_resultados(res.registros)
+                RD.registrar_logs(res.logs)
+                RD.registrar_consulta(filtros, res)
+            return res
 
         def ok(res):
             if tarefa.cancelar.is_set():
                 return                        # o usuário buscou pelo Radar: o resultado dele vale
             RD.fim_sincronizacao_painel()
-            RD.salvar_resultados(res.registros)
-            RD.registrar_logs(res.logs)
-            RD.registrar_consulta(filtros, res)
             self.atualizar_indicadores()
 
         def falha(exc):
