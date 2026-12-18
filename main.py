@@ -71,7 +71,7 @@ def __getattr__(nome):
     raise AttributeError(f"module {__name__!r} has no attribute {nome!r}")
 
 
-VERSAO = "3.6.5"
+VERSAO = "3.6.6"
 LOG = os.path.join(BASE_DIR, "logs", "erros.log")
 
 # Ícones (fonte Segoe MDL2 Assets do Windows; símbolos simples como alternativa)

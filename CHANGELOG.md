@@ -3,7 +3,9 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
-## Próxima versão — tela de carregamento na abertura (2026-12-18)
+## 3.6.6 — tela de carregamento, estabilidade, desempenho e padronização visual (2026-12-18)
+
+### Tela de carregamento na abertura
 
 - **Tela de carregamento**: ao abrir o programa aparece uma janela compacta e centralizada (azul-marinho, destaque
   verde-petróleo, marca oficial) com "Carregando o sistema", a etapa em andamento e a barra com percentual. A janela
@@ -18,7 +20,7 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
 - **Executável**: `app.spec` inclui `PIL._tkinter_finder` (o Pillow o carrega pelo módulo C e o PyInstaller não o
   detectava; no executável, os ícones do Dashboard falhavam com "No module named PIL._tkinter_finder").
 
-## Próxima versão — estabilidade e desempenho da interface (2026-12-18)
+### Estabilidade, desempenho e padronização visual
 
 Análise geral do sistema com o código do PC e uma cópia do banco real (69 MB). Detalhes em
 `docs/ANALISE_TECNICA_2026-12-18.md`.
