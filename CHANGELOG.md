@@ -15,6 +15,8 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
 - **Falha na abertura**: a tela fecha, o erro vai para `logs\erros.log` com a etapa, e aparece uma mensagem clara.
 - O cadastro do Emitente no primeiro uso abre depois que a janela principal está visível; o Worker
   (`--worker`) continua sem interface e agora nem carrega os módulos das telas.
+- **Executável**: `app.spec` inclui `PIL._tkinter_finder` (o Pillow o carrega pelo módulo C e o PyInstaller não o
+  detectava; no executável, os ícones do Dashboard falhavam com "No module named PIL._tkinter_finder").
 
 ## Próxima versão — estabilidade e desempenho da interface (2026-12-18)
 

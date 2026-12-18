@@ -47,7 +47,10 @@ a = Analysis(
     excludes=["pymupdf", "fitz"],
     hiddenimports=["tkinter", "sqlite3", "apscheduler.executors.pool",
                    "apscheduler.schedulers.background", "backup_ui", "backup_manager",
-                   "backup_restore", "backup_crypto", "leitura_edital", "cotacao_ia_fluxo", "cadastro_cnpj", *ocr_hidden, *libraries.values()],
+                   "backup_restore", "backup_crypto", "leitura_edital", "cotacao_ia_fluxo", "cadastro_cnpj",
+                   # Pillow carrega o _tkinter_finder pelo módulo C (_imagingtk): o PyInstaller não o detecta e
+                   # o ImageTk falha no executável ("No module named PIL._tkinter_finder") nos ícones do Dashboard.
+                   "PIL._tkinter_finder", "tela_carregamento", *ocr_hidden, *libraries.values()],
 )
 pyz = PYZ(a.pure)
 exe = EXE(
