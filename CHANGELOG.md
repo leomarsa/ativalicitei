@@ -47,7 +47,7 @@ Análise geral do sistema com o código do PC e uma cópia do banco real (69 MB)
 - **Sem "Fechar" duplicado**: páginas integradas escondem o botão "Fechar" próprio, porque o rodapé já tem "Voltar".
 - Testes: 5 módulos desatualizados após a integração das telas (Portfólio, Sobre, Copiloto, Radar, Mapa) foram
   ajustados ao comportamento atual; o teste do Copiloto, que travava a regressão, voltou a terminar. Novo
-  `tests/test_estabilidade_ui.py`. Regressão isolada: 642 testes OK (18 ignorados por dependerem de rede/Windows).
+  `tests/test_estabilidade_ui.py`. Regressão isolada: 659 testes OK no Linux (18 ignorados por dependerem de rede/Windows); no Windows, 655 OK e as 4 falhas antigas de `test_backup.py` (o teste lê pastas reais de backup).
 
 ## 3.6.4 — Cotação com IA: mais pesquisa por item e releitura de trechos do OCR (2026-12-14)
 
