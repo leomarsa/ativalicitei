@@ -25,6 +25,9 @@ Análise geral do sistema com o código do PC e uma cópia do banco real (69 MB)
   não fica mais preso se a sincronização terminar sem avisar.
 - **Páginas integradas sem título duplicado**: quando a tela já mostra o próprio título (Logística, Composição de
   custos), o cabeçalho da página não o repete.
+- **Botão principal em verde-petróleo em todas as telas** (antes conviviam o verde #16A34A e o verde-petróleo); o
+  verde continua só em ícones e indicadores de situação.
+- **Sem "Fechar" duplicado**: páginas integradas escondem o botão "Fechar" próprio, porque o rodapé já tem "Voltar".
 - Testes: 5 módulos desatualizados após a integração das telas (Portfólio, Sobre, Copiloto, Radar, Mapa) foram
   ajustados ao comportamento atual; o teste do Copiloto, que travava a regressão, voltou a terminar. Novo
   `tests/test_estabilidade_ui.py`. Regressão isolada: 642 testes OK (18 ignorados por dependerem de rede/Windows).
