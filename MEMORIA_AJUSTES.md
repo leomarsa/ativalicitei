@@ -349,3 +349,11 @@ verde-petróleo). Backup verificável do código do PC antes da instalação: `C
   e 1366 × 768, inicialização limpa, banco existente, sem internet, falhas simuladas (banco e tela inicial), `main()`
   com mensagem e código 1, Emitente depois da janela visível.
 - Documentação: `docs/INICIALIZACAO.md`.
+- Validação no Windows (PC, .venv, 2026-12-18): `validar_isolado.py` 659 testes, 4 falhas só em
+  `tests/test_backup.py` (as mesmas do `regressao_365_reteste.log` de 17/12, anteriores a esta entrega; uma delas lê
+  `data\backups` real porque o teste não isola a pasta portátil). `tests.test_tela_carregamento` 16 OK. Tempos reais com
+  o banco do PC: 2,21 s (interface 0,84; Radar/Dashboard/IA 0,46; tela inicial 0,34; demais < 0,2). Fonte e
+  executável (PyInstaller 6.22.3, `build\dist_carregamento`) abrem com a tela e revelam a janela maximizada e completa;
+  o exe em pasta de dados nova abriu o Emitente com a janela visível. `AtivaLICITEI.exe --worker --uma-vez`: código 0,
+  sem janela. Capturas em `docs\validacao_carregamento` (só no PC). A janela principal aparece um instante antes de a
+  tela sair, de propósito, para não mostrar a área de trabalho entre as duas.
