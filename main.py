@@ -85,6 +85,15 @@ CORES_FAIXA = {"acima": ("#FDECEC", "#B91C1C"), "inviavel": ("#FDEBDD", "#9A3412
                "apertado": ("#FFF5D6", "#7A5B00"), "folga": ("#EAF6EF", "#14532D")}
 
 
+_WIDGET_DESTRUIDO = ("invalid command name", "bad window path name", "application has been destroyed")
+
+
+def widget_destruido(exc, val) -> bool:
+    """True para o TclError de um callback que tocou num widget já destruído."""
+    return (isinstance(exc, type) and issubclass(exc, tk.TclError)
+            and any(t in str(val) for t in _WIDGET_DESTRUIDO))
+
+
 def registrar_erro(texto):
     try:
         os.makedirs(os.path.dirname(LOG), exist_ok=True)
@@ -542,6 +551,8 @@ class App(tk.Tk):
         widgets = (f, ic, lb)
 
         def pintar(cor):
+            if getattr(self, "_encerrando", False) or not f.winfo_exists():
+                return                     # menu já destruído (fechamento): nada a pintar
             for w in widgets:
                 w.configure(bg=cor)
             UI.desenhar(ic, chave, "#58DBBD" if cor == LATERAL_ATIVO else "#C8D8E5", 18)
@@ -559,7 +570,7 @@ class App(tk.Tk):
         self._atualizar_lateral()
 
     def _atualizar_lateral(self):
-        if not hasattr(self, 'nav') or not hasattr(self, 'bt_sair'):
+        if not hasattr(self, 'nav') or not hasattr(self, 'bt_sair') or self._encerrando:
             return
         recolhida = self._lateral_recolhida
         self._lateral.configure(width=56 if recolhida else (190 if self.layout.atual == 'Compacto' else 236))
@@ -578,6 +589,8 @@ class App(tk.Tk):
     _ultimo_nav_xy = [(0, 0)]
 
     def _marcar_nav(self, chave):
+        if self._encerrando:
+            return                         # fechando: as telas disparam <Destroy> com o menu já destruído
         if chave == "cotacoes":
             visivel = next((k for k, p in getattr(self, "paineis", {}).items() if p.winfo_ismapped()), None)
             if visivel:
@@ -1558,7 +1571,10 @@ class App(tk.Tk):
         if E.confirmar(self, "Sair", msg):
             self.sair()
 
+    _encerrando = False
+
     def destroy(self):
+        self._encerrando = True            # callbacks de <Destroy>/after() tardios passam a não fazer nada
         E.cancelar_agendamentos(self)
         super().destroy()
 
@@ -1570,6 +1586,10 @@ class App(tk.Tk):
     def _erro_inesperado(self, exc, val, tb):
         texto = "".join(traceback.format_exception(exc, val, tb))
         registrar_erro(texto)
+        if self._encerrando or widget_destruido(exc, val):
+            # Callback atrasado sobre um widget que já saiu da tela (ou programa fechando): não há ação possível
+            # para o usuário, então só fica no log. Erros reais continuam aparecendo.
+            return
         messagebox.showerror("Erro inesperado",
                              f"Ocorreu um erro inesperado:\n\n{val}\n\nDetalhes registrados em:\n{LOG}", parent=self)
 

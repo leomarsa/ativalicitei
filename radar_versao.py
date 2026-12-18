@@ -6,8 +6,6 @@ from queue import Empty, SimpleQueue
 from threading import Thread
 from tkinter import messagebox
 
-import httpx
-
 from creditos import VERSOES
 
 API = "https://api.github.com/repos/leomarsa/ativalicitei/releases/latest"
@@ -24,6 +22,8 @@ def numero_versao(tag):
 
 
 def consultar_release(instalada):
+    import httpx  # importado só na consulta (em segundo plano): não pesa na abertura do programa
+
     resposta = httpx.get(
         API, headers={"Accept": "application/vnd.github+json"}, timeout=8.0,
     )
@@ -72,6 +72,8 @@ class RadarVersao:
         self.app.after(150, self._receber)
 
     def _buscar(self):
+        import httpx
+
         try:
             self._resultado.put((True, consultar_release(self.instalada)))
         except (httpx.HTTPError, ValueError):

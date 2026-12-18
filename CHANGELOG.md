@@ -3,6 +3,32 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
+## Próxima versão — estabilidade e desempenho da interface (2026-12-18)
+
+Análise geral do sistema com o código do PC e uma cópia do banco real (69 MB). Detalhes em
+`docs/ANALISE_TECNICA_2026-12-18.md`.
+
+- **Fim do "Erro inesperado: invalid command name .!frame"**: fechar o programa com uma tela integrada aberta
+  (Portfólio, Composição de custos, Logística, Análise) disparava callbacks em widgets já destruídos (menu lateral,
+  Copiloto, layout adaptável). A janela principal marca o fechamento e esses callbacks não fazem mais nada.
+  Callbacks atrasados sobre widgets que já saíram da tela ficam só no `erros.log`, sem janela de erro; erros reais
+  continuam aparecendo.
+- **Troca de tela mais rápida**: o Copiloto chamava `update_idletasks()` (redesenho forçado da janela inteira) a cada
+  troca de tela e a cada evento de redimensionamento, até ~1 s por tela no PC. Agora os pedidos são agrupados num
+  único cálculo, feito quando a tela já está desenhada.
+- **Abertura mais leve**: o OpenPyXL (e o NumPy que ele carrega) só é importado na primeira exportação/importação de
+  planilha (~1,1 s a menos na abertura no PC); o `httpx` do radar de versões só na consulta em segundo plano.
+- **Dashboard escondido não trabalha**: relógio (a cada segundo) e indicadores (a cada 5 min) só redesenham quando o
+  Dashboard está à vista; os alertas de prazo continuam sendo gerados.
+- **Radar: a busca do usuário não é mais bloqueada** pela sincronização automática do Dashboard ("O Dashboard está
+  sincronizando…"). A busca manual cancela a sincronização (que repetiria a mesma consulta) e roda na hora; o aviso
+  não fica mais preso se a sincronização terminar sem avisar.
+- **Páginas integradas sem título duplicado**: quando a tela já mostra o próprio título (Logística, Composição de
+  custos), o cabeçalho da página não o repete.
+- Testes: 5 módulos desatualizados após a integração das telas (Portfólio, Sobre, Copiloto, Radar, Mapa) foram
+  ajustados ao comportamento atual; o teste do Copiloto, que travava a regressão, voltou a terminar. Novo
+  `tests/test_estabilidade_ui.py`. Regressão isolada: 642 testes OK (18 ignorados por dependerem de rede/Windows).
+
 ## 3.6.4 — Cotação com IA: mais pesquisa por item e releitura de trechos do OCR (2026-12-14)
 
 Primeiro teste completo na DL 005/SMSOCIAL: leitura e extração funcionaram, mas nenhum preço foi gravado.

@@ -327,3 +327,7 @@ O Copiloto abre na janela principal. Usa a coluna lateral em telas largas e a á
 ## Voltar no rodapé
 
 As páginas integradas e o Copiloto exibem a ação Voltar no rodapé fixo, alinhada à esquerda.
+
+## Estabilidade e desempenho (2026-12-18)
+
+App._encerrando marca o fechamento; main.widget_destruido() filtra TclError de widget morto (só log). Copiloto agrupa reposicionamentos em _agendar_posicao (40 ms, sem update_idletasks). relatorios carrega o OpenPyXL em _carregar_openpyxl(). Dashboard._na_tela() controla relógio e indicadores. radar_dados.interromper_sincronizacao_painel(): a busca manual cancela a sincronização do Dashboard. Dialogo integrado esconde o cabeçalho quando o conteúdo repete o título.

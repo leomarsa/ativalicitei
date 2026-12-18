@@ -753,10 +753,7 @@ class TelaBusca(ttk.Frame):
                 self._usar_cache(c, vencido=c["vencido"])
                 return
             self._progresso_visivel(False)
-        if D.EM_ANDAMENTO.get("painel"):
-            E.info(self, "O Dashboard está sincronizando o Radar com as fontes oficiais neste momento.\n"
-                         "Aguarde alguns instantes e tente novamente (evita consultas duplicadas).", "Radar Licitei")
-            return
+        D.interromper_sincronizacao_painel()   # a busca do usuário tem prioridade sobre a sincronização automática
         if not filtros.uf and not E.confirmar(
                 self, "Consulta nacional", "Nenhum estado foi escolhido: a consulta será feita em todo o Brasil e pode "
                                            "levar vários minutos (milhares de registros).\n\nDeseja continuar?"):
@@ -851,10 +848,7 @@ class TelaBusca(ttk.Frame):
     def buscar_itens(self, filtros, modo, forcar=False, *, produtos_portfolio=None):
         """Pesquisa pela descrição dos ITENS (e/ou objeto): não descarta a licitação porque o objeto não cita o
         produto. Usa o termo digitado ou os produtos monitorados; listas de itens do cache quando válidas."""
-        if D.EM_ANDAMENTO.get("painel"):
-            E.info(self, "O Dashboard está sincronizando o Radar com as fontes oficiais neste momento.\n"
-                         "Aguarde alguns instantes e tente novamente.", "Radar Licitei")
-            return
+        D.interromper_sincronizacao_painel()   # a busca do usuário tem prioridade sobre a sincronização automática
         palavra = filtros.palavra.strip()
         produtos = produtos_portfolio
         if produtos is None:

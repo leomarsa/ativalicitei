@@ -28,8 +28,40 @@ CONFIG_PADRAO = {
 }
 VALIDADES_CACHE = (5, 15, 30, 60, 120)   # minutos oferecidos na configuração
 LIMITE_LOGS = 5000
-#: o Dashboard sincroniza o Radar em segundo plano: a tela de busca não inicia outra consulta enquanto isso
+#: o Dashboard sincroniza o Radar em segundo plano (compatibilidade: True enquanto a sincronização roda)
 EM_ANDAMENTO = {"painel": False}
+_SINCRONIZACAO_PAINEL = {"tarefa": None}
+
+
+def registrar_sincronizacao_painel(tarefa) -> None:
+    """O Dashboard começou a sincronizar o Radar com esta tarefa (radar.Tarefa)."""
+    _SINCRONIZACAO_PAINEL["tarefa"] = tarefa
+    EM_ANDAMENTO["painel"] = True
+
+
+def fim_sincronizacao_painel() -> None:
+    _SINCRONIZACAO_PAINEL["tarefa"] = None
+    EM_ANDAMENTO["painel"] = False
+
+
+def sincronizacao_painel_ativa() -> bool:
+    t = _SINCRONIZACAO_PAINEL["tarefa"]
+    ativa = bool(t is not None and getattr(t, "ativa", False) and not t.cancelar.is_set())
+    if not ativa and EM_ANDAMENTO["painel"]:
+        fim_sincronizacao_painel()     # tarefa terminou/cancelou sem avisar: o indicador não fica preso
+    return ativa
+
+
+def interromper_sincronizacao_painel() -> bool:
+    """A busca feita pelo usuário no Radar tem prioridade: cancela a sincronização automática do Dashboard
+    (que repetiria a mesma consulta) em vez de bloquear o usuário. Retorna True se havia uma em andamento."""
+    t = _SINCRONIZACAO_PAINEL["tarefa"]
+    havia = sincronizacao_painel_ativa()
+    if havia:
+        t.cancelar.set()
+        t.ativa = False
+    fim_sincronizacao_painel()
+    return havia
 
 REGRAS = (("item", "Por item"), ("lote", "Por lote / grupo"), ("global", "Por valor global"),
           ("", "Não identificada"))

@@ -89,7 +89,16 @@ class TestInterfaceItens(BaseBanco):
         det = painel.detalhes
         self.assertGreaterEqual(sum(bool(det.tv_itens.bbox(i)) for i in det.tv_itens.get_children()), 8)
         self.assertLessEqual(det.bt_ia.winfo_rootx() + det.bt_ia.winfo_width(), self.root.winfo_rootx() + self.root.winfo_width())
-        self.assertIn("Equipamentos".lower(), det.txt_visao.get("1.0", "end").lower())
+        textos = []
+        pilha = [det.visao]
+        while pilha:
+            w = pilha.pop()
+            pilha.extend(w.winfo_children())
+            try:
+                textos.append(str(w.cget("text")))
+            except tk.TclError:
+                pass
+        self.assertIn("equipamentos", " ".join(textos).lower())   # objeto em destaque na visão geral
         self.assertEqual(det.tv_itens["displaycolumns"][:3], ("item", "desc", "un"))
 
     def test_aba_cadastra_so_no_salvar_e_grava_estrategia(self):
@@ -149,8 +158,12 @@ class TestInterfaceItens(BaseBanco):
         filtros, produtos, modo = chamadas[0]
         self.assertIsNone(produtos[0]["id"])          # teste não grava correspondências
         self.assertEqual(filtros.palavra, "")
-        dlg = [w for w in d.winfo_children() if isinstance(w, radar.DialogoPesquisaItens)] or \
-              [w for w in d.aba_itens.winfo_children() if isinstance(w, radar.DialogoPesquisaItens)]
+        dlg, pilha = [], [self.root]          # o diálogo pode estar numa janela própria ou integrado
+        while pilha:
+            w = pilha.pop()
+            pilha.extend(w.winfo_children())
+            if isinstance(w, radar.DialogoPesquisaItens):
+                dlg.append(w)
         self.assertTrue(dlg)
         tv = dlg[0].tv
         self.assertEqual(len(tv.get_children()), 1)
@@ -185,7 +198,7 @@ class TestInterfaceItens(BaseBanco):
         b.buscar()
         self.girar(15)
         self.assertEqual(b.tv.get_children(), (nc,))                 # somente com itens compatíveis
-        self.assertEqual(b.tv.set(nc, "itens"), "1 item")
+        self.assertIn("(1)", b.bt_itens.cget("text"))                 # a grade não tem coluna de itens
         b.v_so_itens.set(False)
         b._aplicar_texto()
         self.assertEqual(len(b.tv.get_children()), 2)

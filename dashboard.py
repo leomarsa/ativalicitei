@@ -279,6 +279,23 @@ class PainelDashboard(tk.Frame):
             return  # a tabela rola sozinha
         self.canvas.yview_scroll(int(-e.delta / 120) or (-1 if e.delta > 0 else 1), "units")
 
+    def _na_tela(self) -> bool:
+        """True se o Dashboard está à vista (não escondido por outra tela nem coberto por uma página integrada).
+        Os ciclos automáticos só redesenham quando ele está à vista; ao voltar, abrir_dashboard atualiza tudo."""
+        try:
+            if not self.winfo_ismapped():
+                return False
+        except tk.TclError:
+            return False
+        area = getattr(self.app, "area_dialogos", None)
+        return not (area is not None and getattr(area, "paginas", None))
+
+    def _ciclo_indicadores(self):
+        if self._na_tela():
+            self.atualizar_indicadores()
+        else:
+            self.agendar("indicadores", D.inteiro("int_indicadores") * 1000, self._ciclo_indicadores)
+
     def agendar(self, nome, ms, func):
         self.cancelar(nome)
         try:
@@ -320,7 +337,7 @@ class PainelDashboard(tk.Frame):
 
         t = Tarefa(self, trabalho, None, fim(ok), fim(falha))
         self._tarefas = [x for x in self._tarefas if x.ativa] + [t]
-        return True
+        return t
 
     # ---------------------------------------------------------------- cabeçalho
     def _montar_cabecalho(self):
@@ -476,6 +493,9 @@ class PainelDashboard(tk.Frame):
 
     # relógio ---------------------------------------------------------------
     def _tique(self):
+        if not self._na_tela():            # escondido: não consulta o banco nem redesenha o relógio a cada segundo
+            self.agendar("relogio", 1000, self._tique)
+            return
         fuso = D.obter("fuso") or A.FUSO_PADRAO
         agora = A.agora_em(fuso)
         _, exato = A.fuso(fuso)
@@ -921,19 +941,24 @@ class PainelDashboard(tk.Frame):
             return R.buscar(filtros, R.ClienteHTTP(cancelar, cfg.timeout), cfg)
 
         def ok(res):
-            RD.EM_ANDAMENTO["painel"] = False
+            if tarefa.cancelar.is_set():
+                return                        # o usuário buscou pelo Radar: o resultado dele vale
+            RD.fim_sincronizacao_painel()
             RD.salvar_resultados(res.registros)
             RD.registrar_logs(res.logs)
             RD.registrar_consulta(filtros, res)
             self.atualizar_indicadores()
 
         def falha(exc):
-            RD.EM_ANDAMENTO["painel"] = False
+            if tarefa.cancelar.is_set():
+                return                        # cancelada pela busca manual: não é falha
+            RD.fim_sincronizacao_painel()
             self._registrar_falha("radar", str(exc))
             self.atualizar_indicadores()
 
-        if self._tarefa("radar", trabalho, ok, falha):
-            RD.EM_ANDAMENTO["painel"] = True
+        tarefa = self._tarefa("radar", trabalho, ok, falha)
+        if tarefa:
+            RD.registrar_sincronizacao_painel(tarefa)
             if self.painel:
                 self._mostrar_radar()
 
@@ -1345,7 +1370,7 @@ class PainelDashboard(tk.Frame):
 
     def atualizar_indicadores(self):
         """Recalcula os indicadores internos (SQLite + motor Python) e reprograma o próximo ciclo."""
-        self.agendar("indicadores", D.inteiro("int_indicadores") * 1000, self.atualizar_indicadores)
+        self.agendar("indicadores", D.inteiro("int_indicadores") * 1000, self._ciclo_indicadores)
         resumo = getattr(self.app, "resumo_de", None)
         self.painel = D.coletar(resumo)
         if D.ligado("alertas_ativos"):
@@ -1374,10 +1399,13 @@ class PainelDashboard(tk.Frame):
         if self.painel is None:
             return
         try:
-            self._mostrar_prazos()
+            na_tela = self._na_tela()
+            if na_tela:
+                self._mostrar_prazos()
             if D.ligado("alertas_ativos"):
-                D.gerar_alertas(self.painel)
-                self._mostrar_alertas()
+                D.gerar_alertas(self.painel)   # alertas continuam sendo gerados com o painel escondido
+                if na_tela:
+                    self._mostrar_alertas()
         except Exception:  # noqa: BLE001 - ciclo em segundo plano: registra no log, sem janela de erro
             _registrar_erro("Dashboard/agenda")
 

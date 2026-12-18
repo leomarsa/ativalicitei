@@ -262,3 +262,15 @@ O Copiloto abre na janela principal. Usa a coluna lateral em telas largas e a á
 ## Voltar no rodapé
 
 As páginas integradas e o Copiloto exibem a ação Voltar no rodapé fixo, alinhada à esquerda.
+
+## Estabilidade da interface (análise de 2026-12-18)
+
+- [x] Fechar o programa com telas integradas abertas sem janelas de erro.
+- [x] Copiloto sem redesenho forçado a cada troca de tela.
+- [x] OpenPyXL/NumPy e httpx fora da abertura do programa.
+- [x] Dashboard escondido não redesenha relógio nem indicadores.
+- [x] Busca manual do Radar com prioridade sobre a sincronização do Dashboard.
+- [ ] Unificar a cor do botão principal (verde #16A34A × verde-petróleo) e o estilo dos botões Excluir.
+- [ ] Remover botões Fechar internos das páginas integradas (o rodapé já tem Voltar).
+- [ ] Dividir as funções mais complexas (analise_ia.gerar_relatorio, automacao_dados.validar, automacao._executar).
+- [ ] Publicar nova versão do instalador (o PC roda o executável 3.6.1, que ainda tem o erro KeyError 'nvidia').

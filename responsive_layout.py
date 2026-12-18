@@ -54,6 +54,14 @@ class ResponsiveLayoutManager:
 
     def aplicar(self):
         self.job = None
+        if getattr(self.root, '_encerrando', False):
+            return  # janela fechando: o after() pendente não mexe em widgets destruídos
+        try:
+            self._aplicar()
+        except tk.TclError:
+            pass  # a janela foi destruída entre o agendamento e a execução
+
+    def _aplicar(self):
         _, _, w, h = area_util(self.root)
         if self.root.winfo_width() > 100:
             w, h = min(w, self.root.winfo_width()), min(h, self.root.winfo_height())

@@ -180,7 +180,7 @@ class TestJanelaPortfolio(BaseBanco):
             return set(achados)
 
         for nome in ("Produtos", "Serviços"):
-            self.assertTrue({"Novo", "Editar", "Excluir", "Duplicar", "Ativar / desativar",
+            self.assertTrue({"Novo cadastro", "Editar", "Excluir", "Duplicar", "Ativar / desativar",
                              "Formar preço de venda", "Importar fichas"} <= botoes(nome), nome)
         for nome in ("Fornecedores", "Categorias"):
             self.assertTrue({"Editar", "Excluir"} <= botoes(nome), nome)

@@ -260,7 +260,9 @@ class Dialogo(tk.Frame):
             cab = ttk.Frame(self._pagina, padding=(12, 8))
             cab.pack(fill="x", side="top")
             ttk.Label(cab, text=titulo, style="Titulo.TLabel").pack(side="left")
-            ttk.Separator(self._pagina).pack(fill="x", side="top")
+            sep = ttk.Separator(self._pagina)
+            sep.pack(fill="x", side="top")
+            self._cabecalho_pagina = (cab, sep)
             rodape = ttk.Frame(self._pagina, padding=(12, 8))
             rodape.pack(fill="x", side="bottom")
             ttk.Button(rodape, text="Voltar", command=self.fechar_pagina).pack(side="left")
@@ -297,8 +299,28 @@ class Dialogo(tk.Frame):
             self.janela_externa = None
             janela.destroy()
 
+    def _titulo_repetido(self) -> bool:
+        """True se o conteúdo da tela já mostra o próprio título (ex.: "Composição de custos" duas vezes)."""
+        alvo = " ".join(str(self._titulo).split()).casefold()
+        pilha = [(self, 0)]
+        while pilha:
+            w, nivel = pilha.pop()
+            if nivel > 5:
+                continue
+            if isinstance(w, (tk.Label, ttk.Label)):
+                try:
+                    if " ".join(str(w.cget("text")).split()).casefold() == alvo:
+                        return True
+                except tk.TclError:
+                    pass
+            pilha.extend((f, nivel + 1) for f in w.winfo_children())
+        return False
+
     def mostrar(self):
         if self.area_dialogos is not None:
+            if getattr(self, "_cabecalho_pagina", None) and self._titulo_repetido():
+                for w in self._cabecalho_pagina:   # evita o título duplicado no topo da página
+                    w.pack_forget()
             self.area_dialogos.abrir(self)
         else:
             janela = self.janela_externa
