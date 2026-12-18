@@ -31,9 +31,7 @@ def abrir(master, versao: str, apoio: bool = False):
         try:
             if _instancia.winfo_exists():
                 if isinstance(_instancia, DialogoApoio) == apoio:
-                    _instancia.deiconify()
-                    _instancia.lift()
-                    _instancia.focus_set()
+                    _instancia.mostrar()
                     return _instancia
                 _instancia.destroy()
         except tk.TclError:

@@ -34,7 +34,8 @@ class JanelaPortfolio(E.Dialogo):
         self.contadores = {}
         corpo = ttk.Frame(self, padding=12)
         corpo.pack(fill="both", expand=True)
-        ttk.Label(corpo, text="Portfólio", style="Titulo.TLabel").pack(anchor="w")
+        ttk.Label(corpo, text="Produtos, serviços, fornecedores e categorias do catálogo.",
+                  style="Suave.TLabel").pack(anchor="w")
         self.abas = ttk.Notebook(corpo)
         self.abas.pack(fill="both", expand=True, pady=8)
         self.buscas = {nome: tk.StringVar(self) for nome in ("Produtos", "Serviços", "Fornecedores", "Categorias")}
@@ -43,7 +44,7 @@ class JanelaPortfolio(E.Dialogo):
                    ("imposto", "Imposto", 75), ("margem", "Margem após imposto", 130),
                    ("ativo", "Situação no Radar", 124)]
         acoes_item = lambda tipo: (
-            ("Novo", None, lambda: EditorItem(self, None, tipo)),
+            ("Novo cadastro", "Accent.TButton", lambda: EditorItem(self, None, tipo)),
             ("Editar", None, lambda: self._editar(tipo)),
             ("Duplicar", None, lambda: self._duplicar(tipo)),
             ("Ativar / desativar", None, lambda: self._alternar_ativo(tipo)),
@@ -77,7 +78,6 @@ class JanelaPortfolio(E.Dialogo):
                    ("Editar", None, lambda: self._com_selecao("Categorias", lambda i: EditorCategoria(self, i))),
                    ("Excluir", "Perigo.TButton", self._excluir_categoria)),
                   lambda i: EditorCategoria(self, i), multipla=False)
-        ttk.Button(corpo, text="Fechar", command=self.destroy).pack(side="right")
         for var in (*self.buscas.values(), *self.situacoes.values()):
             var.trace_add("write", lambda *_: self.recarregar())
         self.recarregar()

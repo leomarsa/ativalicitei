@@ -237,3 +237,28 @@ Salvar e Cancelar ficam no rodapé fixo dos diálogos. As dicas explicam a cobra
 ## Grid compacto do Radar Licitei
 
 A tabela usa dez colunas. A prévia por linha mostra horários, objeto, valor, fonte e compatibilidade. Favoritos ficam sinalizados no edital e podem ser alterados pelo menu de contexto.
+
+
+## Detalhes do edital no Radar
+
+A visão geral ganha resumo de valor, prazo e local, objeto em destaque, dados complementares recolhíveis e rodapé fixo.
+
+
+## Carteira de licitações
+
+O menu Licitações agrupa cadastro, itens e custos. A carteira tem visualizações de acompanhamento e financeira, filtros identificados e ações no rodapé.
+
+
+## Telas integradas ao AtivaLICITEI
+
+Portfólio, módulos e formulários abrem na área principal com navegação de volta. Confirmações, seletores nativos e prévias breves mantêm seu comportamento.
+
+
+## Copiloto integrado
+
+O Copiloto abre na janela principal. Usa a coluna lateral em telas largas e a área central em telas estreitas.
+
+
+## Voltar no rodapé
+
+As páginas integradas e o Copiloto exibem a ação Voltar no rodapé fixo, alinhada à esquerda.

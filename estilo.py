@@ -179,27 +179,134 @@ def cancelar_agendamentos(widget):
         pass
 
 
-class Dialogo(tk.Toplevel):
-    """Janela modal padrão (fundo claro, centralizada, Esc fecha)."""
+class AreaDialogos(tk.Frame):
+    """Pilha de páginas auxiliares na área de trabalho principal."""
 
-    def __init__(self, master, titulo: str, largura=None, altura=None):
-        super().__init__(master)
-        self.withdraw()
-        self.title(titulo)
-        self.configure(bg=FUNDO)
-        self.transient(master.winfo_toplevel())
-        self.bind("<Escape>", lambda e: self.destroy())
-        self._dimensoes = (largura, altura)
+    def __init__(self, app):
+        super().__init__(app, bg=FUNDO)
+        self.paginas = []
+        self.encerrando = False
+        self.grid_propagate(False)
+        app.bind("<Escape>", self._escape, add="+")
+
+    def _escape(self, _evento):
+        if self.paginas and self.grab_current() is self.paginas[-1]:
+            self.paginas[-1].fechar_pagina()
+            return "break"
+
+    def abrir(self, pagina):
+        if pagina in self.paginas:
+            return
+        if self.paginas:
+            self.paginas[-1]._pagina.pack_forget()
+        else:
+            self.grid(row=0, column=1, sticky="nsew")
+            self.tkraise()
+        self.paginas.append(pagina)
+        pagina._pagina.pack(fill="both", expand=True)
+        pagina.grab_set()
+        pagina.focus_set()
 
     def destroy(self):
-        cancelar_agendamentos(self)
+        self.encerrando = True
         super().destroy()
 
+    def remover(self, pagina):
+        if pagina not in self.paginas:
+            return
+        estava_visivel = self.paginas[-1] is pagina
+        self.paginas.remove(pagina)
+        if estava_visivel and not self.encerrando:
+            if self.paginas:
+                anterior = self.paginas[-1]
+                anterior._pagina.pack(fill="both", expand=True)
+                anterior.grab_set()
+                anterior.focus_set()
+            else:
+                self.grid_remove()
+
+
+class _JanelaDialogoIndependente(tk.Toplevel):
+    encerrando = False
+
+    def destroy(self):
+        if not self.encerrando:
+            self.encerrando = True
+            super().destroy()
+
+
+class Dialogo(tk.Frame):
+    """Formulário integrado. Também funciona em raízes independentes de teste."""
+
+    def __init__(self, master, titulo: str, largura=None, altura=None):
+        raiz = master.winfo_toplevel()
+        self.area_dialogos = getattr(raiz, "area_dialogos", None)
+        self.janela_externa = None
+        if self.area_dialogos is None:
+            self.janela_externa = _JanelaDialogoIndependente(master)
+            self.janela_externa.withdraw()
+            self.janela_externa.transient(raiz)
+        self._pagina = tk.Frame(self.area_dialogos, bg=FUNDO) if self.area_dialogos is not None else None
+        super().__init__(self._pagina or self.janela_externa, bg=FUNDO)
+        self._dono = master
+        self._dimensoes = (largura, altura)
+        self._acao_fechar = self.destroy
+        self._titulo = titulo
+        if self.janela_externa is not None:
+            self.janela_externa.title(titulo)
+            self.janela_externa.protocol("WM_DELETE_WINDOW", self.fechar_pagina)
+            self.janela_externa.bind("<Escape>", lambda e: self.fechar_pagina())
+        else:
+            cab = ttk.Frame(self._pagina, padding=(12, 8))
+            cab.pack(fill="x", side="top")
+            ttk.Label(cab, text=titulo, style="Titulo.TLabel").pack(side="left")
+            ttk.Separator(self._pagina).pack(fill="x", side="top")
+            rodape = ttk.Frame(self._pagina, padding=(12, 8))
+            rodape.pack(fill="x", side="bottom")
+            ttk.Button(rodape, text="Voltar", command=self.fechar_pagina).pack(side="left")
+            ttk.Separator(self._pagina).pack(fill="x", side="bottom")
+            self.pack(fill="both", expand=True)
+
+    def title(self):
+        return self._titulo
+
+    def minsize(self, largura, altura):
+        if self.janela_externa is not None:
+            self.janela_externa.minsize(largura, altura)
+
+    def protocol(self, nome, funcao):
+        if nome == "WM_DELETE_WINDOW":
+            self._acao_fechar = funcao
+
+    def fechar_pagina(self):
+        self._acao_fechar()
+
+    def destroy(self):
+        if not self.winfo_exists():
+            return
+        cancelar_agendamentos(self)
+        if self.grab_current() is self:
+            self.grab_release()
+        super().destroy()
+        if self.area_dialogos is not None:
+            self.area_dialogos.remover(self)
+            if not self.area_dialogos.encerrando:
+                self._pagina.destroy()
+        elif self.janela_externa is not None and self.janela_externa.winfo_exists():
+            janela = self.janela_externa
+            self.janela_externa = None
+            janela.destroy()
+
     def mostrar(self):
-        centralizar(self, self.master.winfo_toplevel(), *self._dimensoes)
-        self.deiconify()
-        self.grab_set()
-        self.focus_set()
+        if self.area_dialogos is not None:
+            self.area_dialogos.abrir(self)
+        else:
+            janela = self.janela_externa
+            self.pack(fill="both", expand=True)
+            centralizar(janela, self._dono.winfo_toplevel(), *self._dimensoes)
+            janela.deiconify()
+            self.grab_set()
+            self.focus_set()
 
 
 def ler_decimal(var: tk.StringVar, campo: str, erros: list):

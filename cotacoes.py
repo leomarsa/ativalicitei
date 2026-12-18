@@ -458,25 +458,15 @@ class SimuladorLance(ttk.Frame):
         self.indicador.configure(text="●  " + r.mensagem, bg=CORES_NIVEL[r.nivel], fg=E.BRANCO)
 
 
-class JanelaSimulador(tk.Toplevel):
-    """Pequena janela flutuante do simulador para usar durante o pregão."""
+class JanelaSimulador(E.Dialogo):
+    """Simulador de lance na área principal."""
 
     def __init__(self, master, obter_contexto):
-        super().__init__(master)
-        self.title("Simular lance — AtivaLICITEI")
-        self.configure(bg=E.FUNDO)
-        self.resizable(False, False)
-        topo = tk.BooleanVar(value=True)
-        self.attributes("-topmost", True)
+        super().__init__(master, "Simular lance", 620, 460)
         sim = SimuladorLance(self, obter_contexto, fundo="")
         sim.pack(padx=16, pady=(14, 6))
-        rod = ttk.Frame(self)
-        rod.pack(fill="x", padx=16, pady=(0, 12))
-        ttk.Checkbutton(rod, text="Manter sempre visível", variable=topo,
-                        command=lambda: self.attributes("-topmost", topo.get())).pack(side="left")
-        ttk.Button(rod, text="Atualizar dados do item", command=sim.atualizar).pack(side="right")
-        self.bind("<Escape>", lambda e: self.destroy())
-        E.centralizar(self, master.winfo_toplevel())
+        ttk.Button(self, text="Atualizar dados do item", command=sim.atualizar).pack(pady=(0, 12))
+        self.mostrar()
 
 
 # ==========================================================================

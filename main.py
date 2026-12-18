@@ -312,21 +312,31 @@ class App(tk.Tk):
         m.add_cascade(label="Arquivo", menu=arq)
 
         lic = tk.Menu(m, tearoff=0)
-        lic.add_command(label="Buscar e copiar licitação…", command=self.nova_licitacao, accelerator="Ctrl+L")
-        lic.add_command(label="Editar licitação ativa…", command=self.editar_licitacao)
-        lic.add_command(label="Excluir licitação ativa…", command=self.excluir_licitacao)
-        lic.add_command(label="Consultar licitações…", command=self.abrir_licitacoes)
-        lic.add_command(label="Radar Licitei (PNCP / Compras.gov.br)…", command=self.abrir_radar)
+        lic.add_command(label="Carteira de licitações", command=self.abrir_licitacoes)
+        lic.add_command(label="Buscar e copiar do Radar…", command=self.nova_licitacao, accelerator="Ctrl+L")
+        lic.add_command(label="Abrir Radar Licitei", command=self.abrir_radar)
         lic.add_command(label="Prazos monitorados…", command=lambda: dashboard.DialogoPrazos(
             self, ao_alterar=self._dashboard_alterado))
         lic.add_separator()
-        lic.add_command(label="Novo item…", command=self.novo_item, accelerator="Ctrl+N")
-        lic.add_command(label="Editar item…", command=self.editar_item, accelerator="F2")
-        lic.add_command(label="Excluir item", command=self.excluir_item, accelerator="Del")
-        lic.add_separator()
-        lic.add_command(label="Aplicar percentuais a todos os itens…", command=self.aplicar_percentuais)
-        lic.add_command(label="Composição de custos (despesas)…", command=self.abrir_composicao)
-        lic.add_command(label="Logística e deslocamento…", command=self.abrir_logistica)
+
+        cadastro = tk.Menu(lic, tearoff=0)
+        cadastro.add_command(label="Editar licitação ativa…", command=self.editar_licitacao)
+        cadastro.add_separator()
+        cadastro.add_command(label="Excluir licitação ativa…", command=self.excluir_licitacao)
+        lic.add_cascade(label="Licitação ativa", menu=cadastro)
+
+        itens = tk.Menu(lic, tearoff=0)
+        itens.add_command(label="Novo item…", command=self.novo_item, accelerator="Ctrl+N")
+        itens.add_command(label="Editar item…", command=self.editar_item, accelerator="F2")
+        itens.add_separator()
+        itens.add_command(label="Excluir item…", command=self.excluir_item, accelerator="Del")
+        lic.add_cascade(label="Itens da licitação", menu=itens)
+
+        custos = tk.Menu(lic, tearoff=0)
+        custos.add_command(label="Composição de custos…", command=self.abrir_composicao)
+        custos.add_command(label="Logística e deslocamento…", command=self.abrir_logistica)
+        custos.add_command(label="Aplicar percentuais aos itens…", command=self.aplicar_percentuais)
+        lic.add_cascade(label="Custos e precificação", menu=custos)
         m.add_cascade(label="Licitações", menu=lic)
 
         forn = tk.Menu(m, tearoff=0)
@@ -375,6 +385,7 @@ class App(tk.Tk):
         self.columnconfigure(1, weight=1)
         self.rowconfigure(0, weight=1)
         self._montar_lateral()
+        self.area_dialogos = E.AreaDialogos(self)
 
         area = ttk.Frame(self, padding=(8, 6, 8, 0))
         area.grid(row=0, column=1, sticky="nsew")
@@ -468,7 +479,7 @@ class App(tk.Tk):
 
         # ---- barra de status
         self.rodape = RodapeGlobal(self)
-        self.rodape.grid(row=1, column=1, sticky="ew")
+        self.rodape.grid(row=1, column=1, columnspan=2, sticky="ew")
         self.lb_banco, self.lb_status = self.rodape.lb_banco, self.rodape.lb_status
 
     def _montar_lateral(self):
@@ -1161,7 +1172,7 @@ class App(tk.Tk):
 
         self._marcar_nav("fornecedores")   # Copiloto: dica da tela do Portfólio
         janela = portfolio_ui.JanelaPortfolio(self, ao_alterar=self.recarregar_itens)
-        janela.bind("<Destroy>", lambda e: self._marcar_nav("cotacoes") if e.widget is janela else None)
+        janela.bind("<Destroy>", lambda e: self._marcar_nav("cotacoes") if e.widget is janela else None, add="+")
 
     def abrir_fornecedores(self):
         fornecedores.JanelaFornecedores(self, ao_alterar=lambda: self.recarregar_itens())
@@ -1394,7 +1405,7 @@ class App(tk.Tk):
             return
         self._marcar_nav("custo")
         janela = despesas.JanelaComposicao(self, self.lic_id, ao_alterar=self._despesas_alteradas)
-        janela.bind("<Destroy>", lambda e: self._marcar_nav("cotacoes") if e.widget is janela else None)
+        janela.bind("<Destroy>", lambda e: self._marcar_nav("cotacoes") if e.widget is janela else None, add="+")
 
     def _despesas_alteradas(self):
         """Despesas mudaram: recalcula tabela, cards e o painel do item (precificação automática)."""
@@ -1409,7 +1420,7 @@ class App(tk.Tk):
             return
         self._marcar_nav("logistica")
         janela = logistica.JanelaLogistica(self, self.lic_id, ao_alterar=self._despesas_alteradas)
-        janela.bind("<Destroy>", lambda e: self._marcar_nav("cotacoes") if e.widget is janela else None)
+        janela.bind("<Destroy>", lambda e: self._marcar_nav("cotacoes") if e.widget is janela else None, add="+")
 
     def dados_empresa(self):
         logistica.JanelaEmpresa(self, ao_alterar=self._despesas_alteradas)
@@ -1440,7 +1451,7 @@ class App(tk.Tk):
         self._marcar_nav("ia")
         janela = analise_ia.JanelaAnaliseIA(self, self.lic_id, aba=aba, com_chatgpt=com_chatgpt,
                                             ao_alterar=self.recarregar_itens, disponiveis=disponiveis)
-        janela.bind("<Destroy>", lambda e: self._marcar_nav("cotacoes") if e.widget is janela else None)
+        janela.bind("<Destroy>", lambda e: self._marcar_nav("cotacoes") if e.widget is janela else None, add="+")
 
     def aplicar_percentuais(self):
         if self._exige_licitacao() and self._confirmar_descarte():

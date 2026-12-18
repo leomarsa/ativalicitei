@@ -522,7 +522,7 @@ def relatorio_em_texto(secoes) -> str:
 # Janela principal do módulo
 # ==========================================================================
 
-class JanelaAnaliseIA(tk.Toplevel):
+class JanelaAnaliseIA(E.Dialogo):
     COLS = [("unidade", "Item/Lote", 80, "w"), ("descricao", "Descrição", 220, "w"), ("qtd", "Qtd.", 50, "center"),
             ("forn", "Fornecedor", 130, "w"), ("custo_u", "Custo compl. unit.", 120, "e"),
             ("custo_t", "Custo compl. total", 125, "e"), ("teto", "Teto unit.", 110, "e"),
@@ -535,8 +535,7 @@ class JanelaAnaliseIA(tk.Toplevel):
             ("classe", "Classificação", 170, "w")]
 
     def __init__(self, master, lic_id, aba="diagnostico", com_chatgpt=False, ao_alterar=None, disponiveis=None):
-        super().__init__(master)
-        self.title("Análise com IA — AtivaLICITEI AI")
+        super().__init__(master, "Análise com IA", 1200, 760)
         self.configure(bg=E.FUNDO)
         disponiveis = licitacoes.listar() if disponiveis is None else disponiveis
         self._licitacoes = {l["id"]: l for l in disponiveis}
@@ -549,13 +548,8 @@ class JanelaAnaliseIA(tk.Toplevel):
         self._ocupado = False
         self._id_parecer = None
         self._inicio_parecer = None
-        largura, altura = min(1500, self.winfo_screenwidth() - 40), min(900, self.winfo_screenheight() - 80)
-        E.centralizar(self, master.winfo_toplevel(), largura, altura)
-        try:
-            self.state("zoomed")
-        except tk.TclError:
-            pass
         self._montar()
+        self.mostrar()
         self.bind("<Escape>", lambda e: self.destroy())
         self.analisar()
         self.nb.select({"diagnostico": 0, "margens": 1, "estrategia": 2, "parecer": 5}.get(aba, 0))

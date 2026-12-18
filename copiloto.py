@@ -246,7 +246,7 @@ class Copiloto:
             self.avatar.place_forget()
             self._fechar_balao()
         if not self.disponivel() and self.painel is not None:
-            self.painel.place_forget()
+            self._ocultar_painel()
 
     def ocultar_avatar(self):
         CD.salvar("copiloto_avatar", False)
@@ -457,7 +457,19 @@ class Copiloto:
             self._balao_top = None
 
     # ------------------------------------------------------------ painel
+    def _ocultar_painel(self):
+        if self.painel.winfo_manager() == "grid":
+            self.painel.grid_remove()
+        else:
+            self.painel.place_forget()
+
     def _posicionar_painel(self):
+        if getattr(self.app, "area_dialogos", None) is not None:
+            largura = self.app.winfo_width()
+            coluna = 2 if largura >= 1150 else 1
+            self.painel.grid(row=0, column=coluna, sticky="nsew", padx=(4, 0))
+            self.painel.tkraise()
+            return
         h = self.app.winfo_height()
         topo = 12
         altura = max(320, h - topo - RODAPE - 12)
@@ -481,7 +493,7 @@ class Copiloto:
 
     def minimizar(self):
         if self.painel is not None:
-            self.painel.place_forget()
+            self._ocultar_painel()
         self.atualizar_visibilidade()
 
     def alternar(self):
@@ -690,11 +702,11 @@ class PainelCopiloto(tk.Frame):
             tk.Label(cab, image=cop.img_mini, bg=AZUL).pack(side="left", padx=(10, 6), pady=6)
         tk.Label(cab, text="Copiloto AtivaLICITEI", bg=AZUL, fg=E.BRANCO, font=(E.FONTE, 11, "bold")).pack(
             side="left", padx=(0 if cop.img_mini else 12, 0), pady=8)
-        for txt, cmd, dica in (("✕", cop.minimizar, "Fechar"), ("—", cop.minimizar, "Minimizar"),
-                               ("⚙", cop.configurar, "Configurações")):
-            b = tk.Label(cab, text=txt, bg=AZUL, fg=E.BRANCO, font=(E.FONTE, 11), cursor="hand2", padx=8)
-            b.pack(side="right")
-            b.bind("<Button-1>", lambda e, c=cmd: c())
+        ttk.Button(cab, text="Configurações", command=cop.configurar).pack(side="right", padx=8)
+        rodape = ttk.Frame(self, padding=(12, 8))
+        rodape.pack(side="bottom", fill="x")
+        ttk.Button(rodape, text="Voltar", command=cop.minimizar).pack(side="left")
+        ttk.Separator(self).pack(side="bottom", fill="x")
         corpo = tk.Frame(self, bg=E.BRANCO)
         corpo.pack(fill="both", expand=True, padx=12, pady=10)
         # contexto

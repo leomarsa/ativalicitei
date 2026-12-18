@@ -706,7 +706,7 @@ RATEIO_CURTO = {"aquisicao": "Por aquisição", "quantidade": "Por quantidade", 
                 "manual": "Manual (%)"}
 
 
-class JanelaComposicao(tk.Toplevel):
+class JanelaComposicao(E.Dialogo):
     COLS_L = [("tipo", "Tipo de despesa", 260, "w"), ("cat", "Categoria", 105, "w"), ("esc", "Aplicação", 120, "w"),
               ("mod", "Modalidade", 230, "w"), ("sit", "Situação", 170, "w"), ("valor", "Valor informado", 190, "e"),
               ("rateio", "Rateio", 120, "w"), ("total", "Total calculado", 120, "e"), ("rec", "Recuperável", 85, "center"),
@@ -720,14 +720,11 @@ class JanelaComposicao(tk.Toplevel):
               ("pend", "Pendências", 300, "w")]
 
     def __init__(self, master, lic_id, ao_alterar=None):
-        super().__init__(master)
+        super().__init__(master, "Composição de custos", 1200, 720)
         self.lic_id, self.ao_alterar = lic_id, ao_alterar
         import licitacoes
         self.lic = licitacoes.obter(lic_id)
-        self.title(f"Composição de custos — Licitação {self.lic['numero']}")
         self.configure(bg=E.FUNDO)
-        E.centralizar(self, master.winfo_toplevel(), min(1480, self.winfo_screenwidth() - 40),
-                      min(860, self.winfo_screenheight() - 80))
         self.bind("<Escape>", lambda e: self.destroy())
 
         topo = tk.Frame(self, bg=E.AZUL_PETROLEO)
@@ -774,6 +771,7 @@ class JanelaComposicao(tk.Toplevel):
             "entram no divisor do preço (margem sobre a receita). Garantias recuperáveis ficam fora do custo. "
             "Qualquer alteração recalcula a precificação e marca as análises salvas como desatualizadas.")).pack(fill="x")
         self.recarregar()
+        self.mostrar()
 
     def recarregar(self):
         import cotacoes

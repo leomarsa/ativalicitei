@@ -195,10 +195,11 @@ class AbaBackup(ttk.Frame):
         self.bt_cancelar.configure(state="normal" if sim else "disabled")
         if not sim:
             self.cancelar = None
-        top = self.winfo_toplevel()
-        if top is not self.app:            # janela de Configurações: não fecha no meio da operação
-            top.protocol("WM_DELETE_WINDOW", self._aviso_ocupado if sim else top.destroy)
-            top.bind("<Escape>", (lambda e: "break") if sim else (lambda e: top.destroy()))
+        pagina = self.master
+        while pagina is not None and not isinstance(pagina, E.Dialogo):
+            pagina = getattr(pagina, "master", None)
+        if pagina is not None:
+            pagina.protocol("WM_DELETE_WINDOW", self._aviso_ocupado if sim else pagina.destroy)
 
     def _aviso_ocupado(self):
         E.info(self, "Aguarde o fim do backup/importação (ou clique em Cancelar) antes de fechar.", "Em andamento")
