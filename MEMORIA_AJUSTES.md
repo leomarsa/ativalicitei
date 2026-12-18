@@ -331,3 +331,21 @@ As páginas integradas e o Copiloto exibem a ação Voltar no rodapé fixo, alin
 ## Estabilidade e desempenho (2026-12-18)
 
 App._encerrando marca o fechamento; main.widget_destruido() filtra TclError de widget morto (só log). Copiloto agrupa reposicionamentos em _agendar_posicao (40 ms, sem update_idletasks). relatorios carrega o OpenPyXL em _carregar_openpyxl(). Dashboard._na_tela() controla relógio e indicadores. radar_dados.interromper_sincronizacao_painel(): a busca manual cancela a sincronização do Dashboard. Dialogo integrado esconde o cabeçalho quando o conteúdo repete o título.
+
+## Tela de carregamento na abertura — 2026-12-18 (v3.6.6)
+Pedido do Leomar com mockup ("Carregando o sistema"). Base: PR 22 (`225797b`, estabilidade/desempenho e botão
+verde-petróleo). Backup verificável do código do PC antes da instalação: `C:\AtivaLICITEI\backups\codigo_antes_carregamento_20261218_225338`
+(21 arquivos, `MANIFESTO_SHA256.txt` conferido contra os originais). O banco não é alterado por esta entrega.
+
+- `tela_carregamento.py` (novo): janela sem bordas em Canvas, escala do Windows, marca em PNG branco
+  (`assets/logo_carregamento*.png`, gerados de `logo_original.png`). Não importa módulos pesados.
+- `main.py`: importações das telas em `carregar_modulos(grupo)` (3 grupos), `App(inicializar=False)` +
+  `App.etapas_inicializacao()` (gerador com 10 etapas reais, `ETAPAS` com mensagem e %), `App.revelar()`
+  (maximizada de uma vez), `iniciar_com_carregamento()` (after_idle, falha → log + mensagem + saída 1), `main()`.
+  `__getattr__` do módulo carrega sob demanda para acesso externo; `RodapeGlobal` e `DialogoPercentuais` chamam
+  `carregar_modulos()`. `App()` sem argumentos continua síncrono (testes).
+- Primeiro uso: Emitente aberto em `ao_concluir`, depois de `revelar()`. `--worker` inalterado (sem Tk).
+- Testes: `tests/test_tela_carregamento.py` (16): importação leve, Worker sem Tk, hierarquia/percentual/escala 150 %
+  e 1366 × 768, inicialização limpa, banco existente, sem internet, falhas simuladas (banco e tela inicial), `main()`
+  com mensagem e código 1, Emitente depois da janela visível.
+- Documentação: `docs/INICIALIZACAO.md`.

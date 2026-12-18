@@ -3,6 +3,19 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
+## Próxima versão — tela de carregamento na abertura (2026-12-18)
+
+- **Tela de carregamento**: ao abrir o programa aparece uma janela compacta e centralizada (azul-marinho, destaque
+  verde-petróleo, marca oficial) com "Carregando o sistema", a etapa em andamento e a barra com percentual. A janela
+  principal fica oculta durante a preparação e aparece de uma vez, maximizada e pronta, sem piscar.
+- **Progresso real**: dez etapas (módulos, banco de dados, credenciais, preferências, interface, licitações,
+  Copiloto, tela inicial); 100 % só quando o Dashboard está pronto. Fluxo em `docs/INICIALIZACAO.md`.
+- **Abertura responsiva e sem internet**: as etapas rodam pelo laço de eventos do Tk, na thread principal; Radar,
+  clima, câmbio e versão continuam em segundo plano.
+- **Falha na abertura**: a tela fecha, o erro vai para `logs\erros.log` com a etapa, e aparece uma mensagem clara.
+- O cadastro do Emitente no primeiro uso abre depois que a janela principal está visível; o Worker
+  (`--worker`) continua sem interface e agora nem carrega os módulos das telas.
+
 ## Próxima versão — estabilidade e desempenho da interface (2026-12-18)
 
 Análise geral do sistema com o código do PC e uma cópia do banco real (69 MB). Detalhes em

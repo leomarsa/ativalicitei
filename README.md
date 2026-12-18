@@ -193,7 +193,7 @@ Mockups conceituais, não capturas da aplicação em execução.
 2. Em **Assets** (arquivos para download), procure **`AtivaLICITEI-Setup-x64.exe`** na versão desejada.
 3. Execute o instalador em um Windows de 64 bits. Ao terminar, abra o AtivaLICITEI pelo menu Iniciar.
 
-O Setup inclui o Python e as dependências. Na primeira abertura de uma instalação nova, configure os dados do emitente. A configuração da IA é opcional para consultar licitações no Radar.
+O Setup inclui o Python e as dependências. Na primeira abertura de uma instalação nova, configure os dados do emitente. Ao abrir, uma tela de carregamento mostra cada etapa da preparação (banco de dados, preferências, tela inicial) com o percentual; a janela principal aparece quando está pronta. A configuração da IA é opcional para consultar licitações no Radar.
 
 Para atualizar, feche o sistema e o Worker, faça uma cópia de segurança dos dados e execute o Setup mais recente. Ao localizar uma instalação existente, escolha **Atualizar**.
 

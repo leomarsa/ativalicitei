@@ -11,6 +11,7 @@
 - [x] Remover inclusão manual de licitações da interface.
 - [x] Mapa de cotação em páginas: Licitações › Itens da licitação › Item.
 - [ ] Certificação visual em monitores 4K e múltiplos monitores.
+- [x] Tela de carregamento na abertura com etapas reais (v3.6.6, `docs/INICIALIZACAO.md`).
 
 ## Estabilidade e evolução
 

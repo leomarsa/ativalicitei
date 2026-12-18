@@ -16,26 +16,60 @@ from paths import get_data_dir, resource_path
 
 BASE_DIR = str(get_data_dir(criar=False))
 
-import analise_ia
-import creditos  # noqa: E402
-import dashboard  # noqa: E402
-from radar_versao import RadarVersao
-import despesas  # noqa: E402
-import logistica  # noqa: E402
-import radar  # noqa: E402
-import copiloto  # noqa: E402
-import cotacoes  # noqa: E402
-import database  # noqa: E402
-from responsive_layout import ResponsiveLayoutManager, MODOS, tooltip
-import ui_icons as UI
-import estilo as E  # noqa: E402
-import fornecedores  # noqa: E402
-import licitacoes  # noqa: E402
-import mapa_cotacao as MC  # noqa: E402
-import mapa_cotacao_ui as MCU  # noqa: E402
-import mapa_lista_ui  # noqa: E402
-import relatorios  # noqa: E402
+import creditos  # noqa: E402 - leve; usado no corpo de RodapeGlobal
+import estilo as E  # noqa: E402 - leve; base de DialogoPercentuais
 from calculos import ErroValor, ZERO, de_db, fmt_moeda, fmt_pct, fmt_qtd, para_campo, resumir_licitacao  # noqa: E402
+
+# v3.6.6: os módulos das telas são importados em etapas, com a tela de carregamento já visível
+# (App.etapas_inicializacao). Os nomes abaixo viram globais deste módulo em carregar_modulos().
+GRUPOS_MODULOS = ("nucleo", "cotacao", "paineis")
+_MODULOS_PREGUICOSOS = frozenset((
+    "database", "RadarVersao", "ResponsiveLayoutManager", "MODOS", "tooltip", "UI",
+    "MC", "licitacoes", "fornecedores", "cotacoes", "despesas", "logistica", "relatorios", "MCU",
+    "mapa_lista_ui", "analise_ia", "dashboard", "radar", "copiloto"))
+_grupos_carregados = set()
+
+
+def carregar_modulos(grupo=None):
+    """Importa um grupo de módulos (ou todos) e publica os nomes no módulo. Idempotente."""
+    global database, RadarVersao, ResponsiveLayoutManager, MODOS, tooltip, UI
+    global MC, licitacoes, fornecedores, cotacoes, despesas, logistica, relatorios, MCU, mapa_lista_ui
+    global analise_ia, dashboard, radar, copiloto
+    for g in ((grupo,) if grupo else GRUPOS_MODULOS):
+        if g in _grupos_carregados:
+            continue
+        if g == "nucleo":
+            import database  # noqa: F811
+            from radar_versao import RadarVersao  # noqa: F811
+            from responsive_layout import ResponsiveLayoutManager, MODOS, tooltip  # noqa: F811
+            import ui_icons as UI  # noqa: F811
+        elif g == "cotacao":
+            import mapa_cotacao as MC  # noqa: F811
+            import licitacoes  # noqa: F811
+            import fornecedores  # noqa: F811
+            import cotacoes  # noqa: F811
+            import despesas  # noqa: F811
+            import logistica  # noqa: F811
+            import relatorios  # noqa: F811
+            import mapa_cotacao_ui as MCU  # noqa: F811
+            import mapa_lista_ui  # noqa: F811
+        elif g == "paineis":
+            import analise_ia  # noqa: F811
+            import dashboard  # noqa: F811
+            import radar  # noqa: F811
+            import copiloto  # noqa: F811
+        else:
+            raise ValueError(f"Grupo de módulos desconhecido: {g}")
+        _grupos_carregados.add(g)
+
+
+def __getattr__(nome):
+    """Acesso externo (main.database, main.dashboard…) antes da abertura carrega os módulos."""
+    if nome in _MODULOS_PREGUICOSOS:
+        carregar_modulos()
+        return globals()[nome]
+    raise AttributeError(f"module {__name__!r} has no attribute {nome!r}")
+
 
 VERSAO = "3.6.5"
 LOG = os.path.join(BASE_DIR, "logs", "erros.log")
@@ -110,20 +144,74 @@ def abrir_no_sistema(caminho):
 class App(tk.Tk):
     versao = VERSAO
 
-    def __init__(self):
+    def __init__(self, *, inicializar=True):
+        """Cria a janela principal oculta. Com inicializar=True (testes e uso direto) executa todas as
+        etapas e revela a janela; main() passa False para conduzi-las com a tela de carregamento."""
         super().__init__()
         self.withdraw()
         self.title("AtivaLICITEI — Gestão de Cotações e Custos")
         self.minsize(860, 480)
+        self.report_callback_exception = self._erro_inesperado
+        self.pronto = False
+        self.tempos_inicializacao = []   # [(mensagem da etapa, segundos)] para diagnóstico e testes
+        if inicializar:
+            for _etapa in self.etapas_inicializacao():
+                pass
+            self.revelar()
+
+    #: etapas reais da abertura: (mensagem exibida, percentual concluído ao INICIAR a etapa).
+    #: Os pesos seguem a medição no PC (importações ~35 %, banco ~15 %, montagem das telas ~50 %).
+    ETAPAS = (
+        ("Carregando componentes do sistema…", 0),
+        ("Carregando cotações, custos e relatórios…", 8),
+        ("Carregando Radar, Dashboard e Análise IA…", 20),
+        ("Preparando o banco de dados…", 32),
+        ("Protegendo as credenciais…", 45),
+        ("Carregando preferências…", 50),
+        ("Montando a interface…", 56),
+        ("Carregando licitações…", 70),
+        ("Preparando o assistente Copiloto…", 78),
+        ("Preparando a tela inicial…", 85),
+    )
+
+    def etapas_inicializacao(self):
+        """Gerador: anuncia cada etapa (mensagem, % concluído) e a executa quando retomado. Tudo roda na
+        thread principal (Tkinter e a conexão SQLite da interface são da thread principal)."""
+        import time
+
+        def etapa(i):
+            return self.ETAPAS[i]
+
+        relogio = [time.perf_counter()]
+
+        def medir(i):
+            agora = time.perf_counter()
+            self.tempos_inicializacao.append((self.ETAPAS[i][0], round(agora - relogio[0], 3)))
+            relogio[0] = agora
+
+        yield etapa(0)
+        carregar_modulos("nucleo")
+        medir(0)
+        yield etapa(1)
+        carregar_modulos("cotacao")
+        medir(1)
+        yield etapa(2)
+        carregar_modulos("paineis")
+        medir(2)
+
+        yield etapa(3)
+        database.inicializar()                 # cria/migra o banco (backup antes de migrar)
+        medir(3)
+        yield etapa(4)
+        self._preparar_credenciais()
+        medir(4)
+
+        yield etapa(5)
         E.aplicar_estilo(self)
         self._definir_icone()
-        self.report_callback_exception = self._erro_inesperado
         familias = set(tkfont.families(self))
         self.icones = ICONES_MDL2 if "Segoe MDL2 Assets" in familias else ICONES_TEXTO
         self.fonte_icone = "Segoe MDL2 Assets" if "Segoe MDL2 Assets" in familias else E.FONTE
-
-        database.inicializar()
-        self._preparar_credenciais()
         self.layout = ResponsiveLayoutManager(self, database.obter_config("ui_densidade", "Automático"),
                                               lambda modo: database.salvar_config("ui_densidade", modo))
         self._lateral_recolhida = False
@@ -133,26 +221,44 @@ class App(tk.Tk):
         self._mapa_lic = {}
         self._selecao_atual = None
         self._trocando = False
+        medir(5)
 
-        self.radar_versao = RadarVersao(self, self.versao)
+        yield etapa(6)
+        self.radar_versao = RadarVersao(self, self.versao)   # consulta de versão: thread própria, depois
         self._montar_menu()
         self._montar_layout()
         self._atualizar_lateral()
         self._atalhos()
-        self.carregar_licitacoes(int(database.obter_config("licitacao_ativa") or 0) or None)
         self.protocol("WM_DELETE_WINDOW", self.sair)
-        self.copiloto = copiloto.Copiloto(self)  # v3.1: assistente contextual com avatar flutuante
-        self.abrir_dashboard()  # v2.4: o Dashboard é a tela inicial
-        self.after(1500, self._iniciar_worker_se_configurado)
+        medir(6)
 
-        self.deiconify()
+        yield etapa(7)
+        self.carregar_licitacoes(int(database.obter_config("licitacao_ativa") or 0) or None)
+        medir(7)
+        yield etapa(8)
+        self.copiloto = copiloto.Copiloto(self)  # v3.1: assistente contextual com avatar flutuante
+        medir(8)
+
+        yield etapa(9)
+        self.abrir_dashboard()  # v2.4: o Dashboard é a tela inicial (consultas externas seguem assíncronas)
+        self.after(1500, self._iniciar_worker_se_configurado)
+        medir(9)
+
+    def revelar(self):
+        """Mostra a janela principal já montada, maximizada, de uma vez (sem passar pelo tamanho normal)."""
+        largura, altura = self.winfo_screenwidth(), self.winfo_screenheight()
+        self.geometry(f"{largura}x{altura}+0+0")   # o layout já é calculado no tamanho final
         try:
-            self.state("zoomed")
+            self.state("zoomed")                    # no Windows, também torna a janela visível
         except tk.TclError:
+            self.deiconify()
             try:
                 self.attributes("-zoomed", True)
             except tk.TclError:
-                self.geometry(f"{self.winfo_screenwidth()}x{self.winfo_screenheight()}+0+0")
+                pass
+        if self.state() == "withdrawn":
+            self.deiconify()
+        self.pronto = True
 
     def _preparar_credenciais(self):
         """v3.2: cria a chave mestra do cofre neste usuário e migra as chaves do armazenamento anterior."""
@@ -1603,6 +1709,7 @@ class RodapeGlobal(tk.Frame):
     COR_LINK = "#102B49"
 
     def __init__(self, master):
+        carregar_modulos()   # também usada fora da App (testes, telas avulsas)
         import tkinter.font as tkfont
         super().__init__(master, bg=E.BRANCO, highlightbackground=E.BORDA, highlightthickness=1, height=28)
         self.pack_propagate(False)
@@ -1700,6 +1807,7 @@ class DialogoPercentuais(E.Dialogo):
     """Configurações (abas Geral e Inteligência Artificial) ou aplicação em massa de percentuais."""
 
     def __init__(self, master, aplicar_em=None, ao_salvar=None, *, aba="geral"):
+        carregar_modulos()   # também usada fora da App (testes, telas avulsas)
         titulo = "Aplicar percentuais a todos os itens" if aplicar_em else "Configurações"
         super().__init__(master, titulo, 620 if aplicar_em else 960, 420 if aplicar_em else 620)
         self.columnconfigure(0, weight=1)
@@ -1852,6 +1960,46 @@ class DialogoPercentuais(E.Dialogo):
             self.ao_salvar()
 
 
+def _mensagem_falha(etapa, exc) -> str:
+    motivo = str(exc).strip() or exc.__class__.__name__
+    return (f"Não foi possível iniciar o AtivaLICITEI.\n\nEtapa: {etapa}\nMotivo: {motivo[:400]}\n\n"
+            "Nenhum dado foi apagado: o banco só é alterado em transações e as credenciais continuam no "
+            f"cofre do Windows.\nOs detalhes técnicos foram registrados em:\n{LOG}")
+
+
+def iniciar_com_carregamento(app, tela, ao_concluir=None, ao_falhar=None):
+    """Conduz app.etapas_inicializacao() pelo laço de eventos do Tk: cada etapa roda numa chamada
+    after_idle, a tela de carregamento é redesenhada entre elas e a janela principal só aparece no fim."""
+    etapas = app.etapas_inicializacao()
+    atual = {"mensagem": "Iniciando…"}
+
+    def falhar(exc):
+        registrar_erro(f"Falha na inicialização ({atual['mensagem']})\n{traceback.format_exc()}")
+        tela.fechar()
+        if ao_falhar:
+            ao_falhar(atual["mensagem"], exc)
+
+    def avancar():
+        try:
+            mensagem, percentual = next(etapas)
+        except StopIteration:
+            tela.etapa("Pronto.", 100)
+            app.revelar()
+            app.update_idletasks()          # a janela principal desenha por cima antes de a tela sair
+            tela.fechar()
+            if ao_concluir:
+                ao_concluir()
+            return
+        except Exception as exc:  # noqa: BLE001 - falha crítica: fecha a tela, registra e avisa
+            falhar(exc)
+            return
+        atual["mensagem"] = mensagem
+        tela.etapa(mensagem, percentual)
+        app.after_idle(avancar)
+
+    app.after_idle(avancar)
+
+
 def main():
     if sys.platform.startswith("win"):
         try:  # textos nítidos em monitores com escala (125 %, 150 %…)
@@ -1860,8 +2008,10 @@ def main():
         except Exception:  # noqa: BLE001 - versões antigas do Windows
             pass
     try:
-        app = App()
-    except Exception:  # noqa: BLE001
+        app = App(inicializar=False)
+        from tela_carregamento import TelaCarregamento
+        tela = TelaCarregamento(app, VERSAO)
+    except Exception:  # noqa: BLE001 - sem Tk utilizável
         texto = traceback.format_exc()
         registrar_erro(texto)
         try:
@@ -1870,8 +2020,30 @@ def main():
             messagebox.showerror("AtivaLICITEI", f"Não foi possível iniciar o sistema.\n\n{texto[-900:]}")
         finally:
             sys.exit(1)
-    app.after_idle(lambda: logistica.solicitar_primeiro_emitente(app))
+
+    falhou = []
+
+    def ao_falhar(etapa, exc):
+        falhou.append(etapa)
+        try:
+            messagebox.showerror("AtivaLICITEI", _mensagem_falha(etapa, exc), parent=app)
+        except tk.TclError:
+            pass
+        try:
+            database_mod = sys.modules.get("database")
+            if database_mod is not None:
+                database_mod.fechar()
+        finally:
+            app.destroy()
+
+    def ao_concluir():
+        # primeiro uso: cadastro do Emitente depois que a janela principal está visível
+        app.after_idle(lambda: logistica.solicitar_primeiro_emitente(app))
+
+    iniciar_com_carregamento(app, tela, ao_concluir, ao_falhar)
     app.mainloop()
+    if falhou:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
