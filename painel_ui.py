@@ -11,6 +11,7 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import ttk
 
+import estilo as E
 from dashboard import AZUL, BORDA, BRANCO, CRITICO, FONTE, FUNDO, SUAVE, TEXTO, VERDE, VERDE_CLARO, VERDE_ESC, \
     _estilos, caixa  # noqa: F401 - reexportados para as telas
 
@@ -28,9 +29,10 @@ SELOS = {  # código -> (fundo, texto, ponto)
 def estilos(widget):
     _estilos(widget)
     st = ttk.Style(widget)
-    st.configure("Contorno.Verde.TButton", background=BRANCO, foreground=VERDE_ESC, bordercolor=VERDE,
-                 lightcolor=BRANCO, darkcolor=BRANCO, font=(FONTE, 10, "bold"), padding=(8, 4))
-    st.map("Contorno.Verde.TButton", background=[("active", "#F0FDF4"), ("disabled", BRANCO)],
+    st.configure("Contorno.Verde.TButton", background=BRANCO, foreground=E.VERDE_PETROLEO_ESCURO,
+                 bordercolor=E.VERDE_PETROLEO, lightcolor=BRANCO, darkcolor=BRANCO, font=(FONTE, 10, "bold"),
+                 padding=(8, 4))
+    st.map("Contorno.Verde.TButton", background=[("active", "#E6F3F3"), ("disabled", BRANCO)],
            foreground=[("disabled", CINZA)], bordercolor=[("disabled", BORDA)])
     st.configure("Cinza.TButton", background="#E2E8F0", foreground="#64748B", bordercolor="#E2E8F0",
                  lightcolor="#E2E8F0", darkcolor="#E2E8F0", font=(FONTE, 10, "bold"), padding=(8, 4))

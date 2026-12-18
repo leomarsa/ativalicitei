@@ -158,6 +158,22 @@ class TestFontesExternas(unittest.TestCase):
             A._get_json("https://x", sessao=s, dormir=dormidas.append)
         self.assertEqual(len(s.chamadas), 1)
 
+    def test_timeout_e_diferente_de_falta_de_conexao(self):
+        dormidas = []
+        s = Sessao({"x": requests.exceptions.ReadTimeout("lento")})
+        with self.assertRaisesRegex(A.ErroFonte, "tempo limite esgotado"):
+            A._get_json("https://x", sessao=s, dormir=dormidas.append)
+        self.assertEqual(len(s.chamadas), 2)
+        self.assertEqual(dormidas, [2])
+
+    def test_falha_tls_nao_repete(self):
+        dormidas = []
+        s = Sessao({"x": requests.exceptions.SSLError("TLS")})
+        with self.assertRaisesRegex(A.ErroFonte, "certificado HTTPS"):
+            A._get_json("https://x", sessao=s, dormir=dormidas.append)
+        self.assertEqual(len(s.chamadas), 1)
+        self.assertEqual(dormidas, [])
+
     def test_sem_conexao(self):
         s = Sessao({"x": requests.exceptions.ConnectionError("offline")})
         with self.assertRaises(A.ErroFonte) as cm:
@@ -413,6 +429,23 @@ class TestAlertas(BaseBanco):
         depois = {a["tipo"] for a in self.D.listar_alertas()}
         self.assertTrue(antes <= depois)
 
+    def test_licitacao_excluida_depois_do_retrato_nao_quebra_alertas(self):
+        """Regressão: o ciclo de agenda reaproveita o painel antigo; se a licitação foi excluída
+        nesse intervalo, gravar o alerta dava "FOREIGN KEY constraint failed"."""
+        l2 = self.lic("PE 2/2026", "Em cotação")
+        self.res[l2] = resumo(cotados=0, precificados=0)
+        agora = datetime.now()
+        self.D.salvar_prazo({"licitacao_id": l2, "tipo": "proposta", "data_hora": agora + timedelta(days=2)})
+        p = self.painel()                                  # retrato com as duas licitações
+        with self.con:
+            self.con.execute("DELETE FROM licitacoes WHERE id = ?", (l2,))
+        self.D.gerar_alertas(p, agora)                     # não pode levantar IntegrityError
+        self.D._gravar([("edital:X:1", "edital", "atencao", "Edital alterado", "", l2, "X")], agora)
+        abertos = self.D.listar_alertas()
+        self.assertFalse([a for a in abertos if a["licitacao_id"] == l2])
+        self.assertIn(f"cot_pend:{self.l1}", {a["chave"] for a in abertos})
+        self.assertIn("edital:X:1", {a["chave"] for a in abertos})  # do Radar: mantido sem o vínculo
+
     def test_falha_de_api_uma_vez_por_dia(self):
         agora = datetime(2026, 12, 10, 9)
         self.D._gravar([self.D.alerta_api("cambio", "HTTP 429", agora)], agora)
@@ -492,6 +525,16 @@ class TestInsights(BaseBanco):
 
 @unittest.skipUnless(TEM_TK, "tkinter/tela indisponível")
 class TestInterface(BaseBanco):
+    def test_ranking_limita_top_10_e_agrupa_rotulos(self):
+        registros = [{"uf": nome} for nome in ("mt", " MT ", "SP", "sp", None)]
+        registros += [{"uf": chr(65 + i)} for i in range(12)]
+        ranking = self.D.ranking_licitacoes(registros, "uf")
+        self.assertEqual(ranking[:2], [("MT", 2), ("SP", 2)])
+        self.assertEqual(len(ranking), 10)
+        self.assertEqual(self.D.ranking_licitacoes([{}, {"modalidade": "  Pregão   Eletrônico  "},
+                                                  {"modalidade": "pregão eletrônico"}], "modalidade"),
+                         [("Pregão Eletrônico", 2), ("Não informado", 1)])
+
     def test_painel_monta_e_cancela_temporizadores(self):
         import tkinter as tk
         import dashboard
@@ -524,6 +567,15 @@ class TestInterface(BaseBanco):
             for g in ("1366x768", "1920x1080", "2560x1440"):
                 raiz.geometry(g)
                 raiz.update()
+            raiz.geometry("740x620")
+            raiz.update()
+            self.assertTrue(p._widgets_compactos)
+            self.assertEqual(p.cards["lucro"]["frame"].grid_info()["row"], 1)
+            self.assertEqual(p.quadros_ranking[1][0].grid_info()["row"], 1)
+            p.fonte_ranking.set("carteira")
+            p._mostrar_ranking()
+            self.assertIn("1 registro", p.lb_recorte.cget("text"))
+            self.assertIn("SQLite", p.lb_sistema.cget("text"))
             p.destroy()
             self.assertEqual(p._timers, {})
         finally:

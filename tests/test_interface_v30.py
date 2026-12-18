@@ -87,31 +87,61 @@ class TestMapaV30(BaseBanco):
         return c["fornecedor_nome"], c["preco_unit"]
 
     def test_layout_mapa_abas_com_grids_visiveis(self):
+        """v3.4+: Licitações › Itens da licitação › Item, cada página usando toda a altura."""
         app = self.app
         app.state("normal")
         app.geometry("1350x680+0+0")
         app.layout.escolher("Compacto")
-        app._mostrar_mapa()
-        app._abrir_lista_mapa()
+        app.mostrar_lista_licitacoes()
         self.girar(12)
+        self.assertEqual(app.pagina_mapa, "lista")
+        self.assertTrue(app.pg_lista.tv.exists(str(self.lid)))
+        app.pg_lista.tv.selection_set(str(self.lid))
+        app.pg_lista.abrir()
+        self.girar(12)
+        self.assertEqual(app.pagina_mapa, "itens")
         self.assertGreater(app.tv.winfo_height(), 250)
         self.assertEqual(sum(bool(app.tv.bbox(i)) for i in app.tv.get_children()), 4)
-        self.assertFalse(app.painel.bt_salvar.winfo_ismapped())
+        self.assertFalse(app.painel.winfo_ismapped())
         app.tv.selection_set(str(self.ids[0]))
         self.girar()
         app._abrir_edicao_mapa()
         self.girar()
+        self.assertEqual(app.pagina_mapa, "item")
         self.assertEqual(app.painel.nb.select(), str(app.painel.q_cot))
         self.assertGreater(app.painel.q_cot.canvas.winfo_height(), 300)
         self.assertTrue(app.painel.bt_salvar.winfo_ismapped())
         app.painel.cot_vars[0]["fornecedor_nome"].set("Teste não salvo")
-        for aba in (app.painel.q_cus, app.painel.q_pre, app.painel.q_lan, app.aba_resumo_mapa, app.aba_lista_mapa, app.painel.q_cot):
+        for aba in (app.painel.q_cus, app.painel.q_pre, app.painel.q_lan, app.painel.q_detalhes, app.painel.q_cot):
             app.painel.nb.select(aba)
             self.girar()
         self.assertEqual(app.painel.cot_vars[0]["fornecedor_nome"].get(), "Teste não salvo")
         self.assertTrue(app.painel.alterado)
         self.assertEqual(app.painel.item["id"], self.ids[0])
-        app.painel.carregar(self.ids[0])
+        self.resposta = None
+        import main
+        orig = main.messagebox.askyesnocancel
+        main.messagebox.askyesnocancel = lambda *a, **k: None   # cancelar: continua no item
+        try:
+            app._navegar_item(1)
+            self.girar()
+            self.assertEqual(app.painel.item["id"], self.ids[0])
+            app.abrir_itens()
+            self.assertEqual(app.pagina_mapa, "item")
+            main.messagebox.askyesnocancel = lambda *a, **k: False  # descartar
+            app._navegar_item(1)
+            self.girar()
+        finally:
+            main.messagebox.askyesnocancel = orig
+        self.assertEqual(app.painel.item["id"], self.ids[1])
+        self.assertIn("Item 02", app.lb_item_titulo.cget("text"))
+        self.assertIn("2 de 4", app.lb_item_sub.cget("text"))
+        app._voltar_mapa()
+        self.girar()
+        self.assertEqual(app.pagina_mapa, "itens")
+        app._voltar_mapa()
+        self.girar()
+        self.assertEqual(app.pagina_mapa, "lista")
 
     def test_edicao_na_tabela_com_tab_e_replicacao(self):
         app = self.app
@@ -122,20 +152,20 @@ class TestMapaV30(BaseBanco):
         self.assertTrue(app.editor.abrir(str(a), "c1"))
         self.girar()
         app.editor.var.set("50,00")
-        app.editor._confirmar()                       # preço sem fornecedor: vai para o fornecedor
+        app.editor._confirmar()                       # preço sem fornecedor: orienta a cadastrar a oferta
         self.girar()
-        self.assertEqual(self.msgs[-1][0], "erro")
+        self.assertIn("Portfólio", self.msgs[-1][1])
         self.assertEqual(self.cot(a, 1), ("", None))
-        self.assertEqual(app.editor.col, "f1")
-        app.editor.var.set("Alfa")
-        app.editor._avancar(1)                         # Tab: grava e abre Cotação 1
+        app.editor.cancelar()                         # o preço não foi gravado; o fornecedor vem da oferta
+        import mapa_cotacao as MC
+        for i in (a, b, c):
+            MC.salvar_cotacao_rapida(i, 1, fornecedor="Alfa")
+        app.recarregar_itens()
+        self.assertTrue(app.editor.abrir(str(a), "c1"))
         self.girar()
-        self.assertEqual(app.editor.col, "c1")
         app.editor.var.set("80,00")
-        app.editor._avancar(1)
+        app.editor._confirmar()
         self.girar()
-        self.assertEqual(app.editor.col, "f2")
-        app.editor.cancelar()
         for i in (a, b, c):                            # idênticos vazios recebem a mesma cotação
             self.assertEqual(self.cot(i, 1), ("Alfa", D("80.00")))
         self.assertEqual(self.cot(self.sup, 1), ("", None))

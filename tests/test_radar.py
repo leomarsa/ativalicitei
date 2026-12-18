@@ -158,6 +158,16 @@ class TestClienteHTTP(unittest.TestCase):
             c2.get_json("https://x")
         self.assertIn("tempo esgotado", str(ctx.exception))
 
+    def test_falha_de_certificado_https_nao_repete(self):
+        import requests
+        c, esperas = cliente(lambda u, p: requests.exceptions.SSLError("falha TLS"))
+        with self.assertRaises(R.ErroAPI) as ctx:
+            c.get_json("https://x")
+        self.assertIn("certificado HTTPS", str(ctx.exception))
+        self.assertFalse(ctx.exception.repetivel)
+        self.assertEqual(c.requisicoes, 1)
+        self.assertEqual(esperas, [])
+
     def test_429_respeita_retry_after(self):
         seq = [Resp(429, cabecalhos={"Retry-After": "7"}), Resp(200, {"ok": True})]
         c, esperas = cliente(lambda u, p: seq.pop(0))
@@ -708,6 +718,41 @@ class TestSelecaoEImportacao(BaseBanco):
         self.assertEqual(r.teto_total, Decimal("35841.66"))  # teto = estimado × quantidade
         self.assertEqual(D.obter_licitacao(self.nc)["licitacao_id"], lid)
         self.assertEqual(len(D.copias_existentes(self.nc)), 1)
+
+    def test_edital_copiado_por_lote_chega_ao_parecer_com_limite_total(self):
+        import analise_ia
+        import copiloto_contexto as CC
+        import cotacoes
+        import mapa_cotacao as MC
+
+        oficiais = itens_radar(self.nc, lotes=["1", "1", "2", "2"])
+        lid = self.D.criar_licitacao(self.reg, oficiais, {1, 2}, "lote")
+        itens = cotacoes.listar_itens(lid)
+        with database.conexao() as con:
+            for item in itens:
+                con.execute("UPDATE precificacao SET impostos_pct=5, margem_pct=20, margem_minima_pct=10 WHERE item_id=?", (item["id"],))
+        for item in itens:
+            MC.salvar_cotacao_rapida(item["id"], 1, fornecedor="Fornecedor teste", preco=Decimal("100"))
+        itens = cotacoes.listar_itens(lid)
+        resultados = {item["id"]: cotacoes.calcular(item) for item in itens}
+        contexto = CC.montar("cotacoes", lid, itens, resultados)
+        resumo = CC.resumo_cotacao(contexto)
+
+        self.assertEqual(analise_ia.obter_premissas(lid).criterio, "lote")
+        self.assertEqual(resumo["regra_disputa"], "lote")
+        self.assertEqual(len(resumo["limites_lance_python"]), 1)
+        limite = resumo["limites_lance_python"][0]
+        self.assertEqual(limite["unidade"], "Lote 1")
+        self.assertEqual(limite["base"], "total")
+        self.assertIsNotNone(limite["minimo"])
+        self.assertIn("Conformidade técnica não confirmada", resumo["itens_analisados"][0]["pendencias_item"])
+        self.assertEqual(resumo["parecer_preliminar"], "PENDENTE DE DADOS")
+        with database.conexao() as con:
+            con.execute("UPDATE radar_licitacoes SET data_encerramento=? WHERE numero_controle=?",
+                        ("2000-01-01 12:00:00", self.nc))
+        encerrada = CC.resumo_cotacao(CC.montar("cotacoes", lid, itens, resultados))
+        self.assertEqual(encerrada["situacao_edital_cache"], "Encerrada")
+        self.assertEqual(encerrada["parecer_preliminar"], "NÃO RECOMENDAR SEM REVISÃO")
 
     def test_transacao_desfeita_em_falha(self):
         D = self.D

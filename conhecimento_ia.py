@@ -136,6 +136,15 @@ def restaurar_padrao() -> None:
 
 
 def instrucoes() -> str:
-    """Instrução de sistema enviada a TODOS os provedores: base de conhecimento + regras fixas."""
-    return base_atual() + "\n\n" + REGRAS_FIXAS
+    """Instrução de sistema enviada a TODOS os provedores: base de conhecimento + memória do portfólio
+    (texto do Agente e fichas do Portfólio) + regras fixas."""
+    return "\n\n".join(filter(None, (base_atual(), memoria_portfolio(), REGRAS_FIXAS)))
 
+
+def memoria_portfolio() -> str:
+    """Portfólio da empresa nas duas fontes; vazio se não houver nada cadastrado."""
+    try:
+        import portfolio_memoria
+        return portfolio_memoria.bloco()
+    except Exception:  # noqa: BLE001 - a IA continua funcionando sem a memória
+        return ""

@@ -8,8 +8,10 @@ feitos por calculos_viabilidade.py; a IA (agente_ia.py) apenas interpreta.
 
 import json
 import re
+import sys
 import queue
 import threading
+import time
 import tkinter as tk
 from datetime import datetime
 from decimal import Decimal
@@ -42,6 +44,7 @@ def obter_premissas(lic_id) -> V.Premissas:
     lic = licitacoes.obter(lic_id)
     r = database.conexao().execute("SELECT * FROM premissas_licitacao WHERE licitacao_id = ?", (lic_id,)).fetchone()
     p = V.Premissas(valor_global=lic["valor_maximo_global"] if lic else None)
+    regra = (lic or {}).get("regra_disputa")
     p.margem_lance_ideal = de_db(database.obter_config("lance_margem_ideal") or None)
     p.margem_lance_competitivo = de_db(database.obter_config("lance_margem_competitivo") or None)
     p.margem_minima_referencia = de_db(database.obter_config("margem_minima_referencia") or None)
@@ -59,6 +62,8 @@ def obter_premissas(lic_id) -> V.Premissas:
             p.margens_simuladas = tuple(Decimal(x) for x in r["margens_simuladas"].split(";") if x.strip())
         except Exception:  # noqa: BLE001
             p.margens_simuladas = (Decimal("10"), Decimal("20"), Decimal("30"))
+    if not r and regra in ("item", "lote", "global"):
+        p.criterio = regra
     return p
 
 
@@ -517,7 +522,7 @@ def relatorio_em_texto(secoes) -> str:
 # Janela principal do módulo
 # ==========================================================================
 
-class JanelaAnaliseIA(tk.Toplevel):
+class JanelaAnaliseIA(E.Dialogo):
     COLS = [("unidade", "Item/Lote", 80, "w"), ("descricao", "Descrição", 220, "w"), ("qtd", "Qtd.", 50, "center"),
             ("forn", "Fornecedor", 130, "w"), ("custo_u", "Custo compl. unit.", 120, "e"),
             ("custo_t", "Custo compl. total", 125, "e"), ("teto", "Teto unit.", 110, "e"),
@@ -529,40 +534,48 @@ class JanelaAnaliseIA(tk.Toplevel):
             ("lance", "Lance informado", 115, "e"), ("m_lance", "Margem lance", 90, "e"),
             ("classe", "Classificação", 170, "w")]
 
-    def __init__(self, master, lic_id, aba="diagnostico", com_chatgpt=False, ao_alterar=None):
-        super().__init__(master)
-        self.title("Análise com IA — AtivaLICITEI AI")
+    def __init__(self, master, lic_id, aba="diagnostico", com_chatgpt=False, ao_alterar=None, disponiveis=None):
+        super().__init__(master, "Análise com IA", 1200, 760)
         self.configure(bg=E.FUNDO)
-        self.lic_id, self.ao_alterar = lic_id, ao_alterar
+        disponiveis = licitacoes.listar() if disponiveis is None else disponiveis
+        self._licitacoes = {l["id"]: l for l in disponiveis}
+        self.lic_id = lic_id if lic_id in self._licitacoes else next(iter(self._licitacoes), None)
+        self.ao_alterar = ao_alterar
+        self.contexto = {}
         self.analise = self.lic = self.itens = None
         self.ia = None
         self._fila = queue.Queue()
         self._ocupado = False
-        largura, altura = min(1500, self.winfo_screenwidth() - 40), min(900, self.winfo_screenheight() - 80)
-        E.centralizar(self, master.winfo_toplevel(), largura, altura)
-        try:
-            self.state("zoomed")
-        except tk.TclError:
-            pass
+        self._id_parecer = None
+        self._inicio_parecer = None
         self._montar()
+        self.mostrar()
         self.bind("<Escape>", lambda e: self.destroy())
         self.analisar()
         self.nb.select({"diagnostico": 0, "margens": 1, "estrategia": 2, "parecer": 5}.get(aba, 0))
         if com_chatgpt:
-            self.after(300, self.analisar_chatgpt)
+            alvo = self.lic_id
+            self.after(300, lambda: self.analisar_chatgpt() if self.lic_id == alvo else None)
 
     # ---------------------------------------------------------------- layout
     def _montar(self):
-        topo = tk.Frame(self, bg=E.AZUL_PETROLEO)
+        topo = ttk.Frame(self, padding=(14, 8, 14, 5))
         topo.pack(fill="x")
-        tk.Label(topo, text="✦  AtivaLICITEI AI", bg=E.AZUL_PETROLEO, fg=E.BRANCO,
-                 font=(E.FONTE, 14, "bold")).pack(side="left", padx=(20, 8), pady=12)
-        tk.Label(topo, text="Analista de Viabilidade · Relatório Estratégico de Lances", bg=E.AZUL_PETROLEO,
-                 fg="#B8C7D1", font=(E.FONTE, 10)).pack(side="left")
-        self.lb_lic = tk.Label(topo, text="", bg=E.AZUL_PETROLEO, fg=E.BRANCO, font=(E.FONTE, 10, "bold"))
-        self.lb_lic.pack(side="right", padx=20)
+        topo.columnconfigure(1, weight=1)
+        ttk.Label(topo, text="Viabilidade e Estratégia de Lances", style="Titulo.TLabel").grid(
+            row=0, column=0, columnspan=2, sticky="w")
+        ttk.Label(topo, text="Licitação").grid(row=1, column=0, sticky="w", padx=(0, 8), pady=(5, 0))
+        self.cb_licitacao = ttk.Combobox(topo, state="readonly", width=40, values=[
+            f'{l["numero"]} · {l.get("orgao") or "Órgão não informado"} · {l.get("municipio") or "Município não informado"} · #{lid}'
+            for lid, l in self._licitacoes.items()])
+        self.cb_licitacao.grid(row=1, column=1, sticky="ew", pady=(5, 0))
+        if self.lic_id is not None:
+            self.cb_licitacao.current(list(self._licitacoes).index(self.lic_id))
+        self.cb_licitacao.bind("<<ComboboxSelected>>", self._trocar_licitacao)
+        self.lb_lic = ttk.Label(topo, style="Suave.TLabel")
+        self.lb_lic.grid(row=2, column=0, columnspan=2, sticky="w", pady=(5, 0))
 
-        barra = ttk.Frame(self, padding=(8, 5, 8, 4))
+        barra = ttk.Frame(self, padding=(14, 3, 14, 4))
         barra.pack(fill="x")
         estado = ttk.Frame(barra)
         estado.pack(fill="x")
@@ -573,20 +586,32 @@ class JanelaAnaliseIA(tk.Toplevel):
         self.selo.pack(side="left")
         self.lb_estado = tk.Label(estado, text="", font=E.F_PEQUENA, bg=E.FUNDO, fg=E.TEXTO_SUAVE, justify="left")
         self.lb_estado.pack(side="left", padx=12)
-        self.bt_gpt = ttk.Button(acoes, text="✦ Analisar com IA", style="Accent.TButton",
+        self.bt_gpt = ttk.Button(acoes, text="Gerar parecer com IA", style="Accent.TButton",
                                  command=self.analisar_chatgpt)
-        for texto, cmd, estilo in (("Exportar Excel", self.exportar_excel, "TButton"),
-                                   ("Exportar PDF", self.exportar_pdf, "TButton"),
-                                   ("Gerar relatório", self.gerar_relatorio, "TButton"),
-                                   ("Salvar análise", self.salvar, "TButton"),
-                                   ("Premissas", self.premissas, "TButton"),
-                                   ("Atualizar análise", self.analisar, "TButton")):
-            ttk.Button(acoes, text=texto, style=estilo, command=cmd).pack(side="right", padx=3)
-        self.bt_gpt.pack(side="right", padx=(3, 8))
+        self.bt_gpt.pack(side="left", padx=(0, 6))
+        ttk.Button(acoes, text="Atualizar diagnóstico", command=self.analisar).pack(side="left", padx=(0, 6))
+        ttk.Button(acoes, text="Premissas", command=self.premissas).pack(side="left", padx=(0, 6))
+        ttk.Button(acoes, text="Salvar análise", command=self.salvar).pack(side="left")
+        exportar = ttk.Menubutton(acoes, text="Relatórios e exportação")
+        menu = tk.Menu(exportar, tearoff=False)
+        menu.add_command(label="Gerar relatório", command=self.gerar_relatorio)
+        menu.add_command(label="Exportar PDF", command=self.exportar_pdf)
+        menu.add_command(label="Exportar Excel", command=self.exportar_excel)
+        exportar.configure(menu=menu)
+        exportar.pack(side="right")
 
         self.lb_diag = tk.Label(self, text="", bg=E.FUNDO, fg=E.TEXTO, font=(E.FONTE, 10), anchor="w",
                                 justify="left", wraplength=1400)
         self.lb_diag.pack(fill="x", padx=20, pady=(0, 6))
+
+        self.faixa_parecer = ttk.Frame(self, padding=(8, 4))
+        self.faixa_parecer.columnconfigure(0, weight=1)
+        self.lb_etapa_parecer = ttk.Label(self.faixa_parecer, anchor="w")
+        self.lb_etapa_parecer.grid(row=0, column=0, sticky="ew")
+        self.lb_tempo_parecer = ttk.Label(self.faixa_parecer, style="Suave.TLabel")
+        self.lb_tempo_parecer.grid(row=0, column=1, sticky="e", padx=(10, 0))
+        self.barra_parecer = ttk.Progressbar(self.faixa_parecer, mode="indeterminate")
+        self.barra_parecer.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(4, 0))
 
         cards = ttk.Frame(self, padding=(8, 0, 8, 4))
         cards.pack(fill="x")
@@ -613,6 +638,7 @@ class JanelaAnaliseIA(tk.Toplevel):
         self._aba_riscos()
         self._aba_parecer()
         self._aba_historico()
+        self._aba_contexto()
 
         rod = tk.Frame(self, bg="#FFF7E0")
         rod.pack(fill="x")
@@ -844,8 +870,82 @@ class JanelaAnaliseIA(tk.Toplevel):
                    command=self._validar).pack(side="left", padx=8)
 
     # ---------------------------------------------------------------- análise
+    def _trocar_licitacao(self, _=None):
+        posicao = self.cb_licitacao.current()
+        if self._ocupado or posicao < 0:
+            return
+        self.lic_id = list(self._licitacoes)[posicao]
+        self.analisar()
+
+    def _aba_contexto(self):
+        aba = ttk.Frame(self.nb, padding=10)
+        self.nb.add(aba, text="  Portfólio e localização  ")
+        self.lb_contexto = ttk.Label(aba, justify="left")
+        self.lb_contexto.pack(anchor="w", pady=(0, 8))
+        quadro, self.tv_contexto = E.tabela_com_rolagem(aba, [
+            ("item", "Item", 65, "w"), ("ficha", "Ficha do Portfólio", 240, "w"),
+            ("origem", "Origem da referência", 175, "w"), ("unidade", "Portfólio / edital", 135, "w"),
+            ("custo", "Custo ref.", 105, "e"), ("venda", "Venda ref.", 105, "e"),
+            ("imposto", "Imposto ref.", 90, "e"), ("triagem", "Triagem", 155, "w"),
+        ], alturas=7)
+        quadro.pack(fill="both", expand=True)
+        self.lb_evidencia = ttk.Label(aba, justify="left", wraplength=720)
+        self.lb_evidencia.pack(anchor="w", pady=(6, 0))
+        self.tv_contexto.bind("<<TreeviewSelect>>", self._mostrar_evidencias)
+
+    def _mostrar_evidencias(self, _=None):
+        sel = self.tv_contexto.selection()
+        self.lb_evidencia.configure(text=self._evidencias_contexto.get(sel[0], "") if sel else "")
+
+    def _preencher_contexto(self):
+        def local(k, vazio):
+            d = self.contexto[k]
+            return "/".join(filter(None, (d["municipio"], d["uf"]))) or vazio
+
+        base = local("base_empresa", "cadastre o município do emitente")
+        destino = local("municipio_licitacao", "município não informado")
+        self.lb_contexto.configure(text=f"Base da empresa · {base}    Município do edital · {destino}\n"
+                                       "Valores do Portfólio são referências. Confira a composição da cotação e a logística.")
+        self.tv_contexto.delete(*self.tv_contexto.get_children())
+        self._evidencias_contexto = {}
+        self.lb_evidencia.configure(text="")
+        for grupo in self.contexto["correspondencias"]:
+            for ficha in grupo["fichas"]:
+                imposto = de_db(ficha.get("imposto_referencia_pct"))
+                linha = self.tv_contexto.insert("", "end", values=(
+                    grupo["item"], ficha.get("nome"), ficha["origem"],
+                    f'{ficha.get("unidade") or "—"} / {grupo["unidade_edital"] or "—"}',
+                    fmt_moeda(de_db(ficha.get("custo_referencia"))),
+                    fmt_moeda(de_db(ficha.get("venda_referencia"))), fmt_pct(imposto),
+                    ficha.get("triagem") or "Vinculada",
+                ))
+                partes = list(ficha.get("evidencias") or [])
+                fiscal = ficha.get("composicao_fiscal")
+                if fiscal:
+                    base = fmt_moeda(de_db(fiscal["subtotal_conhecido"]))
+                    frete = fmt_moeda(de_db(fiscal["frete"]))
+                    partes.append(f'Base conhecida {base} (frete {frete}) · {fiscal["estado"]}')
+                    if fiscal["cenarios"]:
+                        partes.append(" · ".join(f'{c["nome"]}: {fmt_moeda(de_db(c["preco_unitario"]))}'
+                                                 for c in fiscal["cenarios"]))
+                    if fiscal["pendencias"]:
+                        partes.append("A confirmar: " + "; ".join(fiscal["pendencias"]))
+                if grupo["outras_fichas"]:
+                    partes = [*partes, f'{grupo["outras_fichas"]} outra(s) referência(s) neste item']
+                self._evidencias_contexto[linha] = " · ".join(partes)
+            if not grupo["fichas"]:
+                self.tv_contexto.insert("", "end", values=(grupo["item"], "Sem ficha relacionada"))
+
     def analisar(self):
+        if self._ocupado or self.lic_id is None:
+            return
+        self.faixa_parecer.pack_forget()
+        self._recalcular_analise()
+
+    def _recalcular_analise(self):
         self.lic, self.itens, self.analise = executar_analise(self.lic_id)
+        self.contexto = agente_ia.contexto_viabilidade(self.lic, self.itens)
+        self._preencher_contexto()
         self.ia = None
         self._preencher()
 
@@ -1119,44 +1219,75 @@ class JanelaAnaliseIA(tk.Toplevel):
 
     # ---------------------------------------------------------------- IA
     def analisar_chatgpt(self):
-        if self._ocupado:
+        if self._ocupado or self.lic_id is None:
             return
-        self.analisar()
-        payload = agente_ia.montar_payload(self.lic, self.itens, self.analise)
         self._ocupado = True
+        self.cb_licitacao.configure(state="disabled")
         self.bt_gpt.state(["disabled"])
-        self.bt_gpt.configure(text="✦ Analisando…")
-        self.lb_diag.configure(text=self.analise.consolidado.diagnostico + "   ·   Consultando a IA em segundo plano…")
+        self.bt_gpt.configure(text="Gerando parecer…")
+        self._inicio_parecer = time.monotonic()
+        self.faixa_parecer.pack(fill="x", padx=14, pady=(0, 5), after=self.lb_diag)
+        self.lb_etapa_parecer.configure(text="Preparando os dados da análise…")
+        self._atualizar_tempo_parecer()
+        self.barra_parecer.configure(mode="indeterminate", value=0)
+        self.barra_parecer.start(14)
+        self._id_parecer = self.after(40, self._iniciar_parecer)
+
+    def _atualizar_tempo_parecer(self):
+        minutos, segundos = divmod(int(time.monotonic() - self._inicio_parecer), 60)
+        self.lb_tempo_parecer.configure(text=f"{minutos:02}:{segundos:02}")
+
+    def _iniciar_parecer(self):
+        self._id_parecer = None
+        try:
+            self._recalcular_analise()
+            payload = agente_ia.montar_payload(self.lic, self.itens, self.analise, contexto=self.contexto)
+        except Exception:
+            self._encerrar_progresso("Não foi possível preparar a análise.")
+            self._root().report_callback_exception(*sys.exc_info())
+            return
+
+        self.lb_etapa_parecer.configure(text="Aguardando o provedor de IA…")
+        lic_id = self.lic_id
 
         def progresso(txt):
             self._fila.put(("prog", txt))
 
         def tarefa():
             try:
-                self._fila.put(("ok", agente_ia.analisar(payload, self.lic_id, progresso)))
+                self._fila.put(("ok", agente_ia.analisar(payload, lic_id, progresso)))
             except agente_ia.SemIADisponivel as exc:
                 self._fila.put(("sem_ia", exc))
             except Exception as exc:  # noqa: BLE001
                 self._fila.put(("erro", f"Erro inesperado na chamada da IA: {type(exc).__name__}"))
         threading.Thread(target=tarefa, daemon=True).start()
-        self.after(200, self._verificar_fila)
+        self._id_parecer = self.after(150, self._verificar_fila)
+
+    def _encerrar_progresso(self, texto, concluido=False):
+        self._atualizar_tempo_parecer()
+        self.barra_parecer.stop()
+        self.barra_parecer.configure(mode="determinate", value=100 if concluido else 0)
+        self.lb_etapa_parecer.configure(text=texto)
+        self._ocupado = False
+        self.cb_licitacao.configure(state="readonly")
+        self.bt_gpt.state(["!disabled"])
+        self.bt_gpt.configure(text="Gerar parecer com IA")
 
     def _verificar_fila(self):
-        try:
-            tipo, dado = self._fila.get_nowait()
-        except queue.Empty:
-            if self.winfo_exists():
-                self.after(200, self._verificar_fila)
-            return
-        if not self.winfo_exists():
-            return
-        if tipo == "prog":
-            self.lb_diag.configure(text=self.analise.consolidado.diagnostico + "   ·   " + dado)
-            self.after(100, self._verificar_fila)
-            return
-        self._ocupado = False
-        self.bt_gpt.state(["!disabled"])
-        self.bt_gpt.configure(text="✦ Analisar com IA")
+        self._id_parecer = None
+        self._atualizar_tempo_parecer()
+        while True:
+            try:
+                tipo, dado = self._fila.get_nowait()
+            except queue.Empty:
+                self._id_parecer = self.after(150, self._verificar_fila)
+                return
+            if tipo != "prog":
+                break
+            self.lb_etapa_parecer.configure(text=dado)
+        estados = {"ok": "Parecer concluído.", "erro": "Falha ao gerar o parecer.",
+                   "sem_ia": "Parecer de IA indisponível."}
+        self._encerrar_progresso(estados[tipo], concluido=tipo == "ok")
         if tipo == "erro":
             self.lb_diag.configure(text=self.analise.consolidado.diagnostico)
             E.erro(self, dado + "\n\nOs cálculos do sistema continuam válidos.", "Análise com IA")
@@ -1181,7 +1312,15 @@ class JanelaAnaliseIA(tk.Toplevel):
         self.lb_diag.configure(text=self.analise.consolidado.diagnostico +
                                f"   ·   IA: {dado['modelo']} ({uso.get('total', 0)} tokens)"
                                + ("   ·   ⚠ DIVERGÊNCIA: parecer não conclusivo" if div else ""))
-        self.nb.select(4)
+        self.nb.select(5)
+
+    def destroy(self):
+        if self._id_parecer is not None:
+            self.after_cancel(self._id_parecer)
+            self._id_parecer = None
+        if hasattr(self, "barra_parecer"):
+            self.barra_parecer.stop()
+        super().destroy()
 
     # ---------------------------------------------------------------- ações
     def premissas(self):

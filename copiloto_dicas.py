@@ -40,6 +40,8 @@ def verificar(ctx: CC.Contexto, hoje: date = None, dias_alerta_edital: int = 3) 
     """Lista de dicas, da mais grave para a mais leve."""
     hoje = hoje or date.today()
     dicas = []
+    if ctx.prazo_encerrado:
+        return [Dica("edital_encerrado", "alerta", "O prazo de propostas encerrou. Não precisa mais fazer cotação para este edital.")]
     d = _dias_limite_edital(ctx, hoje)
     if d is not None and 0 <= d <= dias_alerta_edital:
         quando = "hoje" if d == 0 else ("amanhã" if d == 1 else f"em {d} dias")
@@ -133,3 +135,87 @@ class Agendador:
                 self.ultima = agora
                 return d
         return None
+
+
+# ---------------------------------------------------------------- dicas de cada tela (v3.4+)
+#: (módulo, etapa) -> dicas curtas da tela, mostradas ao abrir a tela (em rodízio a cada visita).
+#: Etapa "" vale para o módulo inteiro. Só orientação de uso: nenhum dado é lido nem alterado.
+DICAS_TELA = {
+    ("dashboard", ""): (
+        "Dashboard: comece pelos Próximos prazos e pelos alertas do sino; eles mostram o que vence primeiro.",
+        "Use \"Buscar e copiar licitação\" para trazer um edital do Radar já com os itens, sem digitar nada.",
+        "O Lucro projetado só aparece quando os itens têm custos completos. Itens incompletos ficam de fora do cálculo.",
+    ),
+    ("radar", "busca"): (
+        "Radar Licitei: filtre por estado, cidade e palavra-chave. Buscas recentes vêm do cache local, por isso repetem mais rápido.",
+        "Selecione um resultado e abra os detalhes para ver itens e documentos do edital antes de importar.",
+    ),
+    ("radar", "edital"): (
+        "Detalhes do edital: confira itens, valores estimados e documentos. Baixe o edital e verifique prazos antes de copiar.",
+    ),
+    ("radar", "importacao"): (
+        "Importação: marque só os itens ou lotes que pretende cotar. O valor estimado vira o teto do item; nada é importado sem confirmar.",
+    ),
+    ("licitacoes", ""): (
+        "Licitações: mantenha o status de cada licitação atualizado. Ele alimenta o Dashboard, o Mapa de cotação e os relatórios.",
+    ),
+    ("fornecedores", ""): (
+        "Portfólio: cadastre produtos com custo e fornecedor. Depois, vincule o produto ao item na aba Portfólio do item da licitação.",
+        "Use \"Formar preço de venda\" para calcular a venda pela margem desejada após o imposto, em lote.",
+    ),
+    ("cotacoes", "licitacoes"): (
+        "Mapa de cotação: dê duplo clique numa licitação para ver os itens. A barra de progresso mostra quantos itens já têm cotação.",
+        "O filtro padrão mostra só licitações em andamento. Mude o status para ver perdidas, canceladas ou arquivadas.",
+    ),
+    ("cotacoes", "lista"): (
+        "Itens da licitação: edite as cotações direto no grid (Tab avança). As cores mostram folga, desconto pequeno e preço acima do teto.",
+        "Abra um item (Enter ou duplo clique) para comparar fornecedores, compor custos e simular o lance.",
+    ),
+    ("cotacoes", "detalhes"): (
+        "Detalhes do item: confira especificação, quantidade e teto do edital. Use Item anterior / Próximo item para percorrer a licitação.",
+    ),
+    ("cotacoes", "fornecedores"): (
+        "Cotações: registre ao menos três fornecedores e confirme se cada um atende à especificação técnica do edital.",
+        "Peça catálogo ou ficha técnica quando o fornecedor não confirmou a especificação. Frete, garantia e prazo também contam.",
+    ),
+    ("cotacoes", "custos"): (
+        "Composição de custos: inclua frete, impostos e despesas operacionais. Custos em branco deixam o parecer como Dados insuficientes.",
+    ),
+    ("cotacoes", "preco"): (
+        "Precificação: a margem é sobre a receita. Confira se o preço de venda fica abaixo do teto do edital.",
+    ),
+    ("cotacoes", "lance"): (
+        "Simular lance: veja até onde pode baixar o preço sem passar da margem mínima autorizada. Defina esse limite antes do pregão.",
+    ),
+    ("custo", ""): (
+        "Despesas: lance as despesas da licitação por tipo. Elas entram no custo total e na análise de viabilidade.",
+    ),
+    ("logistica", ""): (
+        "Logística: cadastre o trajeto e o modal. O custo de cada trajeto vira um lançamento em Despesas automaticamente.",
+    ),
+    ("ia", ""): (
+        "Viabilidade: o parecer usa os números calculados pelo sistema; a IA só comenta. Revise riscos e pendências antes de decidir.",
+    ),
+    ("relatorios", ""): (
+        "Relatórios: o Relatório estratégico reúne custos, margens, riscos e parecer em PDF ou Excel para a decisão de participar.",
+    ),
+    ("automacoes", ""): (
+        "Automações: crie monitores do Radar por palavra-chave e região. O Worker executa em segundo plano e avisa novas oportunidades.",
+    ),
+    ("whatsapp", ""): (
+        "WhatsApp Connect: só números autorizados conversam com o agente. Ações sensíveis sempre pedem confirmação com código.",
+    ),
+    ("config", ""): (
+        "Configurações: lembre de clicar em Salvar. Chaves de API e senhas ficam no cofre de Credenciais, nunca no banco.",
+    ),
+}
+
+
+def dica_tela(modulo: str, etapa: str = "", visita: int = 0) -> Optional[Dica]:
+    """Dica de uso da tela (módulo + etapa), em rodízio pelo número da visita. None se a tela não tiver dica."""
+    textos = (DICAS_TELA.get((modulo, etapa or "")) or DICAS_TELA.get((modulo, ""))
+              or next((v for (m, _e), v in DICAS_TELA.items() if m == modulo), None))
+    if not textos:
+        return None
+    i = visita % len(textos)
+    return Dica(f"tela:{modulo}:{etapa or ''}:{i}", "info", textos[i])

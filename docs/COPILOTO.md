@@ -1,13 +1,18 @@
 # Copiloto AtivaLICITEI (versão 3.1)
 
-Assistente contextual com avatar flutuante. Ajuda nas cotações, na leitura do edital e na interpretação dos
+Assistente contextual com avatar no menu lateral. Ajuda nas cotações, na leitura do edital e na interpretação dos
 cálculos, sempre com validação humana.
 
 ## Onde fica
 
-- **Avatar**: canto inferior direito, acima do rodapé. Arquivo oficial `assets\copiloto_ia.png` (PNG com fundo
-  transparente). Clique: abre ou fecha o painel. Arrastar: muda a posição, que fica salva. Botão direito: abrir,
-  minimizar, voltar à posição padrão, ocultar e configurações.
+- **Avatar**: fixo no menu lateral azul, centralizado no espaço livre abaixo do botão Sair. O tamanho se ajusta ao
+  espaço: 128 px (densidade Normal/Confortável), 96 px (Compacto), 40 px com o menu recolhido; se a janela for baixa
+  demais para caber, o avatar some e o Copiloto continua em *Configurações › Copiloto IA*. Arquivo oficial
+  `assets\copiloto_ia.png` (PNG com fundo transparente). Clique: abre ou fecha o painel. Botão direito: abrir,
+  minimizar, ocultar e configurações. O balão de dicas aparece logo à direita do menu. O avatar flutua
+  suavemente (sombra e legenda *Copiloto IA*); a animação pode ser desligada nas configurações.
+- **Dica de cada tela**: ao abrir uma tela, o Copiloto mostra uma dica curta de uso dela (`copiloto_dicas.DICAS_TELA`,
+  por módulo e etapa, em rodízio a cada visita); um alerta do contexto tem prioridade. Config `copiloto_dicas_tela`.
 - **Painel**: dentro da janela principal, à direita. Mostra o **contexto em uso** (módulo, licitação e item), o
   principal **ponto de atenção** (com “Ver todas”), três **ações rápidas** do módulo, a conversa e o campo de
   pergunta.
@@ -60,3 +65,9 @@ Perguntas livres que não correspondem a uma ação vão para a IA como pergunta
 ## Testes
 
 `tests/test_copiloto.py` (sem interface, sem rede, IA falsa) e `tests/test_interface_copiloto.py` (tkinter + display).
+
+## Fluxo contextual de cotação
+
+Ao copiar uma licitação do Radar, o Copiloto registra um diagnóstico local com os itens selecionados. Em Cotações, use as ações do item para buscar fornecedores, comparar propostas e conferir pendências. Em Resumo financeiro, use **Parecer técnico final** após salvar as alterações. O diagnóstico usa o motor financeiro local e a análise textual usa o provedor de IA habilitado.
+
+Digite `Memorizar: confirmar garantia de 36 meses` para guardar uma orientação no item ou na licitação em uso. Use `Memorizar global:` para preferências gerais. As notas são guardadas no histórico local e podem integrar o contexto enviado ao provedor habilitado. O histórico de cotações também alimenta a busca por fornecedores de itens semelhantes.

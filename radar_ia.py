@@ -200,4 +200,3 @@ def texto_relatorio(a: dict) -> str:
     linhas.append(" · ".join(rod))
     linhas.append("Interpretação automática: confira no edital. Nenhum lance, preço ou decisão foi definido pela IA.")
     return "\n".join(linhas)
-

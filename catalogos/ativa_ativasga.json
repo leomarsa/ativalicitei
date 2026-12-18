@@ -1,0 +1,41 @@
+{
+  "origem": "https://ativasga.com/ consultado em 13/12/2026. Serviço próprio da Ativa Soluções Tech (pedido de Leomar).",
+  "observacao": "Ficha importada como rascunho. Os planos são por proposta personalizada: informe custo e preço por mês antes de usar em cotações.",
+  "fornecedores": [
+    {
+      "nome": "ATIVA SOLUÇÕES TECH",
+      "razao_social": "ATIVA SOLUÇÕES TECH LTDA",
+      "cnpj": "49.750.898/0001-04",
+      "telefone": "(65) 4042-0466",
+      "email": "comercial@ativasolucoestech.com.br",
+      "website": "https://ativasga.com",
+      "observacoes": "Fornecedor próprio (execução pela própria empresa).",
+      "logradouro": "Rua A1",
+      "numero": "220",
+      "bairro": "Jd. Comodoro",
+      "municipio": "Cuiabá",
+      "uf": "MT"
+    }
+  ],
+  "fichas": [
+    {
+      "tipo": "Serviço",
+      "nome": "AtivaSGA - Gestão de Atendimento e Filas",
+      "marca": "AtivaSGA",
+      "modelo": "",
+      "categoria": "Sistemas de atendimento",
+      "fornecedor": "ATIVA SOLUÇÕES TECH",
+      "unidade": "mês",
+      "modalidade_servico": "Software como serviço (SaaS), 100% em nuvem, com implantação e suporte",
+      "escopo": "Plataforma de gestão de filas e atendimento: emissão de senhas no totem, no tablet ou pelo atendente, com triagem normal/prioritária; chamada na TV com voz em português (senha, guichê, sala e nome do cliente); atendimento por guichê ou sala com encaminhamento entre salas (nome, CPF e observações); senhas prioritárias com revezamento; impressão térmica ESC/POS; serviços em até 3 níveis; chat interno; pesquisa de satisfação em 4 níveis; painel de gestão em tempo real; relatórios de espera, atendimento e produtividade com exportação; módulos TV Display (TV indoor com vídeos, notícias, clima e anúncios) e Totem Triagem; gestão de marketing e galeria de mídias; personalização com logos, cores e temas; gestão de atendentes; dados isolados por empresa.",
+      "medicao": "Assinatura mensal por plano, proposta personalizada conforme o tamanho da operação: Essencial (6 atendentes), Profissional (10 atendentes) e Avançado (25 atendentes); planos personalizados para redes e franquias. Teste grátis de 30 dias com atendentes ilimitados.",
+      "prazo": "Sem fidelidade; cancelamento a qualquer momento. Configuração em minutos.",
+      "abrangencia": "Nacional (100% online)",
+      "recursos": "TV(s) de chamada, tablet ou computador para triagem e, nas configurações robustas, totens com impressora térmica, conforme o projeto.",
+      "nivel_servico": "Suporte especializado incluso; dados criptografados.",
+      "termos": "sistema de gerenciamento de filas; gestão de filas; gestão de atendimento; senhas de atendimento; painel de chamada de senhas; totem de senhas",
+      "oferta": "https://ativasga.com/",
+      "ficha": "Indicado de clínicas, lojas e escritórios até hospitais, órgãos públicos e redes com alto fluxo e vários pontos de atendimento."
+    }
+  ]
+}

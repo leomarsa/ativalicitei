@@ -20,3 +20,12 @@ __pycache__/
 *.p12
 *.alcred
 chave_mestra.bin
+
+/build/
+/dist/
+/data/
+
+# Backup e migração: pacotes nunca vão para o repositório
+AtivaLICITEI_Backup_*
+*.zip.aes
+_ativalicitei_backup_tmp_*

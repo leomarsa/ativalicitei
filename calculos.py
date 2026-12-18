@@ -505,4 +505,3 @@ def resumir_licitacao(itens_resultados, valor_global: Optional[Decimal] = None) 
     if s.valor_edital is not None and s.venda_total > s.valor_edital:
         s.venda_acima_edital = True
     return s
-

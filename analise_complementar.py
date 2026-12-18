@@ -285,4 +285,3 @@ def verificar_divergencia(analise, ia: dict) -> list:
         if "não consta nos cálculos" in a:
             avisos.append("DIVERGÊNCIA de valores: " + a)
     return avisos
-

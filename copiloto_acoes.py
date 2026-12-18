@@ -37,20 +37,32 @@ ACOES = {a.id: a for a in (
     Acao("precos_referencia", "Preços de referência", "tela", precisa_item=True),
     Acao("analisar_item", "Analisar item", "ia", precisa_item=True),
     Acao("analisar_edital", "Analisar edital", "ia"),
+    Acao("orientar_pagina", "Como usar esta página", "local"),
+    Acao("orientar_busca", "Orientar busca", "local"),
+    Acao("buscar_licitacoes", "Buscar licitações", "tela", confirmar=True),
+    Acao("resumir_oportunidades", "Avaliar oportunidades", "local"),
+    Acao("parecer_final", "Parecer técnico final", "ia", precisa_licitacao=True),
+    Acao("memoria", "Memória de trabalho", "local"),
+    Acao("diagnostico_cotacao", "Diagnóstico da cotação", "local", precisa_licitacao=True),
+    Acao("abrir_selecao_itens", "Selecionar itens para cotação", "tela", confirmar=True),
+    Acao("abrir_radar", "Abrir Radar Licitei", "tela"),
 )}
 
 #: botões rápidos por módulo (o painel mostra os 3 primeiros disponíveis)
 RAPIDAS = {
+    "dashboard": ("abrir_radar", "orientar_pagina", "memoria"),
     "cotacoes": ("comparar_fornecedores", "buscar_fornecedores", "analisar_item", "informacoes_faltantes",
                  "analise_financeira", "preparar_pedido"),
-    "radar": ("analisar_edital",),
-    "ia": ("analise_financeira", "analisar_item", "informacoes_faltantes"),
+    "radar": ("orientar_busca", "buscar_licitacoes", "resumir_oportunidades", "analisar_edital"),
+    "ia": ("parecer_final", "analise_financeira", "analisar_item"),
     "custo": ("informacoes_faltantes", "analise_financeira"),
     "logistica": ("informacoes_faltantes", "analise_financeira"),
 }
 
 #: intenções reconhecidas localmente (sem IA). O resto vai para a IA como pergunta.
 _INTENCOES = (
+    ("parecer_final", r"\b(parecer|an[aá]lise final|viabilidade (da|de uma) (licita|cota)|recomenda.*participar)\b"),
+    ("buscar_licitacoes", r"\b(busc\w*|busqu\w*|pesquis\w*|procur\w*|encontr\w*)\b.*\b(licita\w*|editais|oportunidades)\b"),
     ("comparar_fornecedores", r"\b(compar\w*|melhor (fornecedor|proposta|cota\w*)|qual fornecedor)\b"),
     ("buscar_fornecedores", r"\b(busc\w*|busqu\w*|procur\w*|encontr\w*|indic\w*|sugir\w*|sugest\w*)\b.*\b(fornecedor\w*|fabricante\w*|distribuidor\w*)\b"),
     ("perguntas_comerciais", r"\b(pergunt\w*|question\w*)\b.*\b(fornecedor\w*|comerci\w*)\b"),
@@ -71,11 +83,27 @@ def rotear(texto: str) -> Optional[str]:
     return None
 
 
+ACOES_COTACAO_ENCERRADA = frozenset({
+    "buscar_fornecedores", "preparar_pedido", "abrir_selecao_itens", "perguntas_comerciais",
+})
+AVISO_PRAZO_ENCERRADO = "O prazo de propostas encerrou. Não precisa mais fazer cotação para este edital."
+
+
 def disponivel(acao_id: str, ctx: CC.Contexto) -> Optional[str]:
     """None = pode executar; senão o motivo."""
     a = ACOES.get(acao_id)
     if a is None:
         return "ação não permitida"
+    if acao_id in ACOES_COTACAO_ENCERRADA and ctx.prazo_encerrado:
+        return AVISO_PRAZO_ENCERRADO
+    if acao_id == "abrir_selecao_itens" and (ctx.modulo != "radar" or not ctx.radar):
+        return "selecione um edital no Radar"
+    if acao_id in ("orientar_busca", "buscar_licitacoes", "resumir_oportunidades") and ctx.modulo != "radar":
+        return "abra o Radar Licitei"
+    if acao_id == "parecer_final" and ctx.alteracoes_nao_salvas:
+        return "salve as alterações do item antes de emitir o parecer"
+    if acao_id == "parecer_final" and not ctx.itens:
+        return "abra uma licitação com itens copiados do Radar"
     if a.precisa_item and ctx.item is None:
         return "selecione um item no Mapa de cotação"
     if a.precisa_licitacao and ctx.licitacao is None:
@@ -86,8 +114,26 @@ def disponivel(acao_id: str, ctx: CC.Contexto) -> Optional[str]:
 
 
 def rapidas(modulo: str, ctx: CC.Contexto, n: int = 3) -> list:
-    ids = RAPIDAS.get(modulo, ("analise_financeira",) if ctx.item else ())
+    ids = RAPIDAS.get(modulo, ("orientar_pagina",) if modulo != "cotacoes" else ())
+    if modulo == "radar" and ctx.radar:
+        ids = ("analisar_edital", "abrir_selecao_itens", "resumir_oportunidades")
+    if modulo == "cotacoes" and ctx.etapa == "lista":
+        ids = ("diagnostico_cotacao", "buscar_fornecedores", "parecer_final")
+    if modulo == "cotacoes" and ctx.etapa in ("resumo","preco","lance"):
+        ids = ("parecer_final", "analise_financeira", "informacoes_faltantes")
+    elif modulo == "cotacoes" and ctx.etapa == "custos":
+        ids = ("informacoes_faltantes", "analise_financeira", "parecer_final")
+    elif modulo == "cotacoes" and ctx.etapa == "fornecedores":
+        ids = ("buscar_fornecedores", "comparar_fornecedores", "preparar_pedido")
     return [ACOES[i] for i in ids if disponivel(i, ctx) is None][:n]
+
+def complementares(ctx):
+    if ctx.modulo == "radar": ids = ("orientar_busca","buscar_licitacoes","resumir_oportunidades","analisar_edital","abrir_selecao_itens")
+    elif ctx.modulo in ("cotacoes","ia","custo","logistica","licitacoes","relatorios"):
+        ids = ("diagnostico_cotacao","analisar_item","buscar_fornecedores","comparar_fornecedores","informacoes_faltantes","perguntas_comerciais","preparar_pedido","precos_referencia","analise_financeira","analisar_edital","parecer_final")
+    else: ids = ("abrir_radar",)
+    return [ACOES[i] for i in (*ids,"orientar_pagina","memoria") if disponivel(i,ctx) is None]
+
 
 
 # ==========================================================================
@@ -368,6 +414,19 @@ def executar_local(acao_id: str, ctx: CC.Contexto, hoje: date = None) -> str:
     motivo = disponivel(acao_id, ctx)
     if motivo:
         return f"Não é possível agora: {motivo}."
+    if acao_id == "memoria":
+        return "Memória local: " + ("\n"+"\n".join(f"• {m['escopo']}: {m['nota']}" for m in ctx.memoria) if ctx.memoria else "nenhuma orientação registrada.") + "\nPara guardar uma nota, digite Memorizar: seguido da orientação."
+    if acao_id == "diagnostico_cotacao":
+        return texto_parecer(ctx)
+    if acao_id == "orientar_pagina":
+        return ctx.orientacao + " Use os comandos da página e confirme as operações antes de gravar."
+    if acao_id == "orientar_busca":
+        f=ctx.filtros_radar
+        return "Para encontrar licitações: defina palavra-chave, estado, modalidade e situação. Use a pesquisa por itens quando o objeto for genérico. Para consulta nacional, refine os filtros para reduzir limites da API. Depois selecione o edital e confira os itens antes de copiar.\nFiltros atuais: " + ", ".join(f"{k}: {v}" for k,v in f.items() if v) + "\nUse Buscar licitações para executar com estes filtros."
+    if acao_id == "resumir_oportunidades":
+        linhas=[f"Resultados visíveis: {ctx.total_radar}. {ctx.status_radar or 'Confira a data e a origem da consulta.'}"]
+        for r in ctx.resultados_radar[:5]: linhas.append(f"• {r.get('edital','-')} | {r.get('objeto','-')} | {r.get('municipio','-')} | encerra {r.get('encerramento','-')}")
+        return "\n".join(linhas)+"\nConfira o edital e a disponibilidade dos dados; ausência de resultados parciais não prova inexistência."
     if acao_id == "comparar_fornecedores":
         return texto_comparacao(ctx, hoje)
     if acao_id == "informacoes_faltantes":
@@ -379,7 +438,39 @@ def executar_local(acao_id: str, ctx: CC.Contexto, hoje: date = None) -> str:
     raise ValueError(f"ação {acao_id} não é local")
 
 
-def ajuda() -> str:
+def texto_parecer(ctx):
+    d=CC.resumo_cotacao(ctx)
+    if not d: return "Sem itens calculados. Copie o edital pelo Radar e informe as cotações."
+    def moeda(k): return fmt_moeda(Decimal(d[k])) if d.get(k) is not None else "não informado"
+    linhas=["Diagnóstico preliminar — dados salvos (motor Python)",f"{d['cotados']} de {d['total_itens']} itens com custo; {d['precificados']} precificados.",f"Teto: {moeda('valor_edital')} | custo apurado: {moeda('custo_apurado_parcial')} | venda apurada: {moeda('venda_apurada_parcial')} | lucro apurado: {moeda('lucro_apurado_parcial')}","Classificação: "+d["parecer_preliminar"]]
+    if d["itens_pendentes"]: linhas.append("Itens para conferir cotação, conformidade e despesas: "+", ".join(d["itens_pendentes"]))
+    if d["itens_risco"]: linhas.append("Itens com riscos identificados: "+", ".join(d["itens_risco"]))
+    for item in d["itens_analisados"]:
+        detalhes = item["riscos_item"] + item["pendencias_item"]
+        if detalhes:
+            linhas.append(f"• Item {item['item']}: " + " | ".join(detalhes))
+    if d["prazo_sem_confirmacao"]:
+        linhas.append("Confirme o prazo de propostas na fonte oficial. O Radar local não dispõe desse dado.")
+    if ctx.prazo_encerrado:
+        linhas.append(AVISO_PRAZO_ENCERRADO)
+    if d["situacao_edital_cache"]:
+        linhas.append(f"Situação do edital no Radar local: {d['situacao_edital_cache']}. Prazo: {d['prazo_propostas'] or 'não informado'}.")
+    if d["criterio_divergente"]:
+        linhas.append(f"Revise o critério das premissas. O edital foi copiado com disputa por {d['regra_disputa_edital']}.")
+    if d["limites_lance_python"]:
+        linhas.append(f"Limites calculados — disputa por {d['regra_disputa']}")
+        for limite in d["limites_lance_python"]:
+            minimo = fmt_moeda(Decimal(limite["minimo"])) if limite["minimo"] is not None else "não calculado"
+            teto = fmt_moeda(Decimal(limite["teto"])) if limite["teto"] is not None else "não informado"
+            linhas.append(f"• {limite['unidade']} ({limite['base']}): mínimo {minimo} | teto {teto} | {limite['classificacao']}")
+    if not ctx.prazo_encerrado:
+        linhas.append("Próximo passo: selecione os itens pendentes, busque fornecedores, confirme especificações e custos, depois emita o parecer técnico. Não constitui aprovação de proposta.")
+    return "\n".join(linhas)
+
+
+def ajuda(ctx=None) -> str:
+    if ctx is not None:
+        return ctx.orientacao + "\nAções disponíveis: " + ", ".join(a.rotulo for a in rapidas(ctx.modulo,ctx,8)) + ". Você confirma qualquer operação."
     return ("Posso: comparar fornecedores, buscar fornecedores, listar informações faltantes, sugerir perguntas "
             "comerciais, mostrar a análise financeira (motor Python), preparar o pedido de cotação (você confirma o "
             "envio) e, com a IA configurada, analisar o item e o edital. Não altero registros, não envio mensagens e "

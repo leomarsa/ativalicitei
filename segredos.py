@@ -20,7 +20,7 @@ import sys
 VARIAVEIS = {"openai": "OPENAI_API_KEY", "gemini": "GEMINI_API_KEY", "groq": "GROQ_API_KEY",
              "openrouter": "OPENROUTER_API_KEY", "rotas_google": "GOOGLE_MAPS_API_KEY",
              "rotas_ors": "ORS_API_KEY", "awesomeapi": "AWESOMEAPI_TOKEN", "anthropic": "ANTHROPIC_API_KEY",
-             "evolution": "EVOLUTION_API_KEY"}
+             "evolution": "EVOLUTION_API_KEY", "deepseek": "DEEPSEEK_API_KEY", "nvidia": "NVIDIA_API_KEY", "qwen": "DASHSCOPE_API_KEY"}
 
 #: segredos guardados no Gerenciador de Credenciais do Windows (Credential Manager)
 GERENCIADOR = {"anthropic", "evolution", "evolution_webhook"}

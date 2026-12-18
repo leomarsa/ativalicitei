@@ -19,6 +19,20 @@
 **Quer apenas usar o AtivaLICITEI?** Veja como [baixar o instalador para Windows](#instalação-windows).
 
 
+## Novidades da 3.6.0
+
+Nova aba **Configurações › Backup e migração**: exporta um único arquivo (protegido por senha, com AES-256-GCM) com o banco, todas as configurações, credenciais, relatórios e documentos do Radar, e importa tudo em outro computador, com conferência de integridade e volta automática em caso de falha. As IAs passam a conhecer o portfólio da empresa (texto e fichas). Veja [Backup e migração](docs/BACKUP.md).
+
+## Novidades da 3.5.0
+
+O Mapa de cotação agora é navegado em páginas (*Licitações › Itens › Item*). O Copiloto fica fixo no menu lateral, com o avatar animado, e mostra uma dica de uso a cada tela aberta; a conversa abre do lado direito. O Portfólio ganhou o catálogo de serviços próprios da Ativa. Veja o [histórico de versões](CHANGELOG.md).
+
+## Novidades da 3.4.0
+
+O Portfólio reúne produtos, serviços e fornecedores. O Radar usa as fichas ativas para localizar itens de editais. O Mapa de cotação vincula as ofertas e a tela Viabilidade permite escolher a licitação e gerar um parecer com IA.
+
+Consulte [Portfólio e Viabilidade](docs/PORTFOLIO.md) e o [histórico de versões](CHANGELOG.md).
+
 ## Sobre o projeto
 
 O **AtivaLICITEI** centraliza a busca de oportunidades, a cotação de fornecedores, a composição de custos e a análise de viabilidade econômica das licitações públicas brasileiras. Foi desenvolvido para apoiar empresas que precisam decidir quais itens disputar, quanto investir e até onde negociar sem comprometer sua rentabilidade.
@@ -179,7 +193,7 @@ Mockups conceituais, não capturas da aplicação em execução.
 2. Em **Assets** (arquivos para download), procure **`AtivaLICITEI-Setup-x64.exe`** na versão desejada.
 3. Execute o instalador em um Windows de 64 bits. Ao terminar, abra o AtivaLICITEI pelo menu Iniciar.
 
-O Setup inclui o Python e as dependências. Na primeira abertura de uma instalação nova, configure os dados do emitente. A configuração da IA é opcional para consultar licitações no Radar.
+O Setup inclui o Python e as dependências. Na primeira abertura de uma instalação nova, configure os dados do emitente. Ao abrir, uma tela de carregamento mostra cada etapa da preparação (banco de dados, preferências, tela inicial) com o percentual; a janela principal aparece quando está pronta. A configuração da IA é opcional para consultar licitações no Radar.
 
 Para atualizar, feche o sistema e o Worker, faça uma cópia de segurança dos dados e execute o Setup mais recente. Ao localizar uma instalação existente, escolha **Atualizar**.
 
@@ -241,7 +255,7 @@ C:\AtivaLICITEI\
 ├── radar_itens.py     Radar Licitei: monitoramento por itens (produtos, correspondência, cache e pesquisa)
 ├── mapa_cotacao.py    Mapa de cotação v3.0: idênticos, edição rápida, progresso, referências e pedidos (sem interface)
 ├── mapa_cotacao_ui.py Mapa de cotação v3.0: edição na tabela, dicas, preços de referência e pedido de cotação
-├── copiloto.py        Copiloto v3.1: avatar flutuante, balão de dicas, painel integrado e configurações
+├── copiloto.py        Copiloto v3.1: avatar no menu lateral, balão de dicas, painel integrado e configurações
 ├── copiloto_contexto.py  contexto do módulo/item atual e dados mínimos enviados à IA (sem interface)
 ├── copiloto_acoes.py  ações permitidas do Copiloto (lista fechada), comparação e busca de fornecedores
 ├── copiloto_dicas.py  dicas proativas por verificações locais e determinísticas (sem IA)
@@ -396,7 +410,7 @@ código, em logs ou em arquivos de configuração. Guia: [docs/SEGURANCA_CREDENC
 - **Configurações › Segurança e Credenciais**: credenciais mascaradas, status da criptografia e da conexão,
   cadastro com campo mascarado, teste, ativar ou desativar, excluir, eventos, restrição de acesso à pasta do banco e
   **exportação protegida por senha** (Argon2id ou scrypt com AES-256-GCM) para levar as chaves a outro computador.
-- Backups do banco levam só o conteúdo cifrado. Em outro computador ou usuário do Windows, use a exportação por
+- Backups do banco levam só o conteúdo cifrado. Em outro computador ou usuário do Windows, use Backup e migração com senha, a exportação por
   senha ou cadastre as chaves de novo. A criptografia em repouso não protege contra o comprometimento do próprio
   usuário do Windows ou do processo do programa.
 - Banco: migração **18** (`credenciais_api`, `credenciais_chave_mestra`, `credenciais_eventos`). Nova dependência:
@@ -406,8 +420,8 @@ código, em logs ou em arquivos de configuração. Guia: [docs/SEGURANCA_CREDENC
 
 Assistente contextual com o avatar oficial (`assets\copiloto_ia.png`). Guia: [docs/COPILOTO.md](docs/COPILOTO.md).
 
-- **Avatar flutuante** no canto inferior direito, acima do rodapé. Clique abre ou fecha o painel; arraste para
-  reposicionar (a posição fica salva); botão direito: abrir, minimizar, voltar à posição padrão, ocultar e configurar.
+- **Avatar fixo no menu lateral**, centralizado no espaço azul livre abaixo do botão Sair (menor com o menu
+  recolhido). Clique abre ou fecha o painel; botão direito: abrir, minimizar, ocultar e configurar.
 - **Painel integrado** à janela principal (sem janela externa): contexto em uso, ponto de atenção, ações rápidas,
   conversa e campo “Pergunte ao Copiloto…”. O contexto acompanha o módulo, a licitação e o item selecionado.
 - **Dicas proativas locais** (sem IA): item sem cotação ou com uma só, garantia não informada, especificação não
@@ -662,7 +676,7 @@ Mudanças futuras de estrutura serão feitas por migrações numeradas (`PRAGMA 
 Os erros inesperados ficam registrados em `database\erros.log`.
 ## Privacidade e dados locais
 
-O banco de dados de produção, credenciais, backups, documentos baixados e exportações não fazem parte do repositório. A instalação limpa não cria licitações de exemplo nem autoriza IA em nuvem automaticamente. Os endereços públicos de serviços e modelos disponíveis são padrões técnicos, não credenciais. Para migrar uma instalação, restaure um backup confiável separadamente. Configure as chaves de API no novo computador.
+O banco de dados de produção, credenciais, backups, documentos baixados e exportações não fazem parte do repositório. A instalação limpa não cria licitações de exemplo nem autoriza IA em nuvem automaticamente. Os endereços públicos de serviços e modelos disponíveis são padrões técnicos, não credenciais. Para migrar uma instalação, use **Configurações › Backup e migração**: exporte no computador atual (com senha, para levar também as chaves de API cifradas) e importe no computador novo. Detalhes em [docs/BACKUP.md](docs/BACKUP.md).
 
 ## Desenvolvedor e apoio ao projeto
 
@@ -694,3 +708,18 @@ em `creditos.py`. O histórico de versões está no [CHANGELOG](CHANGELOG.md).
 ## Licença
 
 Distribuído sob a [licença MIT](LICENSE).
+
+
+## DeepSeek e NVIDIA Nemotron
+
+Em **Configurações → Provedores de IA**, edite o provedor, informe a chave e autorize o uso conforme a modalidade. Os conectores começam inativos. Também reconhecem `DEEPSEEK_API_KEY` e `NVIDIA_API_KEY`. A migração v23 preserva as configurações existentes.
+
+
+## Qwen
+
+O conector Qwen usa o Alibaba Cloud Model Studio com qwen-plus e endpoint padrão de Singapura. Configure a chave DashScope da região do endpoint em Configurações → Provedores de IA. A variável DASHSCOPE_API_KEY também é aceita. O provedor começa inativo.
+
+
+## NVIDIA Nemotron como provedor padrão
+
+O perfil oficial NVIDIA NIM usa nvidia/nemotron-3.5-super-vl-120b-a12b no modo de prototipagem. A migração v25 promove o perfil oficial anterior. O roteador usa os demais provedores elegíveis quando a NVIDIA estiver indisponível.

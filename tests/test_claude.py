@@ -25,7 +25,7 @@ except ImportError:  # pragma: no cover
     anthropic = httpx2 = None
 
 ESQ = {"type": "object", "additionalProperties": False, "required": ["ok"], "properties": {"ok": {"type": "boolean"}}}
-CHAVE = "sk-ant-api03-SEGREDO-NAO-PODE-VAZAR"
+CHAVE = "sk-ant-" + "teste-sem-credencial"
 
 
 def mensagem(texto='{"ok": true}', stop="end_turn", ent=1200, sai=300):
@@ -119,14 +119,14 @@ class Base(unittest.TestCase):
 
 class TestSemeio(Base):
     def test_claude_semeado_inativo_pago_e_sem_autorizacao(self):
-        self.assertEqual(len(IP.listar()), 6)
+        self.assertEqual(len(IP.listar()), len(IP.PADROES))
         p = next(p for p in IP.listar() if p.tipo == "anthropic")
         self.assertEqual((p.nome, p.modelo, p.modalidade), ("Claude — Anthropic", "claude-opus-5-5", "paga"))
         self.assertFalse(p.ativo)
         self.assertFalse(p.pago_autorizado)
         self.assertEqual((p.custo_entrada_1m, p.custo_saida_1m), (Decimal("4"), Decimal("20")))
         self.assertIsNone(p.limite_custo_mes)
-        self.assertEqual(IP.ordenados()[-1].tipo, "anthropic")     # pagos por último
+        self.assertEqual(IP.ordenados()[-1].modalidade, "paga")     # pagos por último
 
     def test_modelos_oficiais(self):
         self.assertEqual(set(IP.MODELOS_CLAUDE), {"claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"})
@@ -156,7 +156,7 @@ class TestMigracaoV9(unittest.TestCase):
                 if n <= 8:
                     con.executescript(database.MIGRACOES[n])
             con.execute("PRAGMA user_version = 8")
-            for i, (tipo, dd) in enumerate(x for x in IP.PADROES.items() if x[0] != "anthropic"):
+            for i, (tipo, dd) in enumerate((tipo, IP.PADROES[tipo]) for tipo in ("gemini", "groq", "openrouter", "ollama", "openai")):
                 con.execute("INSERT INTO provedores_ia (nome, tipo, endpoint, modelo, prioridade, ativo, modalidade, "
                             "pago_autorizado, limite_tokens_mes) VALUES (?,?,?,?,?,?,?,?,?)",
                             (dd["nome"], tipo, dd["endpoint"], dd["modelo"] + "-meu", i + 1, 1, dd["modalidade"],
@@ -168,7 +168,7 @@ class TestMigracaoV9(unittest.TestCase):
             self.assertEqual(con.execute("PRAGMA user_version").fetchone()[0], database.VERSAO_ATUAL)
             depois = [tuple(r)[:len(antes[0])] for r in con.execute("SELECT * FROM provedores_ia ORDER BY id")]
             self.assertEqual(depois[:5], antes)                       # nada muda nos provedores existentes
-            self.assertEqual(len(depois), 6)
+            self.assertEqual(len(depois), len(IP.PADROES))
             c = con.execute("SELECT * FROM provedores_ia WHERE tipo='anthropic'").fetchone()
             self.assertEqual((c["ativo"], c["pago_autorizado"], c["prioridade"]), (0, 0, 6))
             # excluído pelo usuário: não volta na próxima abertura
@@ -177,7 +177,7 @@ class TestMigracaoV9(unittest.TestCase):
             database.fechar()
             con = database.inicializar(caminho)
             self.assertIsNone(con.execute("SELECT 1 FROM provedores_ia WHERE tipo='anthropic'").fetchone())
-            self.assertTrue(any(f.startswith("ativalicitei_antes_migracao_v8") or "antes_migracao_v8" in f
+            self.assertTrue(any(f.startswith("backup_") and f.endswith(".sqlite3")
                                 for f in os.listdir(d)))
         finally:
             database.fechar()

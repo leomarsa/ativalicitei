@@ -27,6 +27,9 @@ from calculos import de_db, fmt_moeda, fmt_numero, fmt_qtd, para_campo, para_db
 from despesas_calc import NOME_RATEIO, RATEIOS, Lancamento, rateio_manual_de_texto, rateio_manual_para_texto
 
 CAMPOS_END = ("cep", "logradouro", "numero", "complemento", "bairro", "municipio", "uf", "latitude", "longitude")
+CAMPOS_EMITENTE = ("razao_social", "nome_fantasia", "cnpj", "telefone", "email")
+CAMPOS_COMPLEMENTARES = ("inscricao_estadual", "inscricao_municipal", "cnae_fiscal", "site")
+AUTORIZACAO_EMITENTE_IA = "emitente_ia_nuvem"
 TIPOS_LOCAL = (("deposito", "Depósito"), ("filial", "Filial"), ("fornecedor", "Fornecedor"), ("outro", "Outro"))
 NOME_TIPO_LOCAL = dict(TIPOS_LOCAL)
 DEC_TRAJETO = ("distancia_ida_km", "tempo_ida_min", "viagens", "visitas_mes", "meses", "profissionais",
@@ -78,20 +81,32 @@ def salvar_financeiros_empresa(d: dict):
 
 def obter_empresa() -> dict:
     r = database.conexao().execute("SELECT * FROM empresa WHERE id = 1").fetchone()
-    if r:
-        return dict(r)
-    d = {k: "" for k in ("razao_social", "nome_fantasia", "cnpj", "telefone", "email") + CAMPOS_END}
-    d["razao_social"] = database.obter_config("empresa", "")
+    d = dict(r) if r else dict.fromkeys(CAMPOS_EMITENTE + CAMPOS_END, "")
+    if not d.get("razao_social") and not d.get("nome_fantasia"):
+        d["razao_social"] = database.obter_config("empresa", "")
+    d.update({k: database.obter_config(f"emitente_{k}", "") for k in CAMPOS_COMPLEMENTARES})
     return d
 
 
+def contexto_emitente_ia():
+    """Campos comerciais do emitente, sem coordenadas nem dados financeiros."""
+    d = obter_empresa()
+    campos = CAMPOS_EMITENTE + CAMPOS_COMPLEMENTARES + CAMPOS_END[:-2]
+    return {k: str(d[k])[:240] for k in campos if d.get(k)}
+
+
 def salvar_empresa(d: dict):
-    cols = ("razao_social", "nome_fantasia", "cnpj", "telefone", "email") + CAMPOS_END
+    cols = CAMPOS_EMITENTE + CAMPOS_END
     vals = [(_limpo(d.get(c)) or None) if c in ("latitude", "longitude") else _limpo(d.get(c)) for c in cols]
     con = database.conexao()
     with con:
         con.execute(f"INSERT INTO empresa (id, {', '.join(cols)}) VALUES (1, {', '.join('?' * len(cols))}) "
                     f"ON CONFLICT(id) DO UPDATE SET {', '.join(c + '=excluded.' + c for c in cols)}", vals)
+        con.executemany("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES (?, ?)",
+                        [(f"emitente_{k}", _limpo(d[k])) for k in CAMPOS_COMPLEMENTARES if k in d])
+        if AUTORIZACAO_EMITENTE_IA in d:
+            con.execute("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES (?, ?)",
+                        (AUTORIZACAO_EMITENTE_IA, "1" if d[AUTORIZACAO_EMITENTE_IA] else "0"))
         if _limpo(d.get("nome_fantasia")) or _limpo(d.get("razao_social")):
             con.execute("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('empresa', ?)",
                         (_limpo(d.get("nome_fantasia")) or _limpo(d.get("razao_social")),))
@@ -640,6 +655,143 @@ def _card(pai, coluna, rotulo, valor, cor=None):
 # Janela: Configurações › Dados da empresa
 # ==========================================================================
 
+class FormEmitente(ttk.Frame):
+    """Cadastro compartilhado pelas configurações e pela logística."""
+
+    def __init__(self, master):
+        super().__init__(master, padding=6)
+        empresa = obter_empresa()
+        self.v = {k: tk.StringVar(self, value=empresa.get(k) or "")
+                  for k in CAMPOS_EMITENTE + CAMPOS_COMPLEMENTARES}
+        dados = ttk.LabelFrame(self, text="Identificação e contato", padding=10)
+        dados.pack(fill="x")
+        dados.columnconfigure(1, weight=1)
+        dados.columnconfigure(3, weight=1)
+        ttk.Label(dados, text="CNPJ").grid(row=0, column=0, sticky="w")
+        busca = ttk.Frame(dados)
+        busca.grid(row=0, column=1, columnspan=3, sticky="w")
+        ttk.Entry(busca, textvariable=self.v["cnpj"], width=20).pack(side="left")
+        self.bt_cnpj = ttk.Button(busca, text="Buscar CNPJ", command=self.buscar_cnpj)
+        self.bt_cnpj.pack(side="left", padx=6)
+        E.campo(dados, 1, 0, "Razão social", self.v["razao_social"], 30, columnspan=3)
+        E.campo(dados, 2, 0, "Nome fantasia", self.v["nome_fantasia"], 26, columnspan=3)
+        E.campo(dados, 3, 0, "E-mail", self.v["email"], 24)
+        E.campo(dados, 3, 2, "Telefone", self.v["telefone"], 14)
+        E.campo(dados, 4, 0, "Inscrição estadual", self.v["inscricao_estadual"], 16)
+        E.campo(dados, 4, 2, "Inscrição municipal", self.v["inscricao_municipal"], 14)
+        E.campo(dados, 5, 0, "Site", self.v["site"], 18)
+        E.campo(dados, 5, 2, "CNAE principal", self.v["cnae_fiscal"], 14)
+        self.status = ttk.Label(dados, style="Suave.TLabel", wraplength=620, justify="left")
+        self.status.grid(row=6, column=0, columnspan=4, sticky="w", pady=(4, 0))
+        endereco = ttk.LabelFrame(self, text="Endereço da sede", padding=10)
+        endereco.pack(fill="x", pady=(10, 0))
+        self.end = FormEndereco(endereco)
+        self.end.pack(fill="x")
+        self.end.carregar(empresa)
+
+        privacidade = ttk.LabelFrame(self, text="Uso pelo Copiloto", padding=10)
+        privacidade.pack(fill="x", pady=(10, 0))
+        self.nuvem = tk.BooleanVar(self, value=database.obter_config(AUTORIZACAO_EMITENTE_IA, "0") == "1")
+        ttk.Checkbutton(privacidade, variable=self.nuvem,
+                        text="Autorizar dados completos do emitente em provedores externos").pack(anchor="w")
+        ttk.Label(privacidade, style="Suave.TLabel", wraplength=620, justify="left", text=(
+            "Sem essa autorização, somente município e UF são enviados para fora do computador. "
+            "Um provedor local pode usar o cadastro completo. A IA em nuvem também exige a autorização geral."
+        )).pack(anchor="w", pady=(3, 0))
+
+    def buscar_cnpj(self):
+        try:
+            cnpj = rotas.normalizar_cnpj(self.v["cnpj"].get())
+        except ValueError as exc:
+            self.status.configure(text=str(exc))
+            return
+        campos = {**self.v, **self.end.v}
+        antes = {k: v.get() for k, v in campos.items()}
+        self.bt_cnpj.state(["disabled"])
+        self.status.configure(text="Consultando BrasilAPI…")
+
+        def ok(dados):
+            self.bt_cnpj.state(["!disabled"])
+            if self.v["cnpj"].get() != antes["cnpj"]:
+                self.status.configure(text="O CNPJ mudou durante a busca. Consulte novamente.")
+                return
+            for chave, valor in dados.items():
+                if chave in campos and valor and campos[chave].get() == antes[chave]:
+                    campos[chave].set(valor)
+            self.status.configure(text="Dados encontrados. Confira o cadastro antes de salvar.")
+
+        def falha(exc):
+            self.bt_cnpj.state(["!disabled"])
+            self.status.configure(text=str(exc))
+
+        E.em_segundo_plano(self, lambda: rotas.consultar_cnpj(cnpj), ok, falha)
+
+    def salvar(self):
+        erros = []
+        d = {k: v.get().strip() for k, v in self.v.items()}
+        d.update(self.end.dados(erros))
+        anterior = obter_empresa()
+        if d["cnpj"] and d["cnpj"] != anterior.get("cnpj"):
+            try:
+                d["cnpj"] = rotas.normalizar_cnpj(d["cnpj"])
+            except ValueError as exc:
+                erros.append(str(exc))
+        email = d["email"]
+        if email and email != anterior.get("email"):
+            nome, _, dominio = email.partition("@")
+            if not nome or "." not in dominio or "@" in dominio or any(c.isspace() for c in email):
+                erros.append("Informe um e-mail válido.")
+        if d["cep"] and d["cep"] != anterior.get("cep") and len(rotas.limpar_cep(d["cep"])) != 8:
+            erros.append("O CEP deve ter 8 dígitos.")
+        if erros:
+            E.erro(self, "\n".join(erros))
+            return False
+        d[AUTORIZACAO_EMITENTE_IA] = self.nuvem.get()
+        salvar_empresa(d)
+        self.status.configure(text="Dados do emitente salvos.")
+        return True
+
+
+class DialogoPrimeiroEmitente(E.Dialogo):
+    """Cadastro inicial com as mesmas consultas da aba Emitente."""
+
+    def __init__(self, master):
+        super().__init__(master, "Configuração inicial — Emitente", 850, 610)
+        self.columnconfigure(0, weight=1)
+        self.rowconfigure(1, weight=1)
+        ttk.Label(self, text="Cadastre os dados da empresa para usar nas cotações e nos relatórios.",
+                  style="Titulo.TLabel", wraplength=720).grid(
+            row=0, column=0, sticky="w", padx=16, pady=(12, 8))
+        quadro = E.QuadroRolavel(self)
+        quadro.grid(row=1, column=0, sticky="nsew", padx=16)
+        self.emitente = FormEmitente(quadro.interior)
+        self.emitente.pack(fill="x")
+        rodape = ttk.Frame(self, padding=(16, 8))
+        rodape.grid(row=2, column=0, sticky="ew")
+        ttk.Button(rodape, text="Salvar emitente", style="Accent.TButton",
+                   command=self.salvar).pack(side="right")
+        ttk.Button(rodape, text="Configurar depois", command=self.destroy).pack(side="right", padx=8)
+        self.mostrar()
+
+    def salvar(self):
+        if not self.emitente.v["razao_social"].get().strip() or not self.emitente.v["cnpj"].get().strip():
+            E.erro(self, "Informe a razão social e o CNPJ para concluir o cadastro.")
+            return
+        if self.emitente.salvar():
+            self.destroy()
+
+
+def emitente_configurado():
+    empresa = obter_empresa()
+    return all(str(empresa.get(campo) or "").strip() for campo in ("cnpj", "razao_social"))
+
+
+def solicitar_primeiro_emitente(master):
+    if not emitente_configurado():
+        return DialogoPrimeiroEmitente(master)
+    return None
+
+
 class JanelaEmpresa(E.Dialogo):
     def __init__(self, master, ao_alterar=None, aba=0):
         super().__init__(master, "Dados da empresa", 940, 660)
@@ -650,26 +802,10 @@ class JanelaEmpresa(E.Dialogo):
         # --- Empresa
         q = E.QuadroRolavel(nb)
         nb.add(q, text="  Empresa  ")
-        f = q.interior
-        f.columnconfigure(1, weight=1)
-        f.columnconfigure(3, weight=1)
-        self.v = {k: tk.StringVar() for k in ("razao_social", "nome_fantasia", "cnpj", "telefone", "email")}
-        E.campo(f, 0, 0, "Razão social", self.v["razao_social"], 40, columnspan=3)
-        E.campo(f, 1, 0, "Nome fantasia", self.v["nome_fantasia"], 30)
-        E.campo(f, 1, 2, "CNPJ", self.v["cnpj"], 20)
-        E.campo(f, 2, 0, "Telefone", self.v["telefone"], 18)
-        E.campo(f, 2, 2, "E-mail", self.v["email"], 28)
-        lf = ttk.LabelFrame(f, text="Endereço da sede (origem padrão dos deslocamentos)", padding=10)
-        lf.grid(row=3, column=0, columnspan=4, sticky="we", pady=(12, 0))
-        self.end = FormEndereco(lf)
-        self.end.pack(fill="x")
-        b = ttk.Frame(f)
-        b.grid(row=4, column=0, columnspan=4, sticky="e", pady=(14, 0))
-        ttk.Button(b, text="Salvar dados da empresa", style="Accent.TButton", command=self.salvar).pack()
-        emp = obter_empresa()
-        for k in self.v:
-            self.v[k].set(emp.get(k) or "")
-        self.end.carregar(emp)
+        self.emitente = FormEmitente(q.interior)
+        self.emitente.pack(fill="x")
+        ttk.Button(q.interior, text="Salvar dados da empresa", style="Accent.TButton",
+                   command=self.salvar).pack(anchor="e", pady=(8, 0))
 
         # --- Tributos e capital de giro
         q = E.QuadroRolavel(nb)
@@ -788,16 +924,10 @@ class JanelaEmpresa(E.Dialogo):
             self.ao_alterar()
 
     def salvar(self):
-        erros = []
-        d = {k: v.get().strip() for k, v in self.v.items()}
-        d.update(self.end.dados(erros))
-        if erros:
-            E.erro(self, "\n".join(erros))
-            return
-        salvar_empresa(d)
-        E.info(self, "Dados da empresa salvos. O endereço da sede é a origem padrão dos deslocamentos.")
-        if self.ao_alterar:
-            self.ao_alterar()
+        if self.emitente.salvar():
+            E.info(self, "Dados da empresa salvos. O endereço da sede é a origem padrão dos deslocamentos.")
+            if self.ao_alterar:
+                self.ao_alterar()
 
     def _recarregar_locais(self):
         self.tv.delete(*self.tv.get_children())
@@ -1387,7 +1517,7 @@ class DialogoTrajeto(E.Dialogo):
 # Janela: Logística e deslocamento da licitação
 # ==========================================================================
 
-class JanelaLogistica(tk.Toplevel):
+class JanelaLogistica(E.Dialogo):
     COLS = [("fin", "Finalidade", 150, "w"), ("orig", "Origem", 150, "w"), ("dest", "Destino", 190, "w"),
             ("veic", "Veículo", 130, "w"), ("km", "Km ida", 70, "e"), ("ret", "Retorno", 65, "center"),
             ("viag", "Viagens", 70, "e"), ("kmt", "Km total", 85, "e"), ("viagem", "Custo/viagem", 110, "e"),
@@ -1395,14 +1525,11 @@ class JanelaLogistica(tk.Toplevel):
             ("sit", "Situação", 260, "w")]
 
     def __init__(self, master, lic_id, ao_alterar=None):
-        super().__init__(master)
+        super().__init__(master, "Logística e deslocamento", 1200, 720)
         import licitacoes
         self.lic_id, self.ao_alterar = lic_id, ao_alterar
         self.lic = licitacoes.obter(lic_id)
-        self.title(f"Logística e deslocamento — Licitação {self.lic['numero']}")
         self.configure(bg=E.FUNDO)
-        E.centralizar(self, master.winfo_toplevel(), min(1480, self.winfo_screenwidth() - 40),
-                      min(860, self.winfo_screenheight() - 80))
         self.bind("<Escape>", lambda e: self.destroy())
         topo = tk.Frame(self, bg=E.AZUL_PETROLEO)
         topo.pack(fill="x")
@@ -1498,6 +1625,7 @@ class JanelaLogistica(tk.Toplevel):
             "Viagens compartilhadas por vários itens são lançadas uma única vez no lote/licitação e rateadas. "
             "Qualquer alteração recalcula a precificação e marca as análises salvas como desatualizadas.")).pack(fill="x")
         self.recarregar()
+        self.mostrar()
 
     def _itens(self):
         import cotacoes

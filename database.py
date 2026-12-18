@@ -1,7 +1,7 @@
 """
 database.py - Conexão, criação/migração do banco SQLite, dados iniciais e backup.
 
-O banco fica em  <pasta do programa>\\database\\ativalicitei.db  e é criado
+O banco fica em  <data>/database.sqlite3  e é criado
 automaticamente na primeira execução. As alterações de estrutura são feitas
 por migrações numeradas (PRAGMA user_version): um banco existente nunca é
 recriado, apenas atualizado - e antes de qualquer migração é feita uma cópia
@@ -12,17 +12,21 @@ do Decimal). NULL significa "não informado" e é diferente de "0".
 """
 
 import os
-import shutil
+import re
+import tempfile
 import sqlite3
 import threading
-from datetime import datetime
+from datetime import datetime, timedelta
+from pathlib import Path
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_DIR = os.path.join(BASE_DIR, "database")
-DB_PATH = os.path.join(DB_DIR, "ativalicitei.db")
+from paths import get_backup_dir, get_data_dir, get_db_path, legacy_db_path, resource_path
+
+BASE_DIR = str(get_data_dir(criar=False))
+DB_DIR = BASE_DIR
+DB_PATH = str(get_db_path(criar=False))
 EXPORT_DIR = os.path.join(BASE_DIR, "exports")
-BACKUP_DIR = os.path.join(BASE_DIR, "backups")
-ASSETS_DIR = os.path.join(BASE_DIR, "assets")
+BACKUP_DIR = str(get_backup_dir(criar=False))
+ASSETS_DIR = str(resource_path("assets"))
 
 _conexao = None
 _caminho = DB_PATH
@@ -1089,6 +1093,144 @@ MIGRACOES[18] = """
     CREATE INDEX IF NOT EXISTS ix_credenciais_eventos_data ON credenciais_eventos(criado_em);
 """
 
+MIGRACOES[19] = """
+    CREATE TABLE portfolio_categorias (
+        id INTEGER PRIMARY KEY,
+        nome TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        descricao TEXT NOT NULL DEFAULT ''
+    );
+    CREATE TABLE portfolio_itens (
+        id INTEGER PRIMARY KEY,
+        nome TEXT NOT NULL,
+        tipo TEXT NOT NULL CHECK(tipo IN ('Produto', 'Serviço')),
+        categoria_id INTEGER REFERENCES portfolio_categorias(id) ON DELETE RESTRICT,
+        fornecedor_id INTEGER REFERENCES fornecedores(id) ON DELETE RESTRICT,
+        marca TEXT NOT NULL DEFAULT '',
+        modelo TEXT NOT NULL DEFAULT '',
+        unidade TEXT NOT NULL DEFAULT '',
+        compra TEXT,
+        venda TEXT,
+        imposto TEXT,
+        ativo INTEGER NOT NULL DEFAULT 1 CHECK(ativo IN (0, 1)),
+        dados TEXT NOT NULL DEFAULT '{}'
+    );
+    CREATE INDEX ix_portfolio_fornecedor ON portfolio_itens(fornecedor_id);
+    CREATE INDEX ix_portfolio_categoria ON portfolio_itens(categoria_id);
+"""
+
+MIGRACOES[20] = """
+    ALTER TABLE itens ADD COLUMN natureza TEXT NOT NULL DEFAULT '';
+    ALTER TABLE itens ADD COLUMN referencias_portfolio TEXT NOT NULL DEFAULT '{}';
+"""
+
+MIGRACOES[21] = """
+    ALTER TABLE fornecedores ADD COLUMN razao_social TEXT NOT NULL DEFAULT '';
+    ALTER TABLE fornecedores ADD COLUMN cep TEXT NOT NULL DEFAULT '';
+    ALTER TABLE fornecedores ADD COLUMN logradouro TEXT NOT NULL DEFAULT '';
+    ALTER TABLE fornecedores ADD COLUMN numero TEXT NOT NULL DEFAULT '';
+    ALTER TABLE fornecedores ADD COLUMN complemento TEXT NOT NULL DEFAULT '';
+    ALTER TABLE fornecedores ADD COLUMN bairro TEXT NOT NULL DEFAULT '';
+    ALTER TABLE fornecedores ADD COLUMN municipio TEXT NOT NULL DEFAULT '';
+    ALTER TABLE fornecedores ADD COLUMN uf TEXT NOT NULL DEFAULT '';
+"""
+
+# v22: Backup e migração (exportar todos os dados para instalar o AtivaLICITEI em outro computador e importar lá).
+# Só o histórico das operações; nenhuma senha ou credencial é registrada aqui.
+MIGRACOES[22] = """
+    CREATE TABLE IF NOT EXISTS backup_historico (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        criado_em      TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        operacao       TEXT NOT NULL DEFAULT 'exportacao',  -- exportacao | importacao
+        arquivo        TEXT NOT NULL DEFAULT '',
+        caminho        TEXT NOT NULL DEFAULT '',
+        tamanho        INTEGER,
+        sha256         TEXT NOT NULL DEFAULT '',
+        versao_app     TEXT NOT NULL DEFAULT '',
+        versao_banco   INTEGER,
+        computador     TEXT NOT NULL DEFAULT '',
+        criptografado  INTEGER NOT NULL DEFAULT 0,
+        credenciais    INTEGER NOT NULL DEFAULT 0,             -- quantidade exportada/importada
+        arquivos       INTEGER,
+        resultado      TEXT NOT NULL DEFAULT 'concluido',      -- concluido | falha | cancelado
+        mensagem       TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS ix_backup_historico_data ON backup_historico(criado_em);
+"""
+
+# v23 - Amplia os tipos de provedor e preserva os registros existentes.
+MIGRACOES[23] = """
+    CREATE TABLE provedores_ia_v23 (
+        id               INTEGER PRIMARY KEY AUTOINCREMENT,
+        nome             TEXT NOT NULL,
+        tipo             TEXT NOT NULL CHECK (tipo IN ('gemini', 'groq', 'openrouter', 'ollama', 'openai', 'anthropic', 'deepseek', 'nvidia')),
+        endpoint         TEXT NOT NULL DEFAULT '',
+        modelo           TEXT NOT NULL DEFAULT '',
+        prioridade       INTEGER NOT NULL DEFAULT 1,
+        ativo            INTEGER NOT NULL DEFAULT 0,
+        modalidade       TEXT NOT NULL DEFAULT 'gratuita' CHECK (modalidade IN ('gratuita', 'paga', 'local')),
+        pago_autorizado  INTEGER NOT NULL DEFAULT 0,
+        limite_tokens_mes INTEGER,
+        custo_entrada_1m TEXT,
+        custo_saida_1m   TEXT,
+        timeout          INTEGER NOT NULL DEFAULT 90,
+        max_tentativas   INTEGER NOT NULL DEFAULT 2,
+        max_tokens       INTEGER NOT NULL DEFAULT 8000,
+        indisponivel_ate TEXT,
+        ultimo_erro      TEXT NOT NULL DEFAULT '',
+        limite_custo_mes TEXT                         -- US$ por mês; NULL = sem limite de gastos
+    );
+    INSERT INTO provedores_ia_v23
+        SELECT * FROM provedores_ia;
+    DROP TABLE provedores_ia;
+    ALTER TABLE provedores_ia_v23 RENAME TO provedores_ia;
+"""
+
+
+# v24 - Habilita o provedor Qwen em instalações novas e existentes.
+MIGRACOES[24] = """
+    CREATE TABLE provedores_ia_v24 (
+        id               INTEGER PRIMARY KEY AUTOINCREMENT,
+        nome             TEXT NOT NULL,
+        tipo             TEXT NOT NULL CHECK (tipo IN ('gemini', 'groq', 'openrouter', 'ollama', 'openai', 'anthropic', 'deepseek', 'nvidia', 'qwen')),
+        endpoint         TEXT NOT NULL DEFAULT '',
+        modelo           TEXT NOT NULL DEFAULT '',
+        prioridade       INTEGER NOT NULL DEFAULT 1,
+        ativo            INTEGER NOT NULL DEFAULT 0,
+        modalidade       TEXT NOT NULL DEFAULT 'gratuita' CHECK (modalidade IN ('gratuita', 'paga', 'local')),
+        pago_autorizado  INTEGER NOT NULL DEFAULT 0,
+        limite_tokens_mes INTEGER,
+        custo_entrada_1m TEXT,
+        custo_saida_1m   TEXT,
+        timeout          INTEGER NOT NULL DEFAULT 90,
+        max_tentativas   INTEGER NOT NULL DEFAULT 2,
+        max_tokens       INTEGER NOT NULL DEFAULT 8000,
+        indisponivel_ate TEXT,
+        ultimo_erro      TEXT NOT NULL DEFAULT '',
+        limite_custo_mes TEXT                         -- US$ por mês; NULL = sem limite de gastos
+    );
+    INSERT INTO provedores_ia_v24
+        SELECT * FROM provedores_ia;
+    DROP TABLE provedores_ia;
+    ALTER TABLE provedores_ia_v24 RENAME TO provedores_ia;
+"""
+
+
+# v25 - Promove o perfil oficial NVIDIA NIM com os parâmetros de prototipagem.
+MIGRACOES[25] = """
+    UPDATE provedores_ia
+       SET modelo = 'nvidia/nemotron-3.5-super-vl-120b-a12b',
+           ativo = 1,
+           modalidade = 'gratuita',
+           prioridade = (SELECT MIN(prioridade) - 1 FROM provedores_ia),
+           max_tokens = 16384,
+           indisponivel_ate = NULL,
+           ultimo_erro = ''
+     WHERE tipo = 'nvidia'
+       AND rtrim(endpoint, '/') = 'https://integrate.api.nvidia.com/v1'
+       AND modelo = 'nvidia/nemotron-3-super-120b-a12b';
+"""
+
+
 VERSAO_ATUAL = max(MIGRACOES)
 
 CONFIG_PADRAO = {
@@ -1111,7 +1253,7 @@ CONFIG_PADRAO = {
 # --------------------------------------------------------------------------
 
 def _garantir_pastas():
-    for pasta in (DB_DIR, EXPORT_DIR, BACKUP_DIR, ASSETS_DIR):
+    for pasta in (DB_DIR, EXPORT_DIR, BACKUP_DIR):
         os.makedirs(pasta, exist_ok=True)
 
 
@@ -1121,31 +1263,49 @@ def inicializar(caminho: str = None, *, criar_modelo: bool = False) -> sqlite3.C
     _garantir_pastas()
     if caminho:
         _caminho = caminho
-    os.makedirs(os.path.dirname(_caminho), exist_ok=True)
-    existia = os.path.exists(_caminho) and os.path.getsize(_caminho) > 0
+    caminho_atual = Path(_caminho)
+    caminho_atual.parent.mkdir(parents=True, exist_ok=True)
+    if caminho_atual == get_db_path(criar=False) and not caminho_atual.exists():
+        legado = legacy_db_path()
+        if legado.is_file() and legado.stat().st_size:
+            _publicar_copia_sqlite(legado, caminho_atual)
+    existia = caminho_atual.exists() and caminho_atual.stat().st_size > 0
 
     con = conectar(_caminho)
-    versao = con.execute("PRAGMA user_version").fetchone()[0]
-    if existia and versao < VERSAO_ATUAL:
+    try:
+        _modo_wal(con)
+        with con:
+            con.execute("BEGIN IMMEDIATE")
+            versao = con.execute("PRAGMA user_version").fetchone()[0]
+            if versao > VERSAO_ATUAL:
+                raise sqlite3.DatabaseError("O banco foi atualizado por uma versão mais recente do AtivaLICITEI.")
+            if (existia or versao > 0) and versao < VERSAO_ATUAL:
+                _backup_antes_migracao(caminho_atual)
+
+            for numero, script in sorted(MIGRACOES.items()):
+                if numero <= versao:
+                    continue
+                trecho = ""
+                for linha in script.splitlines(keepends=True):
+                    trecho += linha
+                    if sqlite3.complete_statement(trecho):
+                        con.execute(trecho)
+                        trecho = ""
+                if trecho.strip() and any(l.strip() and not l.lstrip().startswith("--")
+                                          for l in trecho.splitlines()):
+                    raise sqlite3.DatabaseError(f"SQL incompleto na migração v{numero}.")
+                con.execute(f"PRAGMA user_version = {numero}")
+
+            con.executemany("INSERT OR IGNORE INTO configuracoes (chave, valor) VALUES (?, ?)", CONFIG_PADRAO.items())
+    except BaseException:
         con.close()
-        _copiar_backup(f"antes_migracao_v{versao}")
-        con = conectar(_caminho)
-    _modo_wal(con)
-
-    for numero in sorted(MIGRACOES):
-        if numero > versao:
-            with con:
-                con.executescript(MIGRACOES[numero])
-                con.execute(f"PRAGMA user_version = {int(numero)}")
-
-    with con:
-        for chave, valor in CONFIG_PADRAO.items():
-            con.execute("INSERT OR IGNORE INTO configuracoes (chave, valor) VALUES (?, ?)", (chave, valor))
+        raise
 
     _conexao = con
     _semear_tipos_despesa(con)
     _semear_provedores_ia(con, permitir_legado=existia)
-    _garantir_provedor_claude(con)
+    for tipo in ("anthropic", "deepseek", "nvidia", "qwen"):
+        _garantir_provedor(con, tipo)
     if criar_modelo:  # instalação limpa: banco vazio, sem dados comerciais de exemplo
         _criar_licitacao_modelo(con)
     return con
@@ -1272,24 +1432,38 @@ def _criar_licitacao_modelo(con: sqlite3.Connection) -> None:
 # Backup e estatísticas
 # --------------------------------------------------------------------------
 
-def _copiar_backup(sufixo: str) -> str:
-    os.makedirs(BACKUP_DIR, exist_ok=True)
-    destino = os.path.join(BACKUP_DIR, f"ativalicitei_{datetime.now():%Y%m%d_%H%M%S}_{sufixo}.db")
-    # API de backup do SQLite: inclui o que ainda está no arquivo -wal (cópia simples poderia perder dados)
-    origem, alvo = sqlite3.connect(_caminho, timeout=30), sqlite3.connect(destino)
-    try:
-        origem.backup(alvo)
-    except sqlite3.DatabaseError:
-        alvo.close()
-        origem.close()
-        shutil.copy2(_caminho, destino)
-        return destino
-    finally:
+def _publicar_copia_sqlite(origem: Path, destino: Path) -> bool:
+    """Publica a cópia consistente somente após terminar e sem sobrescrever."""
+    with tempfile.TemporaryDirectory(dir=destino.parent) as pasta:
+        temporario = Path(pasta) / "copia.sqlite3"
+        from contextlib import closing
+
+        with closing(sqlite3.connect(origem.resolve().as_uri() + "?mode=ro", uri=True, timeout=30)) as fonte:
+            with closing(sqlite3.connect(temporario)) as copia:
+                fonte.backup(copia)
         try:
-            alvo.close()
-            origem.close()
-        except sqlite3.Error:
-            pass
+            if os.name == "nt":
+                os.rename(temporario, destino)
+            else:
+                os.link(temporario, destino)
+        except FileExistsError:
+            return False
+    return True
+
+
+def _backup_antes_migracao(origem: Path) -> Path:
+    pasta = Path(BACKUP_DIR)
+    pasta.mkdir(parents=True, exist_ok=True)
+    horario = datetime.now()
+    while True:
+        destino = pasta / f"backup_{horario:%Y%m%d_%H%M%S}.sqlite3"
+        if _publicar_copia_sqlite(origem, destino):
+            break
+        horario += timedelta(seconds=1)
+    backups = sorted(p for p in pasta.iterdir() if p.is_file()
+                     and re.fullmatch(r"backup_\d{8}_\d{6}\.sqlite3", p.name))
+    for antigo in backups[:-10]:
+        antigo.unlink(missing_ok=True)
     return destino
 
 
@@ -1365,25 +1539,26 @@ def _semear_provedores_ia(con, *, permitir_legado: bool = True) -> None:
             con.execute("INSERT INTO configuracoes (chave, valor) VALUES ('ia_nuvem_autorizada', '1')")
 
 
-def _garantir_provedor_claude(con) -> None:
-    """Bancos que já tinham os 5 provedores recebem o "Claude — Anthropic" uma única vez: INATIVO, modalidade
-    paga e SEM autorização de consumo (o usuário cadastra a chave e autoriza em Configurações › IA). Se o
-    usuário excluir o provedor depois, ele não é recriado."""
-    if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='provedores_ia'").fetchone():
-        return
-    if con.execute("SELECT 1 FROM configuracoes WHERE chave = 'ia_claude_semeado'").fetchone():
-        return
+def _garantir_provedor(con, tipo) -> None:
+    """Inclui um provedor novo uma vez, mesmo em instalações existentes."""
     import ia_provedores as IP
-    d = IP.PADROES["anthropic"]
+
+    d = IP.PADROES[tipo]
+    marcador = "ia_claude_semeado" if tipo == "anthropic" else f"ia_{tipo}_semeado"
     with con:
-        if not con.execute("SELECT 1 FROM provedores_ia WHERE tipo = 'anthropic'").fetchone():
-            prox = con.execute("SELECT COALESCE(MAX(prioridade), 0) + 1 FROM provedores_ia").fetchone()[0]
+        criado = con.execute(
+            "INSERT OR IGNORE INTO configuracoes (chave, valor) VALUES (?, '1')", (marcador,)
+        ).rowcount
+        if criado and not con.execute("SELECT 1 FROM provedores_ia WHERE tipo=?", (tipo,)).fetchone():
+            if tipo == "nvidia":
+                prox = con.execute("SELECT COALESCE(MIN(prioridade), 1) - 1 FROM provedores_ia").fetchone()[0]
+            else:
+                prox = con.execute("SELECT COALESCE(MAX(prioridade), 0) + 1 FROM provedores_ia").fetchone()[0]
             con.execute("INSERT INTO provedores_ia (nome, tipo, endpoint, modelo, prioridade, ativo, modalidade, "
                         "pago_autorizado, timeout, max_tentativas, max_tokens, custo_entrada_1m, custo_saida_1m) "
-                        "VALUES (?,?,?,?,?,0,'paga',0,?,2,?,?,?)",
-                        (d["nome"], "anthropic", d["endpoint"], d["modelo"], prox, d["timeout"], d["max_tokens"],
-                         d["custo_entrada_1m"], d["custo_saida_1m"]))
-        con.execute("INSERT INTO configuracoes (chave, valor) VALUES ('ia_claude_semeado', '1')")
+                        "VALUES (?,?,?,?,?,?,?,0,?,2,?,?,?)",
+                        (d["nome"], tipo, d["endpoint"], d["modelo"], prox, d["ativo"], d["modalidade"], d.get("timeout", 90),
+                         d.get("max_tokens", 8000), d.get("custo_entrada_1m"), d.get("custo_saida_1m")))
 
 
 def marcar_analises_desatualizadas(licitacao_id=None, item_id=None) -> None:

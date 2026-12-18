@@ -3,6 +3,7 @@ cotacoes.py - Itens da licitação, cotações de fornecedores, custos adicionai
 formação de preço e simulador de lance (dados + componentes de interface).
 """
 
+import json
 import tkinter as tk
 import webbrowser
 from tkinter import ttk
@@ -66,6 +67,7 @@ def _cotacao_vazia(pos):
 
 def _montar(item_row, cots, custo, prec):
     it = dict(item_row)
+    it["referencias_portfolio"] = json.loads(it.get("referencias_portfolio") or "{}")
     it["quantidade"] = de_db(it["quantidade"])
     it["valor_max_unit"] = de_db(it["valor_max_unit"])
     it["codigo_catalogo"] = it.get("codigo_catalogo") or ""
@@ -203,7 +205,7 @@ def salvar_item(licitacao_id, dados, item_id=None) -> int:
         return item_id
 
 
-def salvar_detalhes(item_id, cotacoes, selecionado, custos, preco):
+def salvar_detalhes(item_id, cotacoes, selecionado, custos, preco, referencias=None):
     """Grava cotações, fornecedor escolhido, custos e precificação em uma única transação."""
     con = database.conexao()
     database.marcar_analises_desatualizadas(item_id=item_id)
@@ -225,6 +227,9 @@ def salvar_detalhes(item_id, cotacoes, selecionado, custos, preco):
                  *[(c.get(k) or "").strip() for k in CAMPOS_TEXTO_V6 + CAMPOS_DATA]))
         con.execute("UPDATE itens SET fornecedor_selecionado = ?, atualizado_em = datetime('now','localtime') "
                     "WHERE id = ?", (None if selecionado is None else selecionado + 1, item_id))
+        if referencias is not None:
+            con.execute("UPDATE itens SET referencias_portfolio=? WHERE id=?",
+                        (json.dumps(referencias, ensure_ascii=False), item_id))
         chaves = ["aquisicao_unit"]   # despesas ficam na composição de custos (tabela despesas)
         con.execute(
             f"INSERT INTO custos (item_id, {', '.join(chaves)}, observacoes) VALUES (?, {', '.join('?' * len(chaves))}, ?) "
@@ -453,25 +458,15 @@ class SimuladorLance(ttk.Frame):
         self.indicador.configure(text="●  " + r.mensagem, bg=CORES_NIVEL[r.nivel], fg=E.BRANCO)
 
 
-class JanelaSimulador(tk.Toplevel):
-    """Pequena janela flutuante do simulador para usar durante o pregão."""
+class JanelaSimulador(E.Dialogo):
+    """Simulador de lance na área principal."""
 
     def __init__(self, master, obter_contexto):
-        super().__init__(master)
-        self.title("Simular lance — AtivaLICITEI")
-        self.configure(bg=E.FUNDO)
-        self.resizable(False, False)
-        topo = tk.BooleanVar(value=True)
-        self.attributes("-topmost", True)
+        super().__init__(master, "Simular lance", 620, 460)
         sim = SimuladorLance(self, obter_contexto, fundo="")
         sim.pack(padx=16, pady=(14, 6))
-        rod = ttk.Frame(self)
-        rod.pack(fill="x", padx=16, pady=(0, 12))
-        ttk.Checkbutton(rod, text="Manter sempre visível", variable=topo,
-                        command=lambda: self.attributes("-topmost", topo.get())).pack(side="left")
-        ttk.Button(rod, text="Atualizar dados do item", command=sim.atualizar).pack(side="right")
-        self.bind("<Escape>", lambda e: self.destroy())
-        E.centralizar(self, master.winfo_toplevel())
+        ttk.Button(self, text="Atualizar dados do item", command=sim.atualizar).pack(pady=(0, 12))
+        self.mostrar()
 
 
 # ==========================================================================
@@ -496,9 +491,117 @@ class PainelItem(ttk.Frame):
         self.abas_sem_edicao = ()
         self._montar_abas()
         self._montar_cartao()
+        self._montar_portfolio()
         self.carregar(None)
 
     # ---------------- cartão "Item selecionado" -----------------------------
+    def _montar_portfolio(self):
+        self.q_portfolio = E.QuadroRolavel(self.nb, horizontal=False)
+        self.nb.insert(1, self.q_portfolio, text="  Portfólio  ")
+        corpo = self.q_portfolio.interior
+        self.lb_natureza = ttk.Label(corpo, style="Branco.TLabel", font=E.F_NEGRITO)
+        self.lb_natureza.pack(anchor="w", pady=(0, 6))
+        ttk.Button(corpo, text="Adicionar do Portfólio", style="Accent.TButton",
+                   command=self.escolher_portfolio).pack(anchor="w")
+        self.acoes_referencias = ttk.Frame(corpo)
+        self.acoes_referencias.pack(anchor="w", pady=(6, 0))
+        self.lb_referencias = ttk.Label(corpo, style="Branco.TLabel", wraplength=640, justify="left")
+        self.lb_referencias.pack(anchor="w", pady=10)
+
+    def _atualizar_portfolio(self):
+        item = self.item or {}
+        referencias = list(self.referencias_portfolio.values())
+        tipo = item.get("natureza") or (referencias[0]["tipo"] if referencias else "")
+        unidade = item.get("unidade") or "não informada"
+        self.lb_natureza.configure(text=f"{tipo or 'Natureza a conferir'} · Unidade do edital: {unidade}")
+        self.lb_referencias.configure(text="\n\n".join(MC.texto_ficha_portfolio(ref) for ref in referencias)
+                                      or "Nenhuma ficha do Portfólio vinculada.")
+        for widget in self.acoes_referencias.winfo_children():
+            widget.destroy()
+        for chave in self.referencias_portfolio:
+            rotulo = "Remover execução própria" if chave == "proprio" else f"Remover oferta {chave}"
+            ttk.Button(self.acoes_referencias, text=rotulo,
+                       command=lambda k=chave: self._remover_portfolio(k)).pack(side="left", padx=(0, 5))
+        servico = tipo == "Serviço"
+        for chave in ("marca", "modelo"):
+            for widget in self.campos_cot[chave]:
+                if servico:
+                    widget.grid_remove()
+                else:
+                    widget.grid()
+        for chave, texto in {
+            "preco_unit": f"Preço por {unidade} (R$)" if item else "Preço unitário (R$)",
+            "prazo_entrega": "Prazo de execução" if servico else "Prazo de entrega",
+            "estoque": "Capacidade / disponibilidade" if servico else "Estoque / disponibilidade",
+            "garantia": "Garantia do serviço" if servico else "Garantia do produto",
+            "link": "Link da proposta" if servico else "Link do produto",
+        }.items():
+            self.campos_cot[chave][0].configure(text=texto)
+
+    def _remover_portfolio(self, chave):
+        ficha = self.referencias_portfolio[chave]
+        if not E.confirmar(self, "Remover oferta", "Remover a ficha e os valores vinculados a esta posição?"):
+            return
+        if chave == "proprio":
+            if ficha["custo_copiado"]:
+                self.cus_vars["aquisicao_unit"].set("")
+        else:
+            j = int(chave) - 1
+            for campo in self.cot_vars[j].values():
+                campo.set("")
+            if self.sel.get() == str(j):
+                self.sel.set("auto")
+        del self.referencias_portfolio[chave]
+        self.alterado = True
+        self._atualizar_portfolio()
+        self.recalcular()
+
+    def escolher_portfolio(self):
+        if not self.item:
+            return
+        import mapa_cotacao_ui
+
+        natureza = self.item.get("natureza") or next(
+            (f["tipo"] for f in self.referencias_portfolio.values()), "")
+        mapa_cotacao_ui.EscolherOfertaPortfolio(self, dict(self.item, natureza=natureza), self._aplicar_portfolio)
+
+    def _aplicar_portfolio(self, oferta, copiar_preco):
+        item = self.item
+        try:
+            ficha = MC.ficha_portfolio(item, oferta, copiar_preco)
+        except ValueError as exc:
+            E.erro(self, str(exc))
+            return False
+        if not oferta["fornecedor_id"]:
+            if oferta["tipo"] != "Serviço":
+                E.erro(self, "Vincule um fornecedor ao produto no Portfólio.")
+                return False
+            chave = "proprio"
+            if chave in self.referencias_portfolio or (copiar_preco and self.cus_vars["aquisicao_unit"].get()):
+                E.erro(self, "O item já tem uma referência ou custo de execução própria.")
+                return False
+            if copiar_preco:
+                self.cus_vars["aquisicao_unit"].set(para_campo(de_db(ficha["custo_final"])))
+        else:
+            posicao = next((j for j, campos in enumerate(self.cot_vars)
+                            if not any(v.get().strip() for v in campos.values())
+                            and str(j + 1) not in self.referencias_portfolio), None)
+            if posicao is None:
+                E.erro(self, "As três posições de cotação estão ocupadas.")
+                return False
+            chave = str(posicao + 1)
+            campos = self.cot_vars[posicao]
+            for k, valor in (("fornecedor_nome", oferta["fornecedor"]), ("marca", oferta["marca"]),
+                             ("modelo", oferta["modelo"]), ("link", oferta.get("oferta"))):
+                campos[k].set(valor or "")
+            if copiar_preco:
+                campos["preco_unit"].set(para_campo(de_db(ficha["custo_final"])))
+        self.referencias_portfolio[chave] = ficha
+        self.alterado = True
+        self._atualizar_portfolio()
+        self.nb.select(self.q_portfolio)
+        return True
+
     def _montar_cartao(self):
         quadro = E.QuadroRolavel(self.nb, horizontal=True)
         self.nb.insert(0, quadro, text="  Detalhes do item  ")
@@ -584,18 +687,19 @@ class PainelItem(ttk.Frame):
         self.sel = tk.StringVar(value="auto")
         self.sel.trace_add("write", self._mudou)
         self.cab_forn = []
-        self.cb_forn = []
+        self.campos_cot = {}
         for j in range(3):
             f.columnconfigure(j + 1, weight=1, uniform="forn")
             lb = tk.Label(f, text=f"Fornecedor {j + 1}", bg=E.BRANCO, fg=E.TEXTO, font=E.F_NEGRITO, anchor="w")
             lb.grid(row=1, column=j + 1, sticky="we", padx=6)
             self.cab_forn.append(lb)
         for i, (k, rot) in enumerate(CAMPOS_COTACAO, start=2):
-            ttk.Label(f, text=rot, style="Branco.TLabel").grid(row=i, column=0, sticky="w", padx=(0, 10), pady=3)
+            rotulo = ttk.Label(f, text=rot, style="Branco.TLabel")
+            rotulo.grid(row=i, column=0, sticky="w", padx=(0, 10), pady=3)
+            self.campos_cot[k] = [rotulo]
             for j in range(3):
                 if k == "fornecedor_nome":
-                    w = ttk.Combobox(f, textvariable=self.cot_vars[j][k], postcommand=self._atualizar_lista_forn)
-                    self.cb_forn.append(w)
+                    w = ttk.Entry(f, textvariable=self.cot_vars[j][k], state="readonly")
                 elif k in OPCOES_COTACAO:
                     w = ttk.Combobox(f, textvariable=self.cot_vars[j][k], state="readonly", width=14,
                                      values=list(OPCOES_COTACAO[k].values()))
@@ -606,6 +710,7 @@ class PainelItem(ttk.Frame):
                 else:
                     w = ttk.Entry(f, textvariable=self.cot_vars[j][k])
                 w.grid(row=i, column=j + 1, sticky="we", padx=6, pady=3)
+                self.campos_cot[k].append(w)
         linha = len(CAMPOS_COTACAO) + 2
         ttk.Label(f, text="Fornecedor escolhido", style="Branco.TLabel").grid(row=linha, column=0, sticky="w", pady=(8, 0))
         for j in range(3):
@@ -617,7 +722,8 @@ class PainelItem(ttk.Frame):
         self.lb_menor.grid(row=linha + 2, column=0, columnspan=4, sticky="w", pady=(10, 0))
         self.lb_sug = ttk.Label(f, style="SuaveBranco.TLabel", wraplength=760, justify="left")
         self.lb_sug.grid(row=linha + 3, column=0, columnspan=4, sticky="w", pady=(4, 0))
-        self._sugestoes = []
+        ttk.Button(f, text="Adicionar do Portfólio", style="Accent.TButton",
+                   command=self.escolher_portfolio).grid(row=linha + 4, column=0, columnspan=4, sticky="w", pady=8)
 
     def _aba_custos(self, f):
         self.titulo_cus = ttk.Label(f, style="Branco.TLabel", font=E.F_TITULO)
@@ -701,12 +807,6 @@ class PainelItem(ttk.Frame):
             self.pre_res[k] = (a, b)
 
     # ---------------- comportamento ------------------------------------------
-    def _atualizar_lista_forn(self):
-        sug = [x["nome"] for x in getattr(self, "_sugestoes", [])]   # histórico de itens semelhantes primeiro
-        lista = sug + [n for n in fornecedores.nomes() if n not in sug]
-        for cb in self.cb_forn:
-            cb.configure(values=lista)
-
     def _abrir_link(self, j):
         url = self.cot_vars[j]["link"].get().strip()
         if url:
@@ -727,7 +827,7 @@ class PainelItem(ttk.Frame):
 
     def _habilitar(self, ativo: bool):
         estado = "!disabled" if ativo else "disabled"
-        for quadro in (self.q_cot, self.q_cus, self.q_pre, self.q_lan):
+        for quadro in (self.q_cot, self.q_cus, self.q_pre, self.q_lan, self.q_portfolio):
             for w in quadro.interior.winfo_children():
                 self._estado_rec(w, estado)
         self.bt_salvar.state([estado])
@@ -810,6 +910,8 @@ class PainelItem(ttk.Frame):
         self._carregando = True
         self.item = obter_item(item_id) if item_id else None
         it = self.item
+        self.referencias_portfolio = dict(it["referencias_portfolio"]) if it else {}
+        self._atualizar_portfolio()
         for j in range(3):
             c = it["cotacoes"][j] if it else {}
             for k, _ in CAMPOS_COTACAO:
@@ -827,8 +929,7 @@ class PainelItem(ttk.Frame):
         self._preencher_despesas()
         for k, v in self.pre_vars.items():
             v.set(para_campo(it["preco"].get(k)) if it else "")
-        self._sugestoes = MC.sugerir_fornecedores(it["descricao"], ignorar_item=it["id"]) if it else []
-        self.lb_sug.configure(text=MC.texto_sugestoes(self._sugestoes) if it else "")
+        self.lb_sug.configure(text="Inclua a oferta pelo Portfólio." if it else "")
         rot = f"— Item {it['numero_item']}" if it else ""
         self.titulo_cot.configure(text=f"Cotações de fornecedores {rot}")
         self.titulo_cus.configure(text=f"Composição de custos {rot}")
@@ -1012,7 +1113,7 @@ class PainelItem(ttk.Frame):
                 self, "Preço acima do teto",
                 "O preço de venda ultrapassa o valor máximo do edital para este item.\n\nSalvar mesmo assim?"):
             return False
-        salvar_detalhes(self.item["id"], cots, sel, custos, preco)
+        salvar_detalhes(self.item["id"], cots, sel, custos, preco, self.referencias_portfolio)
         iid = self.item["id"]
         self.carregar(iid)
         if self.ao_salvar:

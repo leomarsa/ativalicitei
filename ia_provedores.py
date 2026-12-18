@@ -34,6 +34,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -43,7 +44,8 @@ import database
 import segredos
 
 TIPOS = (("gemini", "Google Gemini"), ("groq", "GroqCloud"), ("openrouter", "OpenRouter"),
-         ("ollama", "Ollama (local)"), ("openai", "OpenAI (ChatGPT)"), ("anthropic", "Claude — Anthropic"))
+         ("ollama", "Ollama (local)"), ("openai", "OpenAI (ChatGPT)"), ("anthropic", "Claude — Anthropic"),
+         ("deepseek", "DeepSeek"), ("nvidia", "NVIDIA Nemotron"), ("qwen", "Qwen"))
 NOME_TIPO = dict(TIPOS)
 MODALIDADES = (("gratuita", "Gratuita"), ("paga", "Paga"), ("local", "Local"))
 NOME_MODALIDADE = dict(MODALIDADES)
@@ -62,9 +64,16 @@ PADROES = {
     "anthropic": {"nome": "Claude — Anthropic", "endpoint": "https://api.anthropic.com",
                   "modelo": "claude-opus-5-5", "modalidade": "paga", "prioridade": 6, "ativo": 0,
                   "timeout": 180, "max_tokens": 16000, "custo_entrada_1m": "4", "custo_saida_1m": "20"},
+    "deepseek": {"nome": "DeepSeek", "endpoint": "https://api.deepseek.com",
+                 "modelo": "deepseek-flash", "modalidade": "paga", "prioridade": 7, "ativo": 0},
+    "nvidia": {"nome": "NVIDIA Nemotron", "endpoint": "https://integrate.api.nvidia.com/v1",
+               "modelo": "nvidia/nemotron-3.5-super-vl-120b-a12b", "modalidade": "gratuita", "prioridade": 0,
+               "ativo": 1, "max_tokens": 16384},
+    "qwen": {"nome": "Qwen", "endpoint": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+             "modelo": "qwen-plus", "modalidade": "paga", "prioridade": 9, "ativo": 0},
 }
 SEGREDO = {"gemini": "gemini", "groq": "groq", "openrouter": "openrouter", "openai": "openai", "ollama": None,
-           "anthropic": "anthropic"}
+           "anthropic": "anthropic", "deepseek": "deepseek", "nvidia": "nvidia", "qwen": "qwen"}
 
 #: Modelos oficiais da Anthropic (IDs da documentação) -> (rótulo, US$/1M entrada, US$/1M saída).
 #: Os preços preenchem os campos de custo para a estimativa de gasto; o usuário pode ajustá-los.
@@ -196,6 +205,10 @@ def validar(p: Provedor) -> list:
         erros.append("O Ollama roda localmente: use a modalidade Local.")
     if p.tipo != "ollama" and p.modalidade == "local":
         erros.append("Somente o Ollama é local.")
+    if p.tipo in ("deepseek", "nvidia", "qwen") and not p.endpoint.strip().lower().startswith("https://"):
+        erros.append("O endpoint do provedor deve usar HTTPS.")
+    if p.tipo in ("deepseek", "qwen") and p.modalidade != "paga":
+        erros.append("Use a modalidade Paga para este provedor.")
     if p.tipo == "anthropic" and p.modalidade != "paga":
         erros.append("A API do Claude (Anthropic) é paga por uso: use a modalidade Paga.")
     if p.tipo == "anthropic" and not p.endpoint.strip().lower().startswith("https://"):
@@ -333,9 +346,8 @@ def historico(limite=200) -> list:
 # Elegibilidade e ordem
 # ==========================================================================
 
-def elegibilidade(p: Provedor, agora: datetime = None) -> Optional[str]:
-    """None = pode ser usado; senão o motivo (texto) de não usar."""
-    agora = agora or datetime.now()
+def pendencia_configuracao(p: Provedor) -> Optional[str]:
+    """Motivos que exigem ajuste do usuário, sem considerar limites temporários."""
     if not p.ativo:
         return "inativo"
     if p.nuvem and not nuvem_autorizada():
@@ -346,6 +358,15 @@ def elegibilidade(p: Provedor, agora: datetime = None) -> Optional[str]:
         return "modelo pago sem autorização prévia"
     if p.tipo == "openrouter" and p.modalidade == "gratuita" and not p.modelo.endswith(":free"):
         return "modelo pago bloqueado no modo gratuito do OpenRouter"
+    return None
+
+
+def elegibilidade(p: Provedor, agora: datetime = None) -> Optional[str]:
+    """None = pode ser usado; senão o motivo (texto) de não usar."""
+    motivo = pendencia_configuracao(p)
+    if motivo:
+        return motivo
+    agora = agora or datetime.now()
     if p.indisponivel_ate:
         try:
             ate = datetime.strptime(p.indisponivel_ate, FMT)
@@ -362,9 +383,22 @@ def elegibilidade(p: Provedor, agora: datetime = None) -> Optional[str]:
     return None
 
 
-def ordenados(lista=None) -> list:
+def provedor_padrao() -> Optional[int]:
+    valor = database.obter_config("ia_provedor_padrao")
+    return int(valor) if str(valor).isdecimal() else None
+
+
+def definir_provedor_padrao(provedor_id: Optional[int]) -> None:
+    if provedor_id is not None and obter(provedor_id) is None:
+        raise ValueError("Selecione um provedor existente.")
+    database.salvar_config("ia_provedor_padrao", "" if provedor_id is None else str(provedor_id))
+
+
+def ordenados(lista=None, *, preferido=None) -> list:
     lista = listar() if lista is None else lista
-    return sorted(lista, key=lambda p: (p.modalidade == "paga", p.prioridade, p.id))
+    padrao = provedor_padrao()
+    return sorted(lista, key=lambda p: (p.id != padrao, p.id != preferido,
+                                        p.modalidade == "paga", p.prioridade, p.id))
 
 
 # ==========================================================================
@@ -457,15 +491,25 @@ def _chamar_openai(p, chave, payload, instrucoes, esquema):
 
 
 def _chamar_chat(p, chave, payload, instrucoes, esquema):
-    """GroqCloud e OpenRouter (API compatível com chat completions)."""
+    """Provedores compatíveis com Chat Completions."""
     cab = {"Authorization": f"Bearer {chave}"}
     if p.tipo == "openrouter":
         cab.update({"X-Title": "AtivaLICITEI"})
-    d = _http("POST", f"{p.endpoint}/chat/completions", {
+    corpo = {
         "model": p.modelo, "temperature": 0.2, "max_tokens": p.max_tokens,
         "response_format": {"type": "json_object"},
         "messages": [{"role": "system", "content": _instrucoes_json(instrucoes, esquema)},
-                     {"role": "user", "content": _mensagem(payload)}]}, cab, p.timeout)
+                     {"role": "user", "content": _mensagem(payload)}]}
+    if p.tipo == "deepseek":
+        corpo["thinking"] = {"type": "disabled"}
+    elif p.tipo == "qwen":
+        corpo["enable_thinking"] = False
+    elif p.tipo == "nvidia":
+        # O formato JSON é pedido no prompt e validado no fluxo comum.
+        corpo.pop("response_format")
+        if p.modelo == PADROES["nvidia"]["modelo"]:
+            corpo["chat_template_kwargs"] = {"enable_thinking": False}
+    d = _http("POST", f"{p.endpoint.rstrip('/')}/chat/completions", corpo, cab, p.timeout)
     if d.get("error"):
         e = d["error"]
         raise classificar(int(e.get("code") or 500) if str(e.get("code", "")).isdigit() else 500, json.dumps(e))
@@ -542,7 +586,9 @@ def _erro_anthropic(exc) -> ErroProvedor:
     baixo = (tipo + " " + msg).lower()
     if any(x in nome for x in _ERROS_CREDITO) or status == 402 or "billing" in baixo \
             or "credit balance" in baixo or "spend limit" in baixo:
-        return ErroProvedor("creditos", f"créditos ou limite de gastos da conta Anthropic esgotados (HTTP {status})")
+        detalhe = (": " + msg[:200]) if msg else ""
+        return ErroProvedor("creditos", f"créditos ou limite de gastos da conta Anthropic esgotados (HTTP {status})"
+                                        f"{detalhe}")
     if status == 413:
         return ErroProvedor("config", "solicitação grande demais para a API (HTTP 413)")
     if status == 529 or tipo == "overloaded_error":
@@ -587,7 +633,8 @@ def _chamar_anthropic(p, chave, payload, instrucoes, esquema):
 
 
 ADAPTADORES = {"openai": _chamar_openai, "groq": _chamar_chat, "openrouter": _chamar_chat,
-               "gemini": _chamar_gemini, "ollama": _chamar_ollama, "anthropic": _chamar_anthropic}
+               "gemini": _chamar_gemini, "ollama": _chamar_ollama, "anthropic": _chamar_anthropic,
+               "deepseek": _chamar_chat, "nvidia": _chamar_chat, "qwen": _chamar_chat}
 
 
 def _extrair_json(texto: str) -> dict:
@@ -636,7 +683,21 @@ def chamar(p: Provedor, payload, instrucoes, esquema, validar_fn=None):
     return dados, uso
 
 
-def executar(payload, instrucoes, esquema, validar_fn=None, lic_id=None, progresso=None, preferido=None) -> Resultado:
+def _payload_emitente(payload, provedor, emitente):
+    if not emitente:
+        return payload
+    try:
+        host = urlsplit(provedor.endpoint).hostname
+    except ValueError:
+        host = None
+    local = (not provedor.nuvem and host in {"localhost", "127.0.0.1", "::1"}
+             and (not urllib.request.getproxies() or urllib.request.proxy_bypass(host)))
+    autorizado = database.obter_config("emitente_ia_nuvem", "0") == "1" and nuvem_autorizada()
+    dados = emitente if local or autorizado else {k: emitente[k] for k in ("municipio", "uf") if k in emitente}
+    return {**payload, "emitente_DADOS": dados} if dados else payload
+
+
+def executar(payload, instrucoes, esquema, validar_fn=None, lic_id=None, progresso=None, preferido=None, *, emitente=None) -> Resultado:
     """Percorre os provedores na ordem até obter uma resposta válida. preferido = id do provedor a tentar primeiro
     (as mesmas regras de elegibilidade e autorização valem para ele)."""
     tentativas = []
@@ -649,17 +710,16 @@ def executar(payload, instrucoes, esquema, validar_fn=None, lic_id=None, progres
             except Exception:  # noqa: BLE001
                 pass
 
-    fila = ordenados()
-    if preferido:
-        fila.sort(key=lambda x: x.id != int(preferido))
+    fila = ordenados(preferido=int(preferido) if preferido else None)
     for p in fila:
         motivo = elegibilidade(p, agora)
         if motivo:
             if p.ativo:
                 tentativas.append({"provedor": p.nome, "modelo": p.modelo, "motivo": f"ignorado: {motivo}"})
             continue
+        dados_envio = _payload_emitente(payload, p, emitente)
         if p.limite_custo_mes is not None and p.modalidade == "paga":
-            maximo = custo_maximo_chamada(p, payload, instrucoes)
+            maximo = custo_maximo_chamada(p, dados_envio, instrucoes)
             if maximo is not None and custo_mes(p) + maximo > p.limite_custo_mes:
                 tentativas.append({"provedor": p.nome, "modelo": p.modelo, "motivo": (
                     f"ignorado: esta análise poderia ultrapassar o limite de gastos do mês (até US$ {maximo:.4f})")})
@@ -678,7 +738,7 @@ def executar(payload, instrucoes, esquema, validar_fn=None, lic_id=None, progres
             avisar(f"Consultando {p.nome} ({p.modelo})" + (f" — tentativa {n}" if n > 1 else "") + "…")
             t0 = time.monotonic()
             try:
-                dados, uso = chamar(p, payload, instrucoes, esquema, validar_fn)
+                dados, uso = chamar(p, dados_envio, instrucoes, esquema, validar_fn)
             except ErroProvedor as exc:
                 ms = int((time.monotonic() - t0) * 1000)
                 registrar(lic_id, p, {}, False, f"{exc.categoria}: {exc}", ms)

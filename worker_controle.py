@@ -17,7 +17,9 @@ from datetime import datetime
 
 import automacao_dados as A
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+from paths import application_dir
+
+BASE_DIR = str(application_dir())
 SCRIPT = os.path.join(BASE_DIR, "worker.py")
 CHAVE_RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
 NOME_RUN = "AtivaLICITEI Worker"
@@ -36,6 +38,8 @@ def interpretador_sem_janela() -> str:
 
 
 def comando() -> list:
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "--worker"]
     return [interpretador_sem_janela(), SCRIPT]
 
 
@@ -87,7 +91,7 @@ def _winreg():
 
 
 def linha_run() -> str:
-    return " ".join(f'"{p}"' for p in comando())
+    return subprocess.list2cmdline(comando())
 
 
 def autoiniciar_ativo() -> bool:

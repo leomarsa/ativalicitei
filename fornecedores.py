@@ -9,9 +9,12 @@ from tkinter import ttk
 
 import database
 import estilo as E
+import rotas
+from portfolio_fiscal import UFS
 
 CAMPOS = (
-    ("nome", "Nome da empresa *", 40),
+    ("nome", "Nome comercial *", 25),
+    ("razao_social", "Razão social", 25),
     ("cnpj", "CNPJ", 22),
     ("contato", "Nome do contato", 30),
     ("telefone", "Telefone", 20),
@@ -20,6 +23,14 @@ CAMPOS = (
     ("website", "Website", 30),
     ("observacoes", "Observações", 40),
 )
+
+
+ENDERECO = (
+    ("cep", "CEP", 12), ("logradouro", "Logradouro", 23), ("numero", "Número", 10),
+    ("complemento", "Complemento", 20), ("bairro", "Bairro", 20),
+    ("municipio", "Município", 20), ("uf", "UF", 5),
+)
+COLUNAS = tuple(k for k, _, _ in (*CAMPOS, *ENDERECO))
 
 
 # --------------------------------------------------------------------------
@@ -31,8 +42,9 @@ def listar(filtro: str = ""):
            "FROM fornecedores f")
     args = ()
     if filtro:
-        sql += " WHERE f.nome LIKE ? OR f.cnpj LIKE ? OR f.contato LIKE ?"
-        args = (f"%{filtro}%",) * 3
+        sql += (" WHERE f.nome LIKE ? OR f.cnpj LIKE ? OR f.contato LIKE ? "
+                "OR f.razao_social LIKE ? OR f.municipio LIKE ? OR f.uf = UPPER(?)")
+        args = (f"%{filtro}%",) * 5 + (filtro,)
     sql += " ORDER BY f.nome COLLATE NOCASE"
     return [dict(r) for r in database.conexao().execute(sql, args)]
 
@@ -72,6 +84,12 @@ def validar(dados: dict) -> list:
     email = dados.get("email", "").strip()
     if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         erros.append("E-mail inválido.")
+    cep = (dados.get("cep") or "").strip()
+    if cep and not re.fullmatch(r"[0-9]{5}-?[0-9]{3}", cep):
+        erros.append("Informe o CEP com 8 dígitos.")
+    uf = (dados.get("uf") or "").strip().upper()
+    if uf and uf not in UFS:
+        erros.append("Informe uma UF brasileira válida.")
     return erros
 
 
@@ -83,20 +101,27 @@ def formatar_cnpj(texto: str) -> str:
 
 
 def salvar(dados: dict, fid=None) -> int:
-    dados = {k: (dados.get(k) or "").strip() for k, _, _ in CAMPOS}
-    dados["cnpj"] = formatar_cnpj(dados["cnpj"])
     con = database.conexao()
     try:
         with con:
-            if fid:
-                con.execute(
-                    "UPDATE fornecedores SET nome=?, cnpj=?, contato=?, telefone=?, whatsapp=?, email=?, "
-                    "website=?, observacoes=? WHERE id=?",
-                    tuple(dados[k] for k, _, _ in CAMPOS) + (fid,))
+            antigo = obter(fid) if fid is not None else {}
+            if antigo is None:
+                raise ValueError("O fornecedor selecionado não existe mais.")
+            valores = {k: (dados.get(k, antigo.get(k)) or "").strip() for k in COLUNAS}
+            erros = validar(valores)
+            if erros:
+                raise ValueError("\n".join(erros))
+            valores["cnpj"] = formatar_cnpj(valores["cnpj"])
+            valores["cep"] = rotas.formatar_cep(valores["cep"])
+            valores["uf"] = valores["uf"].upper()
+            params = tuple(valores[k] for k in COLUNAS)
+            if fid is not None:
+                campos = ", ".join(f"{k}=?" for k in COLUNAS)
+                con.execute(f"UPDATE fornecedores SET {campos} WHERE id=?", params + (fid,))
                 return fid
-            return con.execute(
-                "INSERT INTO fornecedores (nome, cnpj, contato, telefone, whatsapp, email, website, observacoes) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", tuple(dados[k] for k, _, _ in CAMPOS)).lastrowid
+            marcadores = ", ".join("?" for _ in COLUNAS)
+            return con.execute(f"INSERT INTO fornecedores ({', '.join(COLUNAS)}) VALUES ({marcadores})",
+                               params).lastrowid
     except sqlite3.IntegrityError as exc:
         raise ValueError("Já existe um fornecedor com esse nome.") from exc
 
@@ -108,6 +133,8 @@ def excluir(fid):
         raise ValueError(f"Este fornecedor é usado em {usos} cotação(ões). "
                          "Remova-o das cotações antes de excluí-lo.")
     with con:
+        if con.execute("SELECT 1 FROM portfolio_itens WHERE fornecedor_id=?", (fid,)).fetchone():
+            raise ValueError("Este fornecedor está vinculado ao Portfólio. Altere o vínculo antes de excluí-lo.")
         con.execute("DELETE FROM fornecedores WHERE id = ?", (fid,))
 
 
@@ -122,7 +149,9 @@ class JanelaFornecedores(E.Dialogo):
         super().__init__(master, "Fornecedores", 1100, 620)
         self.ao_alterar = ao_alterar
         self.fid = None
-        self.vars = {k: tk.StringVar() for k, _, _ in CAMPOS}
+        self.vars = {k: tk.StringVar(self) for k in COLUNAS}
+        self._busca_cep_ativa = False
+        self._revisao_form = 0
         self.busca = tk.StringVar()
 
         corpo = ttk.Frame(self, padding=16)
@@ -139,20 +168,38 @@ class JanelaFornecedores(E.Dialogo):
         ent.pack(side="left")
         self.busca.trace_add("write", lambda *a: self.recarregar())
 
-        cols = [("nome", "Empresa", 220, "w"), ("cnpj", "CNPJ", 140, "w"), ("contato", "Contato", 130, "w"),
-                ("telefone", "Telefone", 110, "w"), ("whatsapp", "WhatsApp", 110, "w"),
-                ("email", "E-mail", 170, "w"), ("usos", "Cotações", 70, "center")]
+        cols = [("nome", "Empresa", 220, "w"), ("cnpj", "CNPJ", 136, "w"),
+                ("municipio", "Município", 140, "w"), ("uf", "UF", 42, "center"),
+                ("telefone", "Telefone", 100, "w"), ("usos", "Cotações", 70, "center")]
         quadro, self.tv = E.tabela_com_rolagem(corpo, cols)
         quadro.grid(row=1, column=0, sticky="nsew", padx=(0, 12), pady=(8, 0))
         self.tv.bind("<<TreeviewSelect>>", self._selecionar)
 
-        form = ttk.LabelFrame(corpo, text="Dados do fornecedor", padding=12)
+        form = ttk.Frame(corpo)
         form.grid(row=1, column=1, sticky="nsew", pady=(8, 0))
-        form.columnconfigure(1, weight=1)
-        for i, (k, rot, larg) in enumerate(CAMPOS):
-            E.campo(form, i, 0, rot, self.vars[k], larg)
+        form.columnconfigure(0, weight=1)
+        form.rowconfigure(0, weight=1)
+        abas = ttk.Notebook(form)
+        abas.grid(row=0, column=0, sticky="nsew")
+        for titulo, campos in (("Cadastro e contato", CAMPOS), ("Endereço", ENDERECO)):
+            quadro_form = E.QuadroRolavel(abas, horizontal=False)
+            abas.add(quadro_form, text=titulo)
+            campos_form = quadro_form.interior
+            campos_form.columnconfigure(1, weight=1)
+            for i, (k, rot, larg) in enumerate(campos):
+                if k == "uf":
+                    ttk.Label(campos_form, text=rot).grid(row=i, column=0, sticky="w")
+                    ttk.Combobox(campos_form, textvariable=self.vars[k], values=("", *UFS),
+                                 state="readonly", width=5).grid(row=i, column=1, sticky="w", padx=5)
+                else:
+                    E.campo(campos_form, i, 0, rot, self.vars[k], larg)
+            if titulo == "Endereço":
+                self.bt_cep = ttk.Button(campos_form, text="Buscar CEP", command=self.buscar_cep)
+                self.bt_cep.grid(row=len(campos), column=1, sticky="w", pady=5)
+                self.lb_cep = ttk.Label(campos_form, style="Suave.TLabel", wraplength=310)
+                self.lb_cep.grid(row=len(campos)+1, column=0, columnspan=2, sticky="w")
         botoes = ttk.Frame(form)
-        botoes.grid(row=len(CAMPOS), column=0, columnspan=2, sticky="ew", pady=(12, 0))
+        botoes.grid(row=1, column=0, sticky="ew", pady=(8, 0))
         for i, (txt, estilo, cmd) in enumerate((("Novo", "TButton", self.limpar),
                                                 ("Excluir", "Perigo.TButton", self.excluir),
                                                 ("Salvar", "Accent.TButton", self.salvar))):
@@ -160,8 +207,6 @@ class JanelaFornecedores(E.Dialogo):
             ttk.Button(botoes, text=txt, style=estilo, command=cmd, width=8).grid(
                 row=0, column=i, sticky="ew", padx=(0 if i == 0 else 4, 0 if i == 2 else 4))
 
-        ttk.Label(corpo, text="Fornecedores digitados nas cotações também são cadastrados aqui automaticamente.",
-                  style="Suave.TLabel").grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 0))
         self.recarregar()
         self.mostrar()
 
@@ -169,8 +214,7 @@ class JanelaFornecedores(E.Dialogo):
         self.tv.delete(*self.tv.get_children())
         for n, f in enumerate(listar(self.busca.get().strip())):
             self.tv.insert("", "end", iid=str(f["id"]), tags=("par" if n % 2 == 0 else "impar",),
-                           values=(f["nome"], f["cnpj"], f["contato"], f["telefone"], f["whatsapp"],
-                                   f["email"], f["usos"]))
+                           values=(f["nome"], f["cnpj"], f["municipio"], f["uf"], f["telefone"], f["usos"]))
 
     def _selecionar(self, _=None):
         sel = self.tv.selection()
@@ -179,14 +223,51 @@ class JanelaFornecedores(E.Dialogo):
         f = obter(int(sel[0]))
         if f:
             self.fid = f["id"]
+            self._revisao_form += 1
+            self.lb_cep.configure(text="")
             for k, v in self.vars.items():
                 v.set(f.get(k) or "")
 
     def limpar(self):
+        self._revisao_form += 1
+        self.lb_cep.configure(text="")
         self.fid = None
         for v in self.vars.values():
             v.set("")
         self.tv.selection_remove(*self.tv.selection())
+
+    def buscar_cep(self):
+        cep = self.vars["cep"].get().strip()
+        if self._busca_cep_ativa:
+            return
+        if not re.fullmatch(r"[0-9]{5}-?[0-9]{3}", cep):
+            self.lb_cep.configure(text="Informe um CEP com 8 dígitos.")
+            return
+        revisao = self._revisao_form
+        self._busca_cep_ativa = True
+        self.bt_cep.state(["disabled"])
+        self.lb_cep.configure(text="Consultando CEP…")
+
+        def liberar():
+            self._busca_cep_ativa = False
+            self.bt_cep.state(["!disabled"])
+            if revisao != self._revisao_form or cep != self.vars["cep"].get().strip():
+                self.lb_cep.configure(text="")
+                return False
+            return True
+
+        def ok(dados):
+            if liberar():
+                for k in ("cep", "logradouro", "bairro", "municipio", "uf"):
+                    if dados.get(k):
+                        self.vars[k].set(dados[k])
+                self.lb_cep.configure(text="Endereço localizado. Confira o número e o complemento.")
+
+        def falha(exc):
+            if liberar():
+                self.lb_cep.configure(text=str(exc))
+
+        E.em_segundo_plano(self, lambda: rotas.consultar_cep(cep), ok, falha)
 
     def salvar(self):
         dados = {k: v.get() for k, v in self.vars.items()}

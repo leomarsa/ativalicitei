@@ -49,6 +49,13 @@ class TestCreditos(unittest.TestCase):
                 with open(os.path.join(RAIZ, nome), encoding="utf-8") as f:
                     self.assertIsNone(padrao.search(f.read()), nome)
 
+    def test_pix_estatico_confere_com_vetor_do_banco_central(self):
+        from sobre_ui import pix_copia_e_cola
+        codigo = pix_copia_e_cola("123e4567-e12b-12d1-a456-426655440000", "Fulano de Tal", "BRASÍLIA")
+        self.assertEqual(codigo, "00020126580014br.gov.bcb.pix0136123e4567-e12b-12d1-a456-426655440000"
+                                 "5204000053039865802BR5913Fulano de Tal6008BRASILIA62070503***6304"
+                                 "1D3D")
+
     def test_links(self):
         import webbrowser
         abertos, orig = [], webbrowser.open
@@ -97,9 +104,16 @@ class TestJanelaSobre(BaseBanco):
         self.girar()
         self.assertTrue(d.winfo_viewable())
         self.assertEqual(d.lb_versao.cget("text"), "AtivaLICITEI 9.9")
-        self.assertIn("versão 18", d.lb_banco.cget("text"))
+        import database
+        versao = database.conexao().execute("PRAGMA user_version").fetchone()[0]
+        self.assertIn(f"versão {versao}", d.lb_banco.cget("text"))
         self.assertIs(sobre_ui.abrir(self.raiz, "9.9"), d)       # não abre uma segunda janela
-        janelas = [w for w in self.raiz.winfo_children() if isinstance(w, sobre_ui.DialogoSobre)]
+        janelas, pilha = [], [self.raiz]                         # integrado ou em janela própria
+        while pilha:
+            w = pilha.pop()
+            pilha.extend(w.winfo_children())
+            if isinstance(w, sobre_ui.DialogoSobre):
+                janelas.append(w)
         self.assertEqual(len(janelas), 1)
         d.event_generate("<Escape>")
         self.girar()
@@ -139,13 +153,17 @@ class TestJanelaSobre(BaseBanco):
                                         "https://wa.me/5565996760062"])
         d.fechar()
 
-    def test_destaque_do_apoio_e_cabe_em_tela_pequena(self):
+    def test_tela_apoio_com_qr_e_chave_sem_botoes(self):
         import sobre_ui
         d = sobre_ui.abrir(self.raiz, "3.3", apoio=True)
         self.girar(10)
-        self.assertEqual(d.focus_lastfor(), d.bt_pix)
+        self.assertIsInstance(d, sobre_ui.DialogoApoio)
+        self.assertEqual(d.chave_pix.get(), creditos.PIX)
+        self.assertGreater(len(d.qr_pix.find_all()), 100)
+        self.assertFalse(hasattr(d, "botoes"))
+        self.assertFalse(hasattr(d, "bt_pix"))
         self.assertLessEqual(d.winfo_height(), d.winfo_screenheight())
-        # chamar de novo com apoio=True apenas destaca o card na mesma janela
+        # Reabrir mantém a mesma janela de apoio.
         self.assertIs(sobre_ui.abrir(self.raiz, "3.3", apoio=True), d)
         d.fechar()
 
@@ -215,8 +233,8 @@ class TestSobreNoApp(BaseBanco):
         self.girar(10)
         d = sobre_ui._instancia
         self.assertIsNotNone(d)
-        self.assertEqual(d.focus_lastfor(), d.bt_pix)                 # abriu destacando a contribuição
-        self.assertIn(main_versao(), d.lb_versao.cget("text"))
+        self.assertIsInstance(d, sobre_ui.DialogoApoio)
+        self.assertEqual(d.chave_pix.get(), creditos.PIX)
         d.fechar()
         self.girar()
         # crédito do rodapé: "Desenvolvido por Leomar Soares de Almeida" abre a janela Sobre
@@ -226,11 +244,6 @@ class TestSobreNoApp(BaseBanco):
         self.assertIsNotNone(sobre_ui._instancia)
         self.assertEqual(self.abertos, [])                         # nada foi aberto no navegador
         sobre_ui._instancia.fechar()
-
-
-def main_versao():
-    import main
-    return main.VERSAO
 
 
 if __name__ == "__main__":
