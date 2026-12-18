@@ -543,6 +543,8 @@ class PainelDashboard(tk.Frame):
         hora = (c["obtido_em"] or "")[11:16]
         b["rodape"].configure(text=f"Open-Meteo · atualizado às {hora}" + (" · desatualizado" if velho else ""),
                               fg=ALERTA if velho else SUAVE)
+        if self._offline():
+            self._rodape_offline("clima", c["obtido_em"])
         desenhar_clima(b["canvas"], d.get("icone") or "nuvem", d.get("dia", True))
 
     def atualizar_clima(self, agendar=True):
@@ -573,6 +575,9 @@ class PainelDashboard(tk.Frame):
             self._registrar_falha("clima", str(exc))
             self._mostrar_clima()
 
+        if self._offline():
+            self._mostrar_clima()       # sem internet: não consulta; mostra o último valor válido
+            return
         self.blocos["clima"]["rodape"].configure(text="Atualizando…", fg=SUAVE)
         self._tarefa("clima", trabalho, ok, falha)
 
@@ -622,6 +627,8 @@ class PainelDashboard(tk.Frame):
         if d.get("aviso"):
             rod += " · " + ("AwesomeAPI" if d.get("tipo") == "ptax" else "PTAX") + " indisponível"
         b["rodape"].configure(text=rod, fg=ALERTA if velho or d.get("aviso") else SUAVE)
+        if self._offline():
+            self._rodape_offline("dolar", c["obtido_em"])
         self._mostrar_serie()
 
     def _mostrar_serie(self):
@@ -649,10 +656,41 @@ class PainelDashboard(tk.Frame):
             self._registrar_falha("cambio", str(exc))
             self._mostrar_dolar()
 
+        if self._offline():
+            self._mostrar_dolar()
+            return
         self.blocos["dolar"]["rodape"].configure(text="Atualizando…", fg=SUAVE)
         self._tarefa("cambio", lambda c, p: A.cambio(pref, chave), ok, falha)
 
+    @staticmethod
+    def _offline() -> bool:
+        try:
+            import conectividade
+            return not conectividade.permite_rede()
+        except Exception:  # noqa: BLE001
+            return False
+
+    def _rodape_offline(self, bloco, obtido_em):
+        """Sem internet: mantém o último valor válido, com a data, marcado como desatualizado."""
+        quando = ""
+        if obtido_em:
+            quando = f" de {obtido_em[8:10]}/{obtido_em[5:7]} {obtido_em[11:16]}"
+        self.blocos[bloco]["rodape"].configure(text=f"● Offline · dados{quando} desatualizados", fg=CRITICO)
+
+    def conectividade_mudou(self, offline: bool, voltou: bool):
+        """Avisado pela janela principal: offline marca clima/dólar como desatualizados; na reconexão atualiza."""
+        if voltou:
+            if D.ligado("mostrar_clima"):
+                self.atualizar_clima(agendar=False)
+            if D.ligado("mostrar_dolar"):
+                self.atualizar_dolar(agendar=False)
+        else:
+            self._mostrar_clima()
+            self._mostrar_dolar()
+
     def _registrar_falha(self, fonte, erro):
+        if self._offline():
+            return                      # sem internet não é falha da API: não gera alerta
         if D.ligado("alertas_ativos"):
             D._gravar([D.alerta_api(fonte, erro)], datetime.now())
             self._mostrar_alertas()
@@ -922,6 +960,11 @@ class PainelDashboard(tk.Frame):
             self.agendar("radar", intervalo * 1000, self.sincronizar_radar)
             if not D.ligado("radar_sincronizar"):
                 return
+        if self._offline():
+            if manual:
+                import conectividade_ui as CU
+                CU.DialogoSemInternet.abrir(self, ao_tentar=lambda: self.sincronizar_radar(manual=True))
+            return
         ult = RD.ultima_consulta()
         if not ult:
             if manual:

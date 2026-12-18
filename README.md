@@ -225,6 +225,9 @@ C:\AtivaLICITEI\
 ├── dashboard_ia.py    Insights da IA (opcional, sob demanda)
 ├── database.py        conexão SQLite, criação/migração do banco, licitação modelo e backup
 ├── calculos.py        regras de cálculo (Decimal), sem interface
+├── conectividade.py   diagnóstico de internet e serviços, circuit breaker e modo offline (sem interface)
+├── conectividade_dados.py  parâmetros, estado compartilhado e histórico de conectividade
+├── conectividade_ui.py     Central de Conectividade, indicador do rodapé e alerta "Sem acesso à internet"
 ├── licitacoes.py      cadastro e consulta de licitações
 ├── fornecedores.py    cadastro de fornecedores
 ├── cotacoes.py        itens, cotações, custos, precificação e simulador de lance
@@ -393,6 +396,17 @@ Cores: verde (margem desejada), amarelo (aceitável), laranja (abaixo da mínima
 - Todos os provedores recebem as mesmas instruções e os mesmos dados. As chaves ficam protegidas pelo Windows (DPAPI) em `%APPDATA%\AtivaLICITEI`; as variáveis `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY` e `OPENAI_API_KEY` têm prioridade. Nomes de fornecedores, CNPJ, órgão, endereços completos, placas e observações não são enviados. Números são sempre do Python; valor em R$ citado pela IA que não exista nos cálculos é sinalizado. A chamada roda em segundo plano.
 
 Nenhum lance é enviado automaticamente. A participação e cada lance exigem validação humana.
+
+## Conectividade e modo offline
+
+O AtivaLICITEI monitora a internet (DNS, HTTPS e latência em vários destinos, com TLS verificado e proxy do
+sistema respeitado) e separa **sem internet**, **serviço fora do ar** e **erro de autenticação, crédito ou limite**.
+Uma conexão lenta aparece como *instável*, nunca como offline. Sem internet, o Radar oferece o cache anterior, a IA
+em nuvem fica suspensa (sem trocar de provedor e sem respostas inventadas), o Copiloto entra em modo offline, a fila
+do WhatsApp é mantida sem duplicar mensagens, o Worker suspende as tarefas externas e o Dashboard mostra os últimos
+valores com a data. O ponto colorido no rodapé abre a **Central de Conectividade** (também em *Configurações ›
+Conectividade e modo offline*). O diagnóstico não faz chamadas pagas de IA. Guia:
+[docs/CONECTIVIDADE.md](docs/CONECTIVIDADE.md).
 
 ## Segurança e Credenciais (versão 3.2)
 

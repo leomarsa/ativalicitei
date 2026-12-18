@@ -78,6 +78,7 @@ class Copiloto:
         self.ocupado = False
         self.minimizado = False
         self.painel = None
+        self.offline = False
         self._balao = None
         self._balao_id = None
         self._balao_top = None     # Toplevel do balão quando a tela está numa janela própria
@@ -565,7 +566,7 @@ class Copiloto:
                 fn, res, exc = self.fila.get_nowait()
                 self.ocupado = False
                 if self.painel is not None:
-                    self.painel.status("")
+                    self.painel.status(self.AVISO_OFFLINE if self.offline else "")
                 try:
                     fn(res, exc)
                 except tk.TclError:
@@ -691,9 +692,25 @@ class Copiloto:
             return
         self._perguntar_ia(texto, incluir_documentos=acao == "analisar_edital")
 
+    AVISO_OFFLINE = "● Modo offline: sem internet. Recursos locais disponíveis; IA e consultas externas suspensas."
+
+    def definir_offline(self, offline: bool):
+        """Modo offline (v3.4): aviso discreto no painel; os recursos externos voltam sozinhos na reconexão."""
+        if offline == self.offline:
+            return
+        self.offline = offline
+        if self.painel is not None and not self.ocupado:
+            self.painel.status(self.AVISO_OFFLINE if offline else "Conexão restabelecida: recursos externos "
+                                                                  "disponíveis novamente.")
+
     def _buscar_fornecedores(self):
         import radar_api as R
         import copiloto_ia as CI
+        if self.offline:
+            self.responder("Modo offline: sem internet não consigo consultar o Compras.gov.br nem a web. Use o "
+                           "histórico local em Fornecedores e nas cotações já registradas; tente de novo quando a "
+                           "conexão voltar.", "busca")
+            return
         ctx = self.ctx
         web = CI.pesquisar_fornecedores_web if CI.pesquisa_web_disponivel() == "" else None
         self._em_fundo("Buscando fornecedores (histórico, Compras.gov.br" + (", web" if web else "") + ")…",
@@ -716,6 +733,10 @@ class Copiloto:
                 self.responder(res.formatada(), "ia", res.tokens,ctx=ctx)
             elif isinstance(exc, CI.LimiteCopiloto):
                 self.responder(str(exc),ctx=ctx)
+            elif isinstance(exc, getattr(IP, "IAOffline", ())):
+                self.responder("Modo offline: o computador está sem acesso à internet, por isso não consultei a IA "
+                               "(nenhuma resposta foi inventada). Os cálculos do motor Python e os recursos locais "
+                               "continuam disponíveis: " + AC.ajuda(), ctx=ctx)
             elif isinstance(exc, IP.SemIADisponivel):
                 self.responder(CI.aviso_indisponivel(exc) + " Os recursos locais do Copiloto continuam disponíveis.", ctx=ctx)
             else:

@@ -90,6 +90,9 @@ class BaseBanco(unittest.TestCase):
         os.environ["APPDATA"] = self.dir
         os.environ.pop("EVOLUTION_API_KEY", None)
         database.inicializar(os.path.join(self.dir, "t.db"))
+        import conectividade                       # v3.4: nenhum monitor real de rede nos testes
+        conectividade.AUTOINICIAR = False
+        conectividade.redefinir(None)
 
     def tearDown(self):
         database.fechar()
