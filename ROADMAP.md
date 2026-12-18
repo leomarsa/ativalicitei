@@ -11,6 +11,7 @@
 - [x] Remover inclusão manual de licitações da interface.
 - [x] Mapa de cotação em páginas: Licitações › Itens da licitação › Item.
 - [ ] Certificação visual em monitores 4K e múltiplos monitores.
+- [x] Tela de carregamento na abertura com etapas reais (v3.6.6, `docs/INICIALIZACAO.md`).
 
 ## Estabilidade e evolução
 
@@ -237,3 +238,40 @@ Salvar e Cancelar ficam no rodapé fixo dos diálogos. As dicas explicam a cobra
 ## Grid compacto do Radar Licitei
 
 A tabela usa dez colunas. A prévia por linha mostra horários, objeto, valor, fonte e compatibilidade. Favoritos ficam sinalizados no edital e podem ser alterados pelo menu de contexto.
+
+
+## Detalhes do edital no Radar
+
+A visão geral ganha resumo de valor, prazo e local, objeto em destaque, dados complementares recolhíveis e rodapé fixo.
+
+
+## Carteira de licitações
+
+O menu Licitações agrupa cadastro, itens e custos. A carteira tem visualizações de acompanhamento e financeira, filtros identificados e ações no rodapé.
+
+
+## Telas integradas ao AtivaLICITEI
+
+Portfólio, módulos e formulários abrem na área principal com navegação de volta. Confirmações, seletores nativos e prévias breves mantêm seu comportamento.
+
+
+## Copiloto integrado
+
+O Copiloto abre na janela principal. Usa a coluna lateral em telas largas e a área central em telas estreitas.
+
+
+## Voltar no rodapé
+
+As páginas integradas e o Copiloto exibem a ação Voltar no rodapé fixo, alinhada à esquerda.
+
+## Estabilidade da interface (análise de 2026-12-18)
+
+- [x] Fechar o programa com telas integradas abertas sem janelas de erro.
+- [x] Copiloto sem redesenho forçado a cada troca de tela.
+- [x] OpenPyXL/NumPy e httpx fora da abertura do programa.
+- [x] Dashboard escondido não redesenha relógio nem indicadores.
+- [x] Busca manual do Radar com prioridade sobre a sincronização do Dashboard.
+- [ ] Unificar a cor do botão principal (verde #16A34A × verde-petróleo) e o estilo dos botões Excluir.
+- [ ] Remover botões Fechar internos das páginas integradas (o rodapé já tem Voltar).
+- [ ] Dividir as funções mais complexas (analise_ia.gerar_relatorio, automacao_dados.validar, automacao._executar).
+- [ ] Publicar nova versão do instalador (o PC roda o executável 3.6.1, que ainda tem o erro KeyError 'nvidia').

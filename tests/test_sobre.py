@@ -104,9 +104,16 @@ class TestJanelaSobre(BaseBanco):
         self.girar()
         self.assertTrue(d.winfo_viewable())
         self.assertEqual(d.lb_versao.cget("text"), "AtivaLICITEI 9.9")
-        self.assertIn("versão 18", d.lb_banco.cget("text"))
+        import database
+        versao = database.conexao().execute("PRAGMA user_version").fetchone()[0]
+        self.assertIn(f"versão {versao}", d.lb_banco.cget("text"))
         self.assertIs(sobre_ui.abrir(self.raiz, "9.9"), d)       # não abre uma segunda janela
-        janelas = [w for w in self.raiz.winfo_children() if isinstance(w, sobre_ui.DialogoSobre)]
+        janelas, pilha = [], [self.raiz]                         # integrado ou em janela própria
+        while pilha:
+            w = pilha.pop()
+            pilha.extend(w.winfo_children())
+            if isinstance(w, sobre_ui.DialogoSobre):
+                janelas.append(w)
         self.assertEqual(len(janelas), 1)
         d.event_generate("<Escape>")
         self.girar()

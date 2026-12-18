@@ -3,6 +3,52 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
+## 3.6.6 — tela de carregamento, estabilidade, desempenho e padronização visual (2026-12-18)
+
+### Tela de carregamento na abertura
+
+- **Tela de carregamento**: ao abrir o programa aparece uma janela compacta e centralizada (azul-marinho, destaque
+  verde-petróleo, marca oficial) com "Carregando o sistema", a etapa em andamento e a barra com percentual. A janela
+  principal fica oculta durante a preparação e aparece de uma vez, maximizada e pronta, sem piscar.
+- **Progresso real**: dez etapas (módulos, banco de dados, credenciais, preferências, interface, licitações,
+  Copiloto, tela inicial); 100 % só quando o Dashboard está pronto. Fluxo em `docs/INICIALIZACAO.md`.
+- **Abertura responsiva e sem internet**: as etapas rodam pelo laço de eventos do Tk, na thread principal; Radar,
+  clima, câmbio e versão continuam em segundo plano.
+- **Falha na abertura**: a tela fecha, o erro vai para `logs\erros.log` com a etapa, e aparece uma mensagem clara.
+- O cadastro do Emitente no primeiro uso abre depois que a janela principal está visível; o Worker
+  (`--worker`) continua sem interface e agora nem carrega os módulos das telas.
+- **Executável**: `app.spec` inclui `PIL._tkinter_finder` (o Pillow o carrega pelo módulo C e o PyInstaller não o
+  detectava; no executável, os ícones do Dashboard falhavam com "No module named PIL._tkinter_finder").
+
+### Estabilidade, desempenho e padronização visual
+
+Análise geral do sistema com o código do PC e uma cópia do banco real (69 MB). Detalhes em
+`docs/ANALISE_TECNICA_2026-12-18.md`.
+
+- **Fim do "Erro inesperado: invalid command name .!frame"**: fechar o programa com uma tela integrada aberta
+  (Portfólio, Composição de custos, Logística, Análise) disparava callbacks em widgets já destruídos (menu lateral,
+  Copiloto, layout adaptável). A janela principal marca o fechamento e esses callbacks não fazem mais nada.
+  Callbacks atrasados sobre widgets que já saíram da tela ficam só no `erros.log`, sem janela de erro; erros reais
+  continuam aparecendo.
+- **Troca de tela mais rápida**: o Copiloto chamava `update_idletasks()` (redesenho forçado da janela inteira) a cada
+  troca de tela e a cada evento de redimensionamento, até ~1 s por tela no PC. Agora os pedidos são agrupados num
+  único cálculo, feito quando a tela já está desenhada.
+- **Abertura mais leve**: o OpenPyXL (e o NumPy que ele carrega) só é importado na primeira exportação/importação de
+  planilha (~1,1 s a menos na abertura no PC); o `httpx` do radar de versões só na consulta em segundo plano.
+- **Dashboard escondido não trabalha**: relógio (a cada segundo) e indicadores (a cada 5 min) só redesenham quando o
+  Dashboard está à vista; os alertas de prazo continuam sendo gerados.
+- **Radar: a busca do usuário não é mais bloqueada** pela sincronização automática do Dashboard ("O Dashboard está
+  sincronizando…"). A busca manual cancela a sincronização (que repetiria a mesma consulta) e roda na hora; o aviso
+  não fica mais preso se a sincronização terminar sem avisar.
+- **Páginas integradas sem título duplicado**: quando a tela já mostra o próprio título (Logística, Composição de
+  custos), o cabeçalho da página não o repete.
+- **Botão principal em verde-petróleo em todas as telas** (antes conviviam o verde #16A34A e o verde-petróleo); o
+  verde continua só em ícones e indicadores de situação.
+- **Sem "Fechar" duplicado**: páginas integradas escondem o botão "Fechar" próprio, porque o rodapé já tem "Voltar".
+- Testes: 5 módulos desatualizados após a integração das telas (Portfólio, Sobre, Copiloto, Radar, Mapa) foram
+  ajustados ao comportamento atual; o teste do Copiloto, que travava a regressão, voltou a terminar. Novo
+  `tests/test_estabilidade_ui.py`. Regressão isolada: 659 testes OK no Linux (18 ignorados por dependerem de rede/Windows); no Windows, 655 OK e as 4 falhas antigas de `test_backup.py` (o teste lê pastas reais de backup).
+
 ## 3.6.4 — Cotação com IA: mais pesquisa por item e releitura de trechos do OCR (2026-12-14)
 
 Primeiro teste completo na DL 005/SMSOCIAL: leitura e extração funcionaram, mas nenhum preço foi gravado.
@@ -383,3 +429,28 @@ Salvar e Cancelar ficam no rodapé fixo dos diálogos. As dicas explicam a cobra
 ## Grid compacto do Radar Licitei
 
 A tabela usa dez colunas. A prévia por linha mostra horários, objeto, valor, fonte e compatibilidade. Favoritos ficam sinalizados no edital e podem ser alterados pelo menu de contexto.
+
+
+## Detalhes do edital no Radar
+
+A visão geral ganha resumo de valor, prazo e local, objeto em destaque, dados complementares recolhíveis e rodapé fixo.
+
+
+## Carteira de licitações
+
+O menu Licitações agrupa cadastro, itens e custos. A carteira tem visualizações de acompanhamento e financeira, filtros identificados e ações no rodapé.
+
+
+## Telas integradas ao AtivaLICITEI
+
+Portfólio, módulos e formulários abrem na área principal com navegação de volta. Confirmações, seletores nativos e prévias breves mantêm seu comportamento.
+
+
+## Copiloto integrado
+
+O Copiloto abre na janela principal. Usa a coluna lateral em telas largas e a área central em telas estreitas.
+
+
+## Voltar no rodapé
+
+As páginas integradas e o Copiloto exibem a ação Voltar no rodapé fixo, alinhada à esquerda.

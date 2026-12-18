@@ -230,7 +230,8 @@ class PainelRadar(ttk.Frame):
 
 class TelaBusca(ttk.Frame):
     COLUNAS = (("edital", "Edital", 100, "w"), ("orgao", "Órgão", 125, "w"),
-               ("objeto", "Objeto", 150, "w"), ("municipio", "Cidade", 84, "w"),
+               ("objeto", "Objeto", 150, "w"), ("valor", "Valor estimado", 126, "e"),
+               ("municipio", "Cidade", 84, "w"),
                ("uf", "UF", 40, "center"), ("situacao", "Status", 80, "w"),
                ("publicacao", "Publicação", 78, "center"), ("abertura", "Abertura", 90, "center"),
                ("encerramento", "Encerramento", 104, "center"), ("modalidade", "Modalidade", 110, "w"))
@@ -752,10 +753,7 @@ class TelaBusca(ttk.Frame):
                 self._usar_cache(c, vencido=c["vencido"])
                 return
             self._progresso_visivel(False)
-        if D.EM_ANDAMENTO.get("painel"):
-            E.info(self, "O Dashboard está sincronizando o Radar com as fontes oficiais neste momento.\n"
-                         "Aguarde alguns instantes e tente novamente (evita consultas duplicadas).", "Radar Licitei")
-            return
+        D.interromper_sincronizacao_painel()   # a busca do usuário tem prioridade sobre a sincronização automática
         if not filtros.uf and not E.confirmar(
                 self, "Consulta nacional", "Nenhum estado foi escolhido: a consulta será feita em todo o Brasil e pode "
                                            "levar vários minutos (milhares de registros).\n\nDeseja continuar?"):
@@ -850,10 +848,7 @@ class TelaBusca(ttk.Frame):
     def buscar_itens(self, filtros, modo, forcar=False, *, produtos_portfolio=None):
         """Pesquisa pela descrição dos ITENS (e/ou objeto): não descarta a licitação porque o objeto não cita o
         produto. Usa o termo digitado ou os produtos monitorados; listas de itens do cache quando válidas."""
-        if D.EM_ANDAMENTO.get("painel"):
-            E.info(self, "O Dashboard está sincronizando o Radar com as fontes oficiais neste momento.\n"
-                         "Aguarde alguns instantes e tente novamente.", "Radar Licitei")
-            return
+        D.interromper_sincronizacao_painel()   # a busca do usuário tem prioridade sobre a sincronização automática
         palavra = filtros.palavra.strip()
         produtos = produtos_portfolio
         if produtos is None:
@@ -994,7 +989,8 @@ class TelaBusca(ttk.Frame):
         edital = D.numero_edital(r)
         if r["numero_controle"] in self.favs:
             edital = f"★ {edital}"
-        return (edital, limpo(r["orgao"]), limpo(r["objeto"]), r["municipio"], r["uf"], sit,
+        valor = fmt_moeda(de_db(r.get("valor_estimado")), "—")
+        return (edital, limpo(r["orgao"]), limpo(r["objeto"]), valor, r["municipio"], r["uf"], sit,
                 data_br(r["data_publicacao"], False), data_br(r["data_abertura"], False),
                 data_br(r["data_encerramento"], False), r["modalidade"]), sit, dias
 
@@ -1309,60 +1305,26 @@ class TelaDetalhes(ttk.Frame):
             self.after(120, self.analisar)
 
     def _montar(self):
-        r = self.reg
-        topo = ttk.Frame(self)
+        topo = ttk.Frame(self, padding=(8, 4))
         topo.grid(row=0, column=0, sticky="ew")
-        ttk.Button(topo, text="←", width=3, command=self.painel.mostrar_busca).grid(row=0, column=0, rowspan=2,
-                                                                                    padx=(0, 6), sticky="w")
-        tk.Label(topo, text="Detalhes da licitação", font=(E.FONTE, 16, "bold"), bg=E.FUNDO, fg=E.TEXTO).grid(
-            row=0, column=1, sticky="w")
-        tk.Label(topo, text="Radar Licitei / Visualização do edital", font=E.F_PEQUENA, bg=E.FUNDO,
-                 fg=E.TEXTO_SUAVE).grid(row=1, column=1, sticky="w")
+        ttk.Label(topo, text="Radar Licitei  ›  Detalhes do edital", style="Suave.TLabel").pack(anchor="w")
+        self.lb_titulo = ttk.Label(topo, font=(E.FONTE, 22, "bold"))
+        self.lb_titulo.pack(anchor="w", pady=(4, 0))
+        self.lb_subtitulo = ttk.Label(topo, style="Suave.TLabel", wraplength=790, justify="left")
+        self.lb_subtitulo.pack(anchor="w", pady=(1, 3))
 
-        cab = tk.Frame(self, bg=E.BRANCO, highlightbackground=E.BORDA, highlightthickness=1)
-        cab.grid(row=1, column=0, sticky="ew", pady=(4, 4))
-        cab.columnconfigure(1, weight=1)
-        tk.Label(cab, text="⚖", font=(E.FONTE, 16), fg=E.POSITIVO, bg=VERDE_CLARO, width=3).grid(
-            row=0, column=0, rowspan=2, padx=6, pady=(4, 2), ipady=1, sticky="n")
-        linha = tk.Frame(cab, bg=E.BRANCO)
-        linha.grid(row=0, column=1, sticky="w", pady=(4, 0))
-        tk.Label(linha, text=f"{r.get('modalidade') or 'Contratação'} — {D.numero_edital(r) if r else self.nc}",
-                 font=(E.FONTE, 14, "bold"), fg=E.TEXTO, bg=E.BRANCO).pack(side="left")
-        sit = R.classificar_situacao(r) if r else "—"
-        cor = {R.ABERTA: (E.POSITIVO, VERDE_CLARO), R.ENCERRADA: (E.TEXTO_SUAVE, "#EEF1F4")}.get(
-            sit, (E.NEGATIVO, E.FUNDO_NEGATIVO))
-        tk.Label(linha, text=f"  {sit}  ", font=E.F_NEGRITO, fg=cor[0], bg=cor[1]).pack(side="left", padx=6, ipady=0)
-        obj = tk.Frame(cab, bg=E.BRANCO)
-        obj.grid(row=1, column=1, sticky="ew", padx=(0, 16))
-        tk.Label(obj, text="Objeto: ", font=E.F_NEGRITO, fg=E.TEXTO, bg=E.BRANCO).pack(side="left", anchor="n")
-        texto_obj = r.get("objeto") or "-"
-        resumo = texto_obj if len(texto_obj) <= 180 else texto_obj[:177].rsplit(" ", 1)[0] + "…"
-        lb_obj = tk.Label(obj, text=resumo, font=E.F_PEQUENA, fg=E.TEXTO, bg=E.BRANCO, justify="left", anchor="w")
-        lb_obj.pack(side="left", fill="x", expand=True)
-        obj.bind("<Configure>", lambda e: lb_obj.configure(wraplength=max(100, e.width - 65)))
-
-
-        info = tk.Frame(cab, bg=E.BRANCO)
-        info.grid(row=2, column=0, columnspan=2, sticky="ew", padx=6, pady=(3, 4))
-        blocos = (("🏛", "Órgão", r.get("orgao") or "—"),
-                  ("⌖", "Local", f"{r.get('municipio') or '—'}/{r.get('uf') or '—'}"),
-                  ("▭", "Fonte", r.get("fonte") or "—"),
-                  ("▦", "Encerramento", data_br(r.get("data_encerramento")).replace(" ", " às ", 1)
-                   if r.get("data_encerramento") else "Não informado"))
-        for i, (ic, tit, val) in enumerate(blocos):
-            b = tk.Frame(info, bg=E.BRANCO)
-            b.grid(row=0, column=i, sticky="w", padx=(0, 3))
-            tk.Label(b, text=ic, font=(E.FONTE, 12), fg=E.TEXTO, bg=E.BRANCO).grid(row=0, column=0, rowspan=2, padx=(0, 3))
-            tk.Label(b, text=tit, font=E.F_NEGRITO, fg=E.TEXTO, bg=E.BRANCO).grid(row=0, column=1, sticky="w")
-            tk.Label(b, text=val, font=E.F_PEQUENA, fg=E.TEXTO, bg=E.BRANCO, wraplength=180 if i == 0 else 120, justify="left").grid(row=1, column=1, sticky="w")
-        info.columnconfigure(4, weight=1)
-        vt = tk.Frame(info, bg=VERDE_CLARO)
-        vt.grid(row=0, column=5, sticky="e")
-        tk.Label(vt, text="Valor total estimado", font=E.F_NEGRITO, fg=E.TEXTO, bg=VERDE_CLARO).pack(
-            anchor="w", padx=8, pady=(2, 0))
-        self.lb_valor = tk.Label(vt, text=fmt_moeda(de_db(r.get("valor_estimado")), "Sigiloso / não informado"),
-                                 font=(E.FONTE, 14, "bold"), fg=E.TEXTO, bg=VERDE_CLARO)
-        self.lb_valor.pack(anchor="w", padx=8, pady=(0, 2))
+        resumo = ttk.Frame(self, padding=(8, 0))
+        resumo.grid(row=1, column=0, sticky="ew", pady=(2, 8))
+        self.resumo = {}
+        for i, titulo in enumerate(("Valor estimado", "Encerramento das propostas", "Local")):
+            resumo.columnconfigure(i, weight=1, uniform="resumo")
+            cartao = tk.Frame(resumo, bg=E.BRANCO, highlightbackground=E.BORDA, highlightthickness=1)
+            cartao.grid(row=0, column=i, sticky="nsew", padx=(0, 8 if i < 2 else 0))
+            tk.Label(cartao, text=titulo, font=E.F_PEQUENA, bg=E.BRANCO, fg=E.TEXTO_SUAVE).pack(
+                anchor="w", padx=10, pady=(6, 1))
+            valor = tk.Label(cartao, font=(E.FONTE, 13, "bold"), bg=E.BRANCO, fg=E.TEXTO)
+            valor.pack(anchor="w", padx=10, pady=(0, 6))
+            self.resumo[titulo] = valor
 
         # ---- abas
         st = ttk.Style(self)
@@ -1380,13 +1342,11 @@ class TelaDetalhes(ttk.Frame):
         self.nb.add(self.ab_docs, text="▤  Documentos")
         self.nb.add(self.ab_ia, text="✦  Análise IA")
 
-        # visão geral
-        self.txt_visao = tk.Text(self.ab_visao, wrap="word", font=E.F_NORMAL, relief="flat", bg=E.BRANCO, height=10)
-        scroll_visao = ttk.Scrollbar(self.ab_visao, orient="vertical", command=self.txt_visao.yview)
-        self.txt_visao.configure(yscrollcommand=scroll_visao.set)
-        scroll_visao.pack(side="right", fill="y")
-        self.txt_visao.pack(side="left", fill="both", expand=True)
-        self.txt_visao.tag_configure("k", font=E.F_NEGRITO, foreground=E.AZUL_PETROLEO)
+        visao = E.QuadroRolavel(self.ab_visao, fundo=E.FUNDO, horizontal=False)
+        visao.pack(fill="both", expand=True)
+        self.visao = visao.interior
+        self.visao.columnconfigure(0, weight=2, uniform="visao")
+        self.visao.columnconfigure(1, weight=1, uniform="visao")
 
         # itens
         self.ab_itens.columnconfigure(0, weight=1)
@@ -1450,15 +1410,6 @@ class TelaDetalhes(ttk.Frame):
         self.txt_ia.grid(row=1, column=0, sticky="nsew")
         sb.grid(row=1, column=1, sticky="ns")
 
-        # ---- documentos disponíveis (faixa)
-        faixa = tk.Frame(self, bg=E.BRANCO, highlightbackground=E.BORDA, highlightthickness=1)
-        faixa.grid(row=4, column=0, sticky="ew", pady=(3, 0))
-        faixa.columnconfigure(1, weight=1)
-        self.faixa_docs = tk.Frame(faixa, bg=E.BRANCO)
-        self.faixa_docs.grid(row=0, column=0, sticky="w", padx=6, pady=2)
-        ttk.Button(faixa, text="Ver documentos", command=lambda: self.nb.select(self.ab_docs)).grid(row=0, column=1, sticky="e", padx=4)
-        ttk.Button(faixa, text="Baixar anexos", style="Accent.TButton", command=self.baixar).grid(row=0, column=2, padx=6, pady=2, sticky="e")
-
         # ---- rodapé
         rod = ttk.Frame(self)
         rod.grid(row=5, column=0, sticky="ew", pady=(3, 2))
@@ -1467,57 +1418,86 @@ class TelaDetalhes(ttk.Frame):
         self.lb_status.grid(row=1, column=0, sticky="ew")
         self.barra = ttk.Progressbar(rod, mode="indeterminate", length=160)
         ac = ttk.Frame(rod)
-        ac.grid(row=0, column=0, columnspan=2, sticky="w", padx=(0, 55))
-        ttk.Button(ac, text="←  Voltar ao radar", command=self.painel.mostrar_busca).pack(side="left", padx=(0, 4))
-        ttk.Button(ac, text="⧉  Abrir portal oficial", command=lambda: abrir_link(R.link_portal(self.reg))).pack(
+        ac.grid(row=0, column=0, columnspan=2, sticky="ew")
+        ttk.Button(ac, text="Voltar ao Radar", command=self.painel.mostrar_busca).pack(side="left", padx=(0, 4))
+        ttk.Button(ac, text="Abrir portal oficial", command=lambda: abrir_link(R.link_portal(self.reg))).pack(
             side="left", padx=(0, 4))
         self.bt_fav = ttk.Button(ac, text="", command=self.alternar_favorito)
         self.bt_fav.pack(side="left", padx=(0, 4))
         self._rotulo_fav()
-        ttk.Button(ac, text="⭳  Copiar para cotação", command=lambda: self.painel.mostrar_importacao(self.nc)).pack(
-            side="left", padx=(0, 4))
-        self.bt_ia = ttk.Button(ac, text="✦  Analisar com IA", style="Accent.TButton", command=self.analisar)
-        self.bt_ia.pack(side="left")
+        ttk.Button(ac, text="Copiar para cotação", style="Accent.TButton",
+                   command=lambda: self.painel.mostrar_importacao(self.nc)).pack(side="right")
+        self.bt_ia = ttk.Button(ac, text="Analisar com IA", command=self.analisar)
+        self.bt_ia.pack(side="right", padx=4)
+        ttk.Button(ac, text="Baixar anexos", command=self.baixar).pack(side="right")
 
-    # ---------------------------------------------------------------- dados
     def _preencher(self):
         r = self.reg
-        t = self.txt_visao
-        t.configure(state="normal")
-        t.delete("1.0", "end")
-        campos = (("Número de controle PNCP", r.get("numero_controle")), ("ID Compras.gov.br", r.get("id_compras")),
-                  ("Número da compra", r.get("numero_compra")), ("Processo", r.get("processo")),
-                  ("Órgão", r.get("orgao")), ("Unidade compradora", r.get("unidade")),
-                  ("Município / UF", f"{r.get('municipio') or ''}/{r.get('uf') or ''} (IBGE {r.get('codigo_ibge') or '—'})"),
-                  ("Modalidade", r.get("modalidade")), ("Modo de disputa", r.get("modo_disputa")),
-                  ("Instrumento convocatório", r.get("instrumento")), ("Amparo legal", r.get("amparo_legal")),
-                  ("Registro de preços (SRP)", {1: "Sim", 0: "Não"}.get(r.get("srp"), "Não informado")),
-                  ("Situação no PNCP", r.get("situacao_nome")),
-                  ("Situação para propostas", R.classificar_situacao(r) if r else ""),
-                  ("Publicação no PNCP", data_br(r.get("data_publicacao"))),
-                  ("Início do recebimento de propostas", data_br(r.get("data_abertura"))),
-                  ("Fim do recebimento de propostas", data_br(r.get("data_encerramento"))),
-                  ("Valor total estimado", fmt_moeda(de_db(r.get("valor_estimado")), "Sigiloso / não informado")),
-                  ("Fonte dos dados", r.get("fonte")), ("Portal oficial", R.link_portal(r)),
-                  ("Sistema de origem", r.get("link_origem")),
-                  ("Objeto", r.get("objeto")), ("Informação complementar", r.get("informacao_complementar")))
-        for k, v in campos:
-            t.insert("end", f"{k}: ", "k")
-            t.insert("end", f"{v or '—'}\n")
-        lic = r.get("licitacao_id")
+        edital = D.numero_edital(r) if r else self.nc
+        situacao = R.classificar_situacao(r) if r else "—"
+        self.lb_titulo.configure(text=f"{edital}  ·  {situacao}")
+        self.lb_subtitulo.configure(text=f"{r.get('modalidade') or 'Contratação'}  ·  {r.get('orgao') or '—'}")
+        self.resumo["Valor estimado"].configure(text=fmt_moeda(de_db(r.get("valor_estimado")), "Não informado"))
+        self.resumo["Encerramento das propostas"].configure(text=data_br(r.get("data_encerramento")))
+        self.resumo["Local"].configure(text=f"{r.get('municipio') or '—'}/{r.get('uf') or '—'}")
+
+        for widget in self.visao.winfo_children():
+            widget.destroy()
+        principal = ttk.Frame(self.visao, style="Branco.TFrame", padding=10)
+        principal.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
+        dados = ttk.Frame(self.visao, style="Branco.TFrame", padding=10)
+        dados.grid(row=0, column=1, sticky="nsew")
+
+        def campo(pai, titulo, valor):
+            ttk.Label(pai, text=titulo, style="Suave.TLabel").pack(anchor="w", pady=(8, 1))
+            lb = ttk.Label(pai, text=str(valor if valor not in (None, "") else "—"), justify="left")
+            lb.pack(fill="x")
+            lb.bind("<Configure>", lambda e: lb.configure(wraplength=max(80, e.width - 2)))
+
+        ttk.Label(principal, text="Objeto da contratação", style="Titulo.TLabel").pack(anchor="w")
+        objeto = ttk.Label(principal, text=r.get("objeto") or "—", justify="left")
+        objeto.pack(fill="x", pady=(8, 12))
+        objeto.bind("<Configure>", lambda e: objeto.configure(wraplength=max(80, e.width - 2)))
+        ttk.Separator(principal).pack(fill="x", pady=(0, 12))
+        ttk.Label(principal, text="Prazos", font=E.F_NEGRITO).pack(anchor="w")
+        campo(principal, "Publicação", data_br(r.get("data_publicacao")))
+        campo(principal, "Abertura de propostas", data_br(r.get("data_abertura")))
+
+        ttk.Label(dados, text="Dados do edital", style="Titulo.TLabel").pack(anchor="w")
+        campo(dados, "Número PNCP", r.get("numero_controle"))
+        campo(dados, "Unidade compradora", r.get("unidade"))
+        campo(dados, "Modo de disputa", r.get("modo_disputa"))
+        campo(dados, "Fonte", r.get("fonte"))
+        extras = ttk.Frame(dados, style="Branco.TFrame")
+        for titulo, valor in (
+            ("ID Compras.gov.br", r.get("id_compras")), ("Número da compra", r.get("numero_compra")),
+            ("Processo", r.get("processo")), ("Código IBGE", r.get("codigo_ibge")),
+            ("Instrumento convocatório", r.get("instrumento")), ("Amparo legal", r.get("amparo_legal")),
+            ("Registro de preços (SRP)", {1: "Sim", 0: "Não"}.get(r.get("srp"))),
+            ("Situação no PNCP", r.get("situacao_nome")), ("Portal oficial", R.link_portal(r)),
+            ("Sistema de origem", r.get("link_origem")), ("Informação complementar", r.get("informacao_complementar")),
+        ):
+            campo(extras, titulo, valor)
         copias = D.copias_existentes(self.nc)
         if copias:
-            t.insert("end", "\nJá copiada para o cadastro de licitações: ", "k")
-            t.insert("end", "; ".join(f"{c['numero']} (criada em {data_br(c['criado_em'])}, {c['itens']} itens)"
-                                      for c in copias) + "\n")
-        elif lic:
-            t.insert("end", "\nVinculada à licitação interna nº ", "k")
-            t.insert("end", f"{lic}\n")
-        t.configure(state="disabled")
+            campo(extras, "Cotações vinculadas", " · ".join(
+                f"{c['numero']} ({data_br(c['criado_em'])}, {c['itens']} itens)" for c in copias))
+        elif r.get("licitacao_id"):
+            campo(extras, "Licitação interna vinculada", r["licitacao_id"])
+
+        def alternar_extras():
+            if extras.winfo_manager():
+                extras.pack_forget()
+                botao.configure(text="Ver dados complementares")
+            else:
+                extras.pack(fill="x")
+                botao.configure(text="Recolher dados complementares")
+
+        botao = ttk.Button(dados, text="Ver dados complementares", command=alternar_extras)
+        botao.pack(anchor="w", pady=(12, 0))
         self._preencher_itens()
         self._preencher_docs()
-        a = D.analise(self.nc)
-        self._mostrar_analise(a)
+        self._mostrar_analise(D.analise(self.nc))
 
     def _correspondencias(self) -> dict:
         """numero_item -> produtos monitorados compatíveis (gravados pela pesquisa/monitoramento por itens)."""
@@ -1576,13 +1556,6 @@ class TelaDetalhes(ttk.Frame):
                 d["arquivo_local"] or ("(inativo)" if not d.get("ativo", 1) else "não baixado")),
                 tags=("par" if n % 2 == 0 else "impar",))
         self.nb.tab(2, text=f"▤  Documentos ({len(self.docs)})")
-        for w in self.faixa_docs.winfo_children():
-            w.destroy()
-        tk.Label(self.faixa_docs, text=f"Documentos disponíveis: {len(self.docs)}", font=E.F_NEGRITO,
-                 bg=E.BRANCO, fg=E.TEXTO).pack(side="left")
-        if self.docs:
-            d = self.docs[0]
-            ttk.Button(self.faixa_docs, text=d["titulo"][:34], command=lambda: self._abrir_ou_baixar(d)).pack(side="left", padx=4)
 
     def _ocupado(self, texto):
         self.lb_status.configure(text=texto)

@@ -173,11 +173,11 @@ class TestCopilotoUI(BaseBanco):
         self.assertIsNotNone(cop._balao)
         textos = [w.cget("text") for w in cop._balao.winfo_children()]
         self.assertIn(CDI.DICAS_TELA[("fornecedores", "")][0], textos)
-        # Portfólio abre em janela própria: o balão fica por cima dela, logo à direita do menu lateral
-        self.assertIsNotNone(cop._balao_top)
+        # Portfólio abre integrado na janela principal: balão na própria janela, logo à direita do menu lateral
+        self.assertIsNone(cop._balao_top)
+        self.assertTrue(cop._balao.winfo_viewable())
         self.assertGreaterEqual(cop._balao.winfo_rootx(), app._lateral.winfo_rootx() + app._lateral.winfo_width())
-        janela = cop._janela_sobreposta()
-        janela.destroy(); self.girar()
+        app.area_dialogos.paginas[-1].fechar_pagina(); self.girar()
         self.assertIsNone(cop._balao)                                    # voltou à tela anterior: balão fechado
         # tela dentro da janela principal: balão integrado, à direita do menu
         app.mostrar_lista_licitacoes(); self.girar(); time.sleep(0.5); self.girar()

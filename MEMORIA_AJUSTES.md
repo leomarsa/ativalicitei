@@ -302,3 +302,58 @@ Salvar e Cancelar ficam no rodapé fixo dos diálogos. As dicas explicam a cobra
 ## Grid compacto do Radar Licitei
 
 A tabela usa dez colunas. A prévia por linha mostra horários, objeto, valor, fonte e compatibilidade. Favoritos ficam sinalizados no edital e podem ser alterados pelo menu de contexto.
+
+
+## Detalhes do edital no Radar
+
+A visão geral ganha resumo de valor, prazo e local, objeto em destaque, dados complementares recolhíveis e rodapé fixo.
+
+
+## Carteira de licitações
+
+O menu Licitações agrupa cadastro, itens e custos. A carteira tem visualizações de acompanhamento e financeira, filtros identificados e ações no rodapé.
+
+
+## Telas integradas ao AtivaLICITEI
+
+Portfólio, módulos e formulários abrem na área principal com navegação de volta. Confirmações, seletores nativos e prévias breves mantêm seu comportamento.
+
+
+## Copiloto integrado
+
+O Copiloto abre na janela principal. Usa a coluna lateral em telas largas e a área central em telas estreitas.
+
+
+## Voltar no rodapé
+
+As páginas integradas e o Copiloto exibem a ação Voltar no rodapé fixo, alinhada à esquerda.
+
+## Estabilidade e desempenho (2026-12-18)
+
+App._encerrando marca o fechamento; main.widget_destruido() filtra TclError de widget morto (só log). Copiloto agrupa reposicionamentos em _agendar_posicao (40 ms, sem update_idletasks). relatorios carrega o OpenPyXL em _carregar_openpyxl(). Dashboard._na_tela() controla relógio e indicadores. radar_dados.interromper_sincronizacao_painel(): a busca manual cancela a sincronização do Dashboard. Dialogo integrado esconde o cabeçalho quando o conteúdo repete o título.
+
+## Tela de carregamento na abertura — 2026-12-18 (v3.6.6)
+Pedido do Leomar com mockup ("Carregando o sistema"). Base: PR 22 (`225797b`, estabilidade/desempenho e botão
+verde-petróleo). Backup verificável do código do PC antes da instalação: `C:\AtivaLICITEI\backups\codigo_antes_carregamento_20261218_225338`
+(21 arquivos, `MANIFESTO_SHA256.txt` conferido contra os originais). O banco não é alterado por esta entrega.
+
+- `tela_carregamento.py` (novo): janela sem bordas em Canvas, escala do Windows, marca em PNG branco
+  (`assets/logo_carregamento*.png`, gerados de `logo_original.png`). Não importa módulos pesados.
+- `main.py`: importações das telas em `carregar_modulos(grupo)` (3 grupos), `App(inicializar=False)` +
+  `App.etapas_inicializacao()` (gerador com 10 etapas reais, `ETAPAS` com mensagem e %), `App.revelar()`
+  (maximizada de uma vez), `iniciar_com_carregamento()` (after_idle, falha → log + mensagem + saída 1), `main()`.
+  `__getattr__` do módulo carrega sob demanda para acesso externo; `RodapeGlobal` e `DialogoPercentuais` chamam
+  `carregar_modulos()`. `App()` sem argumentos continua síncrono (testes).
+- Primeiro uso: Emitente aberto em `ao_concluir`, depois de `revelar()`. `--worker` inalterado (sem Tk).
+- Testes: `tests/test_tela_carregamento.py` (16): importação leve, Worker sem Tk, hierarquia/percentual/escala 150 %
+  e 1366 × 768, inicialização limpa, banco existente, sem internet, falhas simuladas (banco e tela inicial), `main()`
+  com mensagem e código 1, Emitente depois da janela visível.
+- Documentação: `docs/INICIALIZACAO.md`.
+- Validação no Windows (PC, .venv, 2026-12-18): `validar_isolado.py` 659 testes, 4 falhas só em
+  `tests/test_backup.py` (as mesmas do `regressao_365_reteste.log` de 17/12, anteriores a esta entrega; uma delas lê
+  `data\backups` real porque o teste não isola a pasta portátil). `tests.test_tela_carregamento` 16 OK. Tempos reais com
+  o banco do PC: 2,21 s (interface 0,84; Radar/Dashboard/IA 0,46; tela inicial 0,34; demais < 0,2). Fonte e
+  executável (PyInstaller 6.22.3, `build\dist_carregamento`) abrem com a tela e revelam a janela maximizada e completa;
+  o exe em pasta de dados nova abriu o Emitente com a janela visível. `AtivaLICITEI.exe --worker --uma-vez`: código 0,
+  sem janela. Capturas em `docs\validacao_carregamento` (só no PC). A janela principal aparece um instante antes de a
+  tela sair, de propósito, para não mostrar a área de trabalho entre as duas.

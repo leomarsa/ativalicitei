@@ -108,9 +108,11 @@ class Copiloto:
         self.menu.add_command(label="Ocultar avatar", command=self.ocultar_avatar)
         self.menu.add_separator()
         self.menu.add_command(label="Configurações do Copiloto…", command=self.configurar)
+        self._pos_id = None        # posicionamento agendado (vários eventos <Configure> viram um só cálculo)
         app.bind("<Configure>", self._janela_mudou, add="+")
         if self._pai is not app:
-            self._pai.bind("<Configure>", lambda e: self._posicionar_se_visivel(), add="+")
+            self._pai.bind("<Configure>", lambda e: self._agendar_posicao() if e.widget is self._pai else None,
+                           add="+")
         self._after_fila = E.agendar(app, 300, self._ler_fila)
         app.bind("<Destroy>", self._destruida, add="+")
         E.agendar(app, 800, self.atualizar_visibilidade)
@@ -148,7 +150,8 @@ class Copiloto:
                               y=max(0, self.app.winfo_height() - ah - RODAPE - 10))
             tk.Misc.lift(self.avatar)
             return
-        self._pai.update_idletasks()
+        # Sem update_idletasks(): ele forçava o desenho de toda a janela a cada troca de tela (até 1 s).
+        # O cálculo roda agendado (_agendar_posicao), quando a geometria do menu já está pronta.
         topo, livre, largura = self._espaco_livre()
         margem = 12
         legenda = not getattr(self.app, "_lateral_recolhida", False)
@@ -225,6 +228,35 @@ class Copiloto:
             self.avatar.itemconfigure("legenda", fill=E.BRANCO if dentro else LEGENDA_COR)
         self._desenhar_quadro()
 
+    def _vivo(self) -> bool:
+        """False quando a janela principal (ou o avatar) já foi destruída: callbacks tardios não fazem nada."""
+        if getattr(self.app, "_encerrando", False):
+            return False
+        try:
+            return bool(self.avatar.winfo_exists())
+        except tk.TclError:
+            return False
+
+    def _agendar_posicao(self):
+        """Agrupa os pedidos de reposicionamento: uma rajada de <Configure> vira um único cálculo."""
+        if self._pos_id is not None or not self._vivo():
+            return
+        try:
+            self._pos_id = E.agendar(self.app, 40, self._executar_posicao)
+        except tk.TclError:
+            self._pos_id = None
+
+    def _executar_posicao(self):
+        self._pos_id = None
+        if not self._vivo():
+            return
+        try:
+            self._posicionar_se_visivel()
+            if self.painel is not None and self.painel.winfo_ismapped():
+                self._posicionar_painel()
+        except tk.TclError:
+            pass                           # widget destruído entre o agendamento e a execução
+
     def _posicionar_se_visivel(self):
         if self.disponivel() and CD.ligado("copiloto_avatar"):
             self._posicionar_avatar()
@@ -232,21 +264,21 @@ class Copiloto:
     def _janela_mudou(self, ev):
         if ev.widget is not self.app:
             return
-        self._posicionar_se_visivel()
-        if self.painel is not None and self.painel.winfo_ismapped():
-            self._posicionar_painel()
+        self._agendar_posicao()
 
     def disponivel(self) -> bool:
         return CD.disponivel_em(self.modulo)
 
     def atualizar_visibilidade(self):
+        if not self._vivo():
+            return
         if self.disponivel() and CD.ligado("copiloto_avatar"):
-            self._posicionar_avatar()
+            self._agendar_posicao()
         else:
             self.avatar.place_forget()
             self._fechar_balao()
         if not self.disponivel() and self.painel is not None:
-            self.painel.place_forget()
+            self._ocultar_painel()
 
     def ocultar_avatar(self):
         CD.salvar("copiloto_avatar", False)
@@ -259,6 +291,8 @@ class Copiloto:
     # ------------------------------------------------------------ contexto
     def contexto_mudou(self, modulo: str = None):
         """Chamado pela janela ao trocar de módulo, de licitação ou de item."""
+        if not self._vivo():
+            return
         if modulo is not None:
             if modulo not in CD.MODULOS:   # telas auxiliares (ex.: Configurações) não mudam o contexto
                 self._tela_mudou(modulo, "")
@@ -457,7 +491,19 @@ class Copiloto:
             self._balao_top = None
 
     # ------------------------------------------------------------ painel
+    def _ocultar_painel(self):
+        if self.painel.winfo_manager() == "grid":
+            self.painel.grid_remove()
+        else:
+            self.painel.place_forget()
+
     def _posicionar_painel(self):
+        if getattr(self.app, "area_dialogos", None) is not None:
+            largura = self.app.winfo_width()
+            coluna = 2 if largura >= 1150 else 1
+            self.painel.grid(row=0, column=coluna, sticky="nsew", padx=(4, 0))
+            self.painel.tkraise()
+            return
         h = self.app.winfo_height()
         topo = 12
         altura = max(320, h - topo - RODAPE - 12)
@@ -481,7 +527,7 @@ class Copiloto:
 
     def minimizar(self):
         if self.painel is not None:
-            self.painel.place_forget()
+            self._ocultar_painel()
         self.atualizar_visibilidade()
 
     def alternar(self):
@@ -690,11 +736,11 @@ class PainelCopiloto(tk.Frame):
             tk.Label(cab, image=cop.img_mini, bg=AZUL).pack(side="left", padx=(10, 6), pady=6)
         tk.Label(cab, text="Copiloto AtivaLICITEI", bg=AZUL, fg=E.BRANCO, font=(E.FONTE, 11, "bold")).pack(
             side="left", padx=(0 if cop.img_mini else 12, 0), pady=8)
-        for txt, cmd, dica in (("✕", cop.minimizar, "Fechar"), ("—", cop.minimizar, "Minimizar"),
-                               ("⚙", cop.configurar, "Configurações")):
-            b = tk.Label(cab, text=txt, bg=AZUL, fg=E.BRANCO, font=(E.FONTE, 11), cursor="hand2", padx=8)
-            b.pack(side="right")
-            b.bind("<Button-1>", lambda e, c=cmd: c())
+        ttk.Button(cab, text="Configurações", command=cop.configurar).pack(side="right", padx=8)
+        rodape = ttk.Frame(self, padding=(12, 8))
+        rodape.pack(side="bottom", fill="x")
+        ttk.Button(rodape, text="Voltar", command=cop.minimizar).pack(side="left")
+        ttk.Separator(self).pack(side="bottom", fill="x")
         corpo = tk.Frame(self, bg=E.BRANCO)
         corpo.pack(fill="both", expand=True, padx=12, pady=10)
         # contexto

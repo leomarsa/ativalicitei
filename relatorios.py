@@ -8,10 +8,6 @@ import unicodedata
 from datetime import datetime
 from decimal import Decimal
 
-from openpyxl import Workbook, load_workbook
-from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
-from openpyxl.utils import get_column_letter
-
 import cotacoes
 import creditos
 import database
@@ -25,18 +21,33 @@ QTD = '#,##0.####'
 
 AZUL = "142D3B"
 VERDE = "087E83"
-F_TITULO = Font(name="Segoe UI", size=14, bold=True, color=AZUL)
-F_SUB = Font(name="Segoe UI", size=10, color="6B7C8A")
-F_CAB = Font(name="Segoe UI", size=10, bold=True, color="FFFFFF")
-F_NORMAL = Font(name="Segoe UI", size=10)
-F_NEGRITO = Font(name="Segoe UI", size=10, bold=True)
-P_CAB = PatternFill("solid", fgColor=AZUL)
-P_ALT = PatternFill("solid", fgColor="F2F6F9")
-P_TOTAL = PatternFill("solid", fgColor="E3F1F1")
-P_ALERTA = PatternFill("solid", fgColor="FDECEC")
-P_PENDENTE = PatternFill("solid", fgColor="FFF7E6")
-P_MENOR = PatternFill("solid", fgColor="EAF6EF")
-BORDA = Border(bottom=Side(style="thin", color="DCE3EA"))
+_CARREGADO = False
+
+
+def _carregar_openpyxl():
+    """Importa o OpenPyXL (e o NumPy que ele arrasta) só na primeira exportação/importação.
+
+    Antes o import acontecia na abertura do programa e custava cerca de 1 s no Windows."""
+    global _CARREGADO, Workbook, load_workbook, Alignment, Border, Font, PatternFill, Side, get_column_letter
+    global F_TITULO, F_SUB, F_CAB, F_NORMAL, F_NEGRITO, P_CAB, P_ALT, P_TOTAL, P_ALERTA, P_PENDENTE, P_MENOR, BORDA
+    if _CARREGADO:
+        return
+    from openpyxl import Workbook, load_workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+    F_TITULO = Font(name="Segoe UI", size=14, bold=True, color=AZUL)
+    F_SUB = Font(name="Segoe UI", size=10, color="6B7C8A")
+    F_CAB = Font(name="Segoe UI", size=10, bold=True, color="FFFFFF")
+    F_NORMAL = Font(name="Segoe UI", size=10)
+    F_NEGRITO = Font(name="Segoe UI", size=10, bold=True)
+    P_CAB = PatternFill("solid", fgColor=AZUL)
+    P_ALT = PatternFill("solid", fgColor="F2F6F9")
+    P_TOTAL = PatternFill("solid", fgColor="E3F1F1")
+    P_ALERTA = PatternFill("solid", fgColor="FDECEC")
+    P_PENDENTE = PatternFill("solid", fgColor="FFF7E6")
+    P_MENOR = PatternFill("solid", fgColor="EAF6EF")
+    BORDA = Border(bottom=Side(style="thin", color="DCE3EA"))
+    _CARREGADO = True
 
 
 def _pct(valor):
@@ -83,6 +94,7 @@ def _escrever_linha(ws, linha, valores, formatos, preenchimento=None):
 
 def exportar_licitacao(licitacao_id, destino=None) -> str:
     """Gera a planilha completa da licitação. Retorna o caminho do arquivo."""
+    _carregar_openpyxl()
     lic = licitacoes.obter(licitacao_id)
     itens = cotacoes.listar_itens(licitacao_id)
     calc = [(it, cotacoes.calcular(it)) for it in itens]
@@ -301,6 +313,7 @@ def importar_itens(caminho):
     'Descrição' e 'Quantidade' (aceita variações como 'Qtd.', 'Teto unitário',
     'Valor máximo unitário', 'Item', 'Unidade').
     """
+    _carregar_openpyxl()
     wb = load_workbook(caminho, data_only=True, read_only=True)
     try:
         for ws in wb.worksheets:
@@ -352,6 +365,7 @@ def _ler_linhas(linhas, mapa, primeira, aba):
 
 
 def gerar_modelo_importacao(destino=None) -> str:
+    _carregar_openpyxl()
     wb = Workbook()
     ws = wb.active
     ws.title = "Itens"

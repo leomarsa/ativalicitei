@@ -5,6 +5,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 
+import estilo as E
 import copiloto_ia as CI
 import cotacao_ia_fluxo as F
 import leitura_edital as LE
@@ -35,10 +36,7 @@ def abrir(master, ctx, ao_salvar):
             "serão enviados depois de uma nova autorização.\n\nAo final, o sistema cadastrará os fornecedores "
             "identificados e lançará as ofertas aprovadas como cotações de compra, em posições livres.", parent=master):
         return
-    janela = tk.Toplevel(master)
-    janela.title("Cotação com IA")
-    janela.transient(master)
-    janela.grab_set()
+    janela = E.Dialogo(master, "Cotação com IA", 840, 580)
     status = tk.StringVar(master=janela, value="Preparando a leitura dos anexos oficiais…")
     ttk.Label(janela, textvariable=status).pack(fill="x", padx=12, pady=(8, 2))
     etapas_txt = tk.StringVar(master=janela, value="")
@@ -201,5 +199,6 @@ def abrir(master, ctx, ao_salvar):
         janela.after(120, ler)
 
     mostrar_etapas()
+    janela.mostrar()
     threading.Thread(target=trabalhar, daemon=True).start()
     ler()

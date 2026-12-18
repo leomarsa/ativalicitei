@@ -1517,7 +1517,7 @@ class DialogoTrajeto(E.Dialogo):
 # Janela: Logística e deslocamento da licitação
 # ==========================================================================
 
-class JanelaLogistica(tk.Toplevel):
+class JanelaLogistica(E.Dialogo):
     COLS = [("fin", "Finalidade", 150, "w"), ("orig", "Origem", 150, "w"), ("dest", "Destino", 190, "w"),
             ("veic", "Veículo", 130, "w"), ("km", "Km ida", 70, "e"), ("ret", "Retorno", 65, "center"),
             ("viag", "Viagens", 70, "e"), ("kmt", "Km total", 85, "e"), ("viagem", "Custo/viagem", 110, "e"),
@@ -1525,14 +1525,11 @@ class JanelaLogistica(tk.Toplevel):
             ("sit", "Situação", 260, "w")]
 
     def __init__(self, master, lic_id, ao_alterar=None):
-        super().__init__(master)
+        super().__init__(master, "Logística e deslocamento", 1200, 720)
         import licitacoes
         self.lic_id, self.ao_alterar = lic_id, ao_alterar
         self.lic = licitacoes.obter(lic_id)
-        self.title(f"Logística e deslocamento — Licitação {self.lic['numero']}")
         self.configure(bg=E.FUNDO)
-        E.centralizar(self, master.winfo_toplevel(), min(1480, self.winfo_screenwidth() - 40),
-                      min(860, self.winfo_screenheight() - 80))
         self.bind("<Escape>", lambda e: self.destroy())
         topo = tk.Frame(self, bg=E.AZUL_PETROLEO)
         topo.pack(fill="x")
@@ -1628,6 +1625,7 @@ class JanelaLogistica(tk.Toplevel):
             "Viagens compartilhadas por vários itens são lançadas uma única vez no lote/licitação e rateadas. "
             "Qualquer alteração recalcula a precificação e marca as análises salvas como desatualizadas.")).pack(fill="x")
         self.recarregar()
+        self.mostrar()
 
     def _itens(self):
         import cotacoes

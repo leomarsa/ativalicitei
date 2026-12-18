@@ -20,7 +20,11 @@ COLUNAS = [("numero", "Número", 92, "w"), ("orgao", "Órgão", 140, "w"), ("obj
            ("cotados", "Cotados", 104, "w"), ("edital", "Valor do edital", 110, "e"),
            ("lucro", "Lucro", 100, "e"), ("margem", "Margem", 70, "e"), ("alertas", "Alertas", 58, "center"),
            ("venda", "Venda prevista", 110, "e"), ("municipio", "Município", 120, "w")]
-# 1366 px: as colunas principais (até Alertas) cabem sem rolagem; Venda e Município ficam à direita.
+VISOES = {
+    "Acompanhamento": ("numero", "orgao", "objeto", "municipio", "abertura", "status",
+                       "cotados", "alertas"),
+    "Financeiro": ("numero", "orgao", "objeto", "edital", "venda", "lucro", "margem", "itens"),
+}
 
 
 def barra_progresso(feitos: int, total: int, blocos: int = 5) -> str:
@@ -62,11 +66,11 @@ class PaginaLicitacoes(ttk.Frame):
         topo = ttk.Frame(self)
         topo.grid(row=0, column=0, sticky="ew")
         topo.columnconfigure(0, weight=1)
-        tk.Label(topo, text="Mapa de cotação", font=(E.FONTE, 17, "bold"), bg=E.FUNDO, fg=E.TEXTO).grid(
+        tk.Label(topo, text="Carteira de licitações", font=(E.FONTE, 17, "bold"), bg=E.FUNDO, fg=E.TEXTO).grid(
             row=0, column=0, sticky="w")
-        tk.Label(topo, text="Licitações cadastradas. Dê um duplo clique para abrir os itens e cotar.",
+        tk.Label(topo, text="Acompanhe prazos, cotações e valores da sua carteira.",
                  font=E.F_PEQUENA, bg=E.FUNDO, fg=E.TEXTO_SUAVE).grid(row=1, column=0, sticky="w")
-        ttk.Button(topo, text="＋ Nova licitação (Radar)", style="Accent.TButton",
+        ttk.Button(topo, text="＋ Buscar e copiar do Radar", style="Accent.TButton",
                    command=lambda: app.abrir_radar(copia=True)).grid(row=0, column=1, rowspan=2, sticky="e")
 
         cards = ttk.Frame(self)
@@ -85,20 +89,26 @@ class PaginaLicitacoes(ttk.Frame):
 
         barra = tk.Frame(self, bg=E.BRANCO, highlightbackground=E.BORDA, highlightthickness=1)
         barra.grid(row=2, column=0, sticky="ew")
+        filtros = ttk.Frame(barra, style="Branco.TFrame", padding=(8, 6))
+        filtros.pack(fill="x")
+        ttk.Label(filtros, text="Buscar").pack(side="left", padx=(0, 5))
         self.var_busca = tk.StringVar()
-        ent = ttk.Entry(barra, textvariable=self.var_busca, width=34)
-        ent.pack(side="left", padx=(6, 6), pady=5)
-        self._placeholder(ent, "🔍  Buscar número, órgão, objeto ou município…")
+        ent = ttk.Entry(filtros, textvariable=self.var_busca, width=29)
+        ent.pack(side="left", padx=(0, 12))
+        self._placeholder(ent, "Número, órgão, objeto ou cidade")
+        ttk.Label(filtros, text="Situação").pack(side="left", padx=(0, 5))
         self.var_status = tk.StringVar(value=ML.FILTRO_ANDAMENTO)
-        cb = ttk.Combobox(barra, textvariable=self.var_status, values=ML.FILTROS_STATUS, state="readonly", width=22)
-        cb.pack(side="left")
+        cb = ttk.Combobox(filtros, textvariable=self.var_status, values=ML.FILTROS_STATUS, state="readonly", width=20)
+        cb.pack(side="left", padx=(0, 12))
         cb.bind("<<ComboboxSelected>>", lambda e: self.recarregar())
-        self.lb_filtro = tk.Label(barra, text="", bg=E.BRANCO, fg=E.VERDE_PETROLEO, font=E.F_NEGRITO, cursor="hand2")
-        self.lb_filtro.pack(side="left", padx=8)
+        ttk.Label(filtros, text="Exibição").pack(side="left", padx=(0, 5))
+        self.var_visao = tk.StringVar(value="Acompanhamento")
+        visao = ttk.Combobox(filtros, textvariable=self.var_visao, values=tuple(VISOES), state="readonly", width=17)
+        visao.pack(side="left")
+        visao.bind("<<ComboboxSelected>>", self._mudar_visao)
+        self.lb_filtro = tk.Label(barra, text="", bg=E.BRANCO, fg=E.VERDE_PETROLEO,
+                                 font=E.F_NEGRITO, cursor="hand2")
         self.lb_filtro.bind("<Button-1>", lambda e: self.limpar_filtro_ids())
-        ttk.Button(barra, text="Abrir itens", style="Accent.TButton", command=self.abrir).pack(side="right", padx=6)
-        ttk.Button(barra, text="Excluir", style="Perigo.TButton", command=self.excluir).pack(side="right")
-        ttk.Button(barra, text="Editar", command=self.editar).pack(side="right", padx=6)
         self.var_busca.trace_add("write", lambda *a: None if self._sem_trace else self.recarregar())
 
         caixa = tk.Frame(self, bg=E.BRANCO, highlightbackground=E.BORDA, highlightthickness=1)
@@ -108,6 +118,7 @@ class PaginaLicitacoes(ttk.Frame):
         quadro, self.tv = E.tabela_com_rolagem(caixa, COLUNAS, alturas=12, selectmode="browse")
         quadro.grid(row=0, column=0, sticky="nsew")
         self.tv.column("objeto", stretch=True)
+        self.tv.configure(displaycolumns=VISOES[self.var_visao.get()])
         for chave, titulo, _, _ in COLUNAS:
             self.tv.heading(chave, text=titulo, command=lambda c=chave: self.ordenar(c))
         self.tv.tag_configure("encerrada", foreground=E.TEXTO_SUAVE)
@@ -123,8 +134,31 @@ class PaginaLicitacoes(ttk.Frame):
         self.menu.add_separator()
         self.menu.add_command(label="Excluir licitação…", command=self.excluir)
 
-        self.lb_rodape = tk.Label(self, text="", font=E.F_PEQUENA, bg=E.FUNDO, fg=E.TEXTO_SUAVE, anchor="w")
-        self.lb_rodape.grid(row=4, column=0, sticky="ew", pady=(3, 0))
+        rodape = ttk.Frame(self, padding=(0, 5))
+        rodape.grid(row=4, column=0, sticky="ew")
+        rodape.columnconfigure(0, weight=1)
+        ttk.Button(rodape, text="Abrir itens", style="Accent.TButton", command=self.abrir).grid(
+            row=0, column=3, padx=(6, 0), sticky="e")
+        ttk.Button(rodape, text="Editar licitação", command=self.editar).grid(row=0, column=2, sticky="e")
+        acoes = ttk.Menubutton(rodape, text="Mais ações")
+        menu_acoes = tk.Menu(acoes, tearoff=0)
+        menu_acoes.add_command(label="Excluir licitação…", command=self.excluir)
+        acoes.configure(menu=menu_acoes)
+        acoes.grid(row=0, column=1, padx=6, sticky="e")
+        self.lb_rodape = tk.Label(rodape, text="", font=E.F_PEQUENA, bg=E.FUNDO, fg=E.TEXTO_SUAVE, anchor="w")
+        self.lb_rodape.grid(row=0, column=0, sticky="ew")
+        self.lb_rodape.bind("<Configure>", lambda e: self.lb_rodape.configure(wraplength=max(100, e.width - 6)))
+
+    def _mudar_visao(self, _=None):
+        colunas = VISOES[self.var_visao.get()]
+        self.tv.configure(displaycolumns=colunas)
+        self.tv.xview_moveto(0)
+        if self._ordem[0] and self._ordem[0] not in colunas:
+            self._ordem = (None, False)
+            for chave, titulo, _, _ in COLUNAS:
+                self.tv.heading(chave, text=titulo)
+            self.recarregar()
+
 
     # ---------------------------------------------------------------- busca
     _sem_trace = False
@@ -151,12 +185,13 @@ class PaginaLicitacoes(ttk.Frame):
         """Atalhos do Dashboard: mostra só as licitações indicadas (clique no aviso para limpar)."""
         self.filtro_ids = list(ids)
         self.var_status.set(ML.FILTRO_TODAS)
+        self.lb_filtro.pack(anchor="w", padx=8, pady=(0, 5))
         self.lb_filtro.configure(text=f"Filtro: {titulo}  ✕")
         self.recarregar()
 
     def limpar_filtro_ids(self):
         self.filtro_ids = None
-        self.lb_filtro.configure(text="")
+        self.lb_filtro.pack_forget()
         self.var_status.set(ML.FILTRO_ANDAMENTO)
         self.recarregar()
 
@@ -195,7 +230,7 @@ class PaginaLicitacoes(ttk.Frame):
                                            fg="#9A3412" if t["abertas_7d"] else E.TEXTO)
         self.lb_rodape.configure(text=(f"{len(self.linhas)} licitação(ões)  ·  Enter ou duplo clique abre os itens  ·  "
                                        "clique no título da coluna para ordenar") if self.linhas else
-                                 "Nenhuma licitação neste filtro. Use “Nova licitação (Radar)” para buscar e copiar.")
+                                 "Nenhuma licitação neste filtro. Use “Buscar e copiar do Radar” para buscar e copiar.")
 
     @staticmethod
     def _chave(x, col):
