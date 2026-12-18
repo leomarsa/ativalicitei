@@ -1,5 +1,6 @@
 """Memória do portfólio para as IAs: junta o texto "Portfólio da empresa" e as fichas do Portfólio.
 Usa banco temporário (BaseBanco); nenhuma credencial ou banco real é tocado."""
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import unittest
 
 from apoio_automacao import BaseBanco

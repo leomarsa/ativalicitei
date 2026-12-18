@@ -1,6 +1,7 @@
 """Radar Automático — monitores, agenda, travas, cache, detecção de novidades e notificações sem duplicidade.
 HTTP simulado; nenhuma mensagem real é enviada."""
 
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import json
 import os
 import sys

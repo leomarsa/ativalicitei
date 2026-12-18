@@ -2,6 +2,7 @@
 oficial (cliente simulado), recusa, créditos esgotados, erros sem repetição e alternância para o próximo provedor.
 Nenhuma chamada real é feita (a integração real é testada à parte, com a chave do usuário)."""
 
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import json
 import os
 import shutil

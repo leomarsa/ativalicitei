@@ -3,6 +3,7 @@ proteção por senha, credenciais cifradas (nunca em texto puro), migração par
 descartado e credenciais re-cifradas aqui), restauração no mesmo computador, extração segura, bloqueio de banco mais
 novo, reversão em falha e cancelamento. Tudo em pastas temporárias, só com credenciais fictícias."""
 
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import json
 import os
 import shutil

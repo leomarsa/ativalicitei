@@ -1,6 +1,7 @@
 """WhatsApp Connect (Evolution API) — cliente, configuração protegida, fila, autorização e webhook.
 Tudo com sessão HTTP simulada: nenhuma mensagem real é enviada."""
 
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import json
 import os
 import sqlite3
