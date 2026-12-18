@@ -75,10 +75,13 @@ def _estilos(widget):
     st.configure("Painel.Treeview.Heading", background="#F1F5F9", foreground=TEXTO, font=(FONTE, 9, "bold"),
                  relief="flat", padding=(4, 3), bordercolor=BORDA)
     st.map("Painel.Treeview.Heading", background=[("active", "#E2E8F0")])
-    st.configure("Verde.TButton", background=VERDE, foreground=BRANCO, bordercolor=VERDE, lightcolor=VERDE,
-                 darkcolor=VERDE, font=(FONTE, 10, "bold"), padding=(9, 4))
-    st.map("Verde.TButton", background=[("active", VERDE_ESC), ("disabled", "#86C99D")],
-           lightcolor=[("active", VERDE_ESC)], darkcolor=[("active", VERDE_ESC)], foreground=[("disabled", BRANCO)])
+    # Botão principal: verde-petróleo em todas as telas (decisão do Leomar, 2026-12-18). O nome do estilo foi mantido
+    # para não mexer nas telas; o verde #16A34A continua só em ícones e indicadores de situação.
+    principal, escuro = E.VERDE_PETROLEO, E.VERDE_PETROLEO_ESCURO
+    st.configure("Verde.TButton", background=principal, foreground=BRANCO, bordercolor=principal, lightcolor=principal,
+                 darkcolor=principal, font=(FONTE, 10, "bold"), padding=(9, 4))
+    st.map("Verde.TButton", background=[("active", escuro), ("disabled", "#9BBFC1")],
+           lightcolor=[("active", escuro)], darkcolor=[("active", escuro)], foreground=[("disabled", BRANCO)])
     st.configure("Claro.TButton", background=BRANCO, foreground=TEXTO, bordercolor="#CBD5E1", padding=(8, 4),
                  font=(FONTE, 10))
     st.map("Claro.TButton", background=[("active", "#F1F5F9")])

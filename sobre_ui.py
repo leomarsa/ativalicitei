@@ -302,7 +302,8 @@ class DialogoSobre(E.Dialogo):
         tk.Entry(caixa,textvariable=self.var_pix,state="readonly",readonlybackground=BRANCO,fg=AZUL,relief="flat",bd=0,font=E.F_NEGRITO).pack(side="left",fill="x",expand=True,padx=8)
         acoes = tk.Frame(card,bg=FUNDO_APOIO)
         acoes.grid(row=4,column=0,sticky="ew",pady=(6,0))
-        self.bt_pix = botao(acoes,"Copiar chave PIX",self.copiar_pix,fundo=VERDE,hover=VERDE_HOVER,padx=10,pady=4)
+        self.bt_pix = botao(acoes,"Copiar chave PIX",self.copiar_pix,fundo=E.VERDE_PETROLEO,
+                            hover=E.VERDE_PETROLEO_ESCURO,padx=10,pady=4)
         self.bt_pix.pack(side="left")
         self.bt_compartilhar = ttk.Button(acoes,text="Compartilhar projeto",command=self.compartilhar)
         self.bt_compartilhar.pack(side="left",padx=6)

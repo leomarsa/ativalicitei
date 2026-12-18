@@ -155,6 +155,25 @@ class TestEstabilidadeUI(BaseBanco):
             self.girar()
         self.assertLessEqual(pos.call_count, 1)
 
+    def test_pagina_integrada_sem_fechar_duplicado_e_botao_principal_verde_petroleo(self):
+        from tkinter import ttk
+        import estilo as E
+
+        class Tela(E.Dialogo):
+            def __init__(self, master):
+                super().__init__(master, "Tela de teste")
+                ttk.Button(self, text="Salvar", style="Verde.TButton").pack()
+                ttk.Button(self, text="Fechar", command=self.destroy).pack()
+                self.mostrar()
+        t = Tela(self.app)
+        self.girar()
+        textos = {str(w.cget("text")): w.winfo_ismapped() for w in t.winfo_children()}
+        self.assertFalse(textos["Fechar"])              # o rodapé da página já tem "Voltar"
+        self.assertTrue(textos["Salvar"])
+        self.assertEqual(str(ttk.Style(self.app).lookup("Verde.TButton", "background")).upper(),
+                         E.VERDE_PETROLEO.upper())
+        t.fechar_pagina()
+
     def test_dashboard_escondido_nao_recalcula(self):
         self.app.abrir_dashboard()
         self.girar()

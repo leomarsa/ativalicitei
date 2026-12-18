@@ -316,11 +316,33 @@ class Dialogo(tk.Frame):
             pilha.extend((f, nivel + 1) for f in w.winfo_children())
         return False
 
+    def _ocultar_fechar_duplicado(self):
+        """Página integrada já tem "Voltar" no rodapé: o botão "Fechar" da própria tela sai (decisão do Leomar,
+        2026-12-18). Só o que existe ao abrir; botões que viram "Fechar" depois (fim de um processo) ficam."""
+        pilha = [self]
+        while pilha:
+            w = pilha.pop()
+            pilha.extend(w.winfo_children())
+            if isinstance(w, (ttk.Button, tk.Button)):
+                try:
+                    if str(w.cget("text")).strip().casefold() != "fechar":
+                        continue
+                    gerente = w.winfo_manager()
+                    if gerente == "pack":
+                        w.pack_forget()
+                    elif gerente == "grid":
+                        w.grid_remove()
+                    elif gerente == "place":
+                        w.place_forget()
+                except tk.TclError:
+                    pass
+
     def mostrar(self):
         if self.area_dialogos is not None:
             if getattr(self, "_cabecalho_pagina", None) and self._titulo_repetido():
                 for w in self._cabecalho_pagina:   # evita o título duplicado no topo da página
                     w.pack_forget()
+            self._ocultar_fechar_duplicado()
             self.area_dialogos.abrir(self)
         else:
             janela = self.janela_externa
