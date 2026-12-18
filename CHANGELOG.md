@@ -3,6 +3,15 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
+## Próxima versão — telas sem travar durante buscas grandes do Radar (2026-12-18)
+
+- **Banco sempre em WAL**: o banco do PC estava no modo DELETE (gravado assim pela importação de backup), e nesse modo a
+  gravação de uma busca grande do Radar em segundo plano bloqueia as leituras da interface por até 30 s. Toda conexão
+  agora confere o modo e volta para WAL, em que leitura e gravação não se bloqueiam.
+- **Gravação do Radar em lotes de 400**, com uma consulta por lote em vez de uma por licitação: o banco é liberado a
+  cada lote, mesmo numa busca nacional com dezenas de milhares de licitações.
+- **Sincronização do Dashboard grava fora da interface**: antes as licitações eram gravadas na thread da tela.
+
 ## 3.6.6 — tela de carregamento, estabilidade, desempenho e padronização visual (2026-12-18)
 
 ### Tela de carregamento na abertura

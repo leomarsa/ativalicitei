@@ -1318,16 +1318,23 @@ def conectar(caminho: str = None) -> sqlite3.Connection:
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
     con.execute("PRAGMA busy_timeout = 30000")
+    _modo_wal(con)
     return con
 
 
 def _modo_wal(con) -> None:
-    """WAL: leitores não bloqueiam o gravador (interface + Worker). Persistente no arquivo do banco."""
+    """WAL: leitores não bloqueiam o gravador (interface + Worker). Persistente no arquivo do banco.
+
+    Sem WAL (modo DELETE, que a importação de backup grava no arquivo), a gravação de uma busca grande do Radar em
+    segundo plano bloqueia as leituras da interface por até 30 s: as telas param de responder. Por isso o modo é
+    conferido em toda conexão; se outra conexão aberta impedir a troca, a próxima tenta de novo."""
     try:
-        con.execute("PRAGMA journal_mode = WAL")
+        modo = con.execute("PRAGMA journal_mode").fetchone()[0]
+        if str(modo).lower() != "wal":
+            con.execute("PRAGMA journal_mode = WAL")
         con.execute("PRAGMA synchronous = NORMAL")
     except sqlite3.DatabaseError:
-        pass  # sistemas de arquivos sem suporte (ex.: rede) seguem no modo padrão
+        pass  # sistemas de arquivos sem suporte (ex.: rede) ou banco ocupado: segue no modo atual
 
 
 _local = threading.local()

@@ -74,6 +74,39 @@ class TestSincronizacaoRadar(unittest.TestCase):
         self.assertFalse(RD.EM_ANDAMENTO["painel"])
 
 
+class TestBancoSemTravar(BaseBanco):
+    def test_conexao_volta_o_banco_para_wal(self):
+        import sqlite3
+        import database
+        caminho = os.path.join(self.dir, "delete.db")
+        c = sqlite3.connect(caminho)
+        c.execute("PRAGMA journal_mode = DELETE")       # como a importação de backup deixa o arquivo
+        c.execute("CREATE TABLE t (x)")
+        c.close()
+        con = database.conectar(caminho)
+        self.assertEqual(con.execute("PRAGMA journal_mode").fetchone()[0].lower(), "wal")
+        con.close()
+
+    def test_gravacao_do_radar_em_lotes_preserva_id_compras(self):
+        import radar_dados as RD
+        def reg(i, idc=""):
+            r = {k: "" for k in RD.CAMPOS}
+            r.update(numero_controle=f"NC-{i:05d}", id_compras=idc, fonte="PNCP", objeto=f"Objeto {i}",
+                     orgao="Órgão", uf="GO", municipio="Goiânia", cnpj="00000000000191",
+                     ano=2026, sequencial=i, numero_compra=str(i), processo="", unidade="", codigo_ibge="",
+                     modalidade="Pregão", modo_disputa="", amparo_legal="", instrumento="", srp=0,
+                     informacao_complementar="", link_origem="", dados_originais="{}")
+            return r
+        n = RD.LOTE_GRAVACAO * 2 + 7                    # atravessa vários lotes
+        RD.salvar_resultados([reg(i, "IDC") for i in range(n)])
+        RD.salvar_resultados([reg(i) for i in range(n)] + [reg(n)])   # só PNCP: não apaga o idCompra
+        import database
+        con = database.conexao()
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM radar_licitacoes").fetchone()[0], n + 1)
+        linha = con.execute("SELECT id_compras, fonte FROM radar_licitacoes WHERE numero_controle='NC-00805'").fetchone()
+        self.assertEqual((linha["id_compras"], linha["fonte"]), ("IDC", "PNCP + Compras.gov.br"))
+
+
 @unittest.skipUnless(TEM_TK, "tkinter/display indisponível")
 class TestEstabilidadeUI(BaseBanco):
     def setUp(self):

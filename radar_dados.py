@@ -78,9 +78,7 @@ def _con():
         return database.conexao()
     con = getattr(_local, "con", None)
     if con is None or getattr(_local, "caminho", None) != database.caminho_banco():
-        con = sqlite3.connect(database.caminho_banco(), timeout=30)
-        con.row_factory = sqlite3.Row
-        con.execute("PRAGMA foreign_keys = ON")
+        con = database.conectar(database.caminho_banco())   # mesmas opções (WAL, busy_timeout) da interface
         _local.con, _local.caminho = con, database.caminho_banco()
     return con
 
@@ -163,26 +161,38 @@ CAMPOS = ("numero_controle", "id_compras", "fonte", "cnpj", "ano", "sequencial",
           "data_abertura", "data_encerramento", "situacao_id", "situacao_nome", "link_origem", "dados_originais")
 
 
+LOTE_GRAVACAO = 400   # abaixo do limite de 999 parâmetros do SQLite antigo no IN (...)
+
+
 def salvar_resultados(registros) -> None:
     """Insere ou atualiza (mesmo numeroControlePNCP = mesmo registro). Preserva favoritos, análise e vínculos;
     um idCompra já conhecido nunca é apagado por uma consulta só ao PNCP."""
     con = _con()
-    with con:
-        for r in registros:
-            atual = con.execute("SELECT id_compras, fonte FROM radar_licitacoes WHERE numero_controle = ?",
-                                (r["numero_controle"],)).fetchone()
-            d = {k: r.get(k) for k in CAMPOS}
-            if atual:
-                if not d["id_compras"] and atual["id_compras"]:
-                    d["id_compras"] = atual["id_compras"]
-                    if d["fonte"] == "PNCP":
-                        d["fonte"] = "PNCP + Compras.gov.br"
-                sets = ", ".join(f"{k}=?" for k in CAMPOS[1:])
-                con.execute(f"UPDATE radar_licitacoes SET {sets}, atualizado_em=datetime('now','localtime') "
-                            "WHERE numero_controle = ?", [d[k] for k in CAMPOS[1:]] + [d["numero_controle"]])
-            else:
-                con.execute(f"INSERT INTO radar_licitacoes ({', '.join(CAMPOS)}) VALUES ({', '.join('?' * len(CAMPOS))})",
-                            [d[k] for k in CAMPOS])
+    registros = list(registros)
+    sets = ", ".join(f"{k}=?" for k in CAMPOS[1:])
+    # Lotes curtos: cada transação libera o banco logo em seguida. Uma busca nacional traz dezenas de milhares de
+    # licitações; numa transação única a interface (e o Worker) ficavam esperando o fim da gravação inteira.
+    for i in range(0, len(registros), LOTE_GRAVACAO):
+        lote = registros[i:i + LOTE_GRAVACAO]
+        with con:
+            ncs = [r["numero_controle"] for r in lote]
+            atuais = {row["numero_controle"]: row for row in con.execute(
+                f"SELECT numero_controle, id_compras, fonte FROM radar_licitacoes "
+                f"WHERE numero_controle IN ({', '.join('?' * len(ncs))})", ncs)}
+            for r in lote:
+                d = {k: r.get(k) for k in CAMPOS}
+                atual = atuais.get(d["numero_controle"])
+                if atual:
+                    if not d["id_compras"] and atual["id_compras"]:
+                        d["id_compras"] = atual["id_compras"]
+                        if d["fonte"] == "PNCP":
+                            d["fonte"] = "PNCP + Compras.gov.br"
+                    con.execute(f"UPDATE radar_licitacoes SET {sets}, atualizado_em=datetime('now','localtime') "
+                                "WHERE numero_controle = ?", [d[k] for k in CAMPOS[1:]] + [d["numero_controle"]])
+                else:
+                    con.execute(f"INSERT INTO radar_licitacoes ({', '.join(CAMPOS)}) "
+                                f"VALUES ({', '.join('?' * len(CAMPOS))})", [d[k] for k in CAMPOS])
+                    atuais[d["numero_controle"]] = d   # repetido no mesmo lote vira atualização
 
 
 def obter_licitacao(nc: str) -> Optional[dict]:
