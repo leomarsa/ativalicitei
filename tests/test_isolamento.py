@@ -31,6 +31,11 @@ class TestIsolamento(unittest.TestCase):
 
     def test_gerenciador_de_credenciais_real_inacessivel(self):
         self.assertTrue(isolamento.ativo())
+        self.assertTrue(segredos.modo_teste())
+        with self.assertRaises(RuntimeError):
+            segredos._advapi()                       # a API do Windows nunca é carregada nos testes
+        if getattr(segredos._cred_ler, "__module__", "") != "segredos":
+            return                                   # validar_isolado.py já trocou o cofre por um dicionário
         orig = segredos._windows
         segredos._windows = lambda: True             # mesmo "no Windows"…
         try:
