@@ -25,12 +25,15 @@ class TestConfiguracoes(BaseBanco):
         with patch("responsive_layout.area_util", return_value=(0, 0, 854, 448)):
             janela = DialogoPercentuais(raiz)
         abas = next(w for w in janela.winfo_children() if isinstance(w, ttk.Notebook))
-        geral, emitente, ia, seguranca, backup = abas.tabs()
+        geral, emitente, veiculos, ia, seguranca, backup = abas.tabs()
         cadastro = janela.form_emitente
         cadastro.v["razao_social"].set("Empresa de teste")
         cadastro.v["cnpj"].set("11.222.333/0001-81")
         janela.v["impostos_padrao"].set("8")
-        for aba in (ia, seguranca, backup, emitente, geral):
+        frota = janela.form_veiculos
+        frota.v["descricao"].set("Van de teste")
+        frota.v["consumo_km_l"].set("9")
+        for aba in (ia, seguranca, backup, veiculos, emitente, geral):
             with self.subTest(aba=abas.tab(aba, "text")):
                 abas.select(aba)
                 raiz.update()
@@ -48,6 +51,9 @@ class TestConfiguracoes(BaseBanco):
                 if aba == emitente:
                     self.assertTrue(janela.winfo_exists())
                     self.assertEqual(logistica.obter_empresa()["cnpj"], "11222333000181")
+                if aba == veiculos:
+                    self.assertTrue(janela.winfo_exists())
+                    self.assertEqual([v["descricao"] for v in logistica.listar_veiculos()], ["Van de teste"])
         self.assertEqual(database.obter_config("empresa"), "Empresa de teste")
         self.assertEqual(database.obter_config("impostos_padrao"), "8")
 
@@ -79,3 +85,27 @@ class TestConfiguracoes(BaseBanco):
         database.salvar_config(logistica.AUTORIZACAO_EMITENTE_IA, "1")
         ia_provedores.autorizar_nuvem(True)
         self.assertEqual(ia_provedores._payload_emitente({}, p, cadastro)["emitente_DADOS"], cadastro)
+
+
+class TestVeiculosEmConfiguracoes(BaseBanco):
+    def test_menu_veiculos_abre_a_aba_de_configuracoes_e_logistica_usa_o_mesmo_cadastro(self):
+        try:
+            raiz = tk.Tk()
+        except tk.TclError as exc:
+            self.skipTest(str(exc))
+        self.addCleanup(raiz.destroy)
+        estilo.aplicar_estilo(raiz)
+        janela = DialogoPercentuais(raiz, aba="veiculos")
+        abas = next(w for w in janela.winfo_children() if isinstance(w, ttk.Notebook))
+        self.assertEqual(abas.tab(abas.select(), "text"), "Veículos")
+        avulsa = logistica.JanelaVeiculos(raiz)
+        self.addCleanup(lambda: avulsa.winfo_exists() and avulsa.destroy())
+        self.assertIsInstance(avulsa.form, logistica.FormVeiculos)
+        avulsa.form.v["descricao"].set("Utilitário")
+        self.assertTrue(avulsa.form.salvar())
+        janela.form_veiculos.recarregar()
+        self.assertEqual(len(janela.form_veiculos.tv.get_children()), 1)
+        janela.form_veiculos.limpar()
+        with patch("estilo.erro") as erro:
+            self.assertFalse(janela.form_veiculos.salvar())  # sem descrição: não grava
+        erro.assert_called_once()

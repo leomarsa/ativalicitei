@@ -1545,7 +1545,7 @@ class App(tk.Tk):
         logistica.JanelaEmpresa(self, ao_alterar=self._despesas_alteradas)
 
     def veiculos(self):
-        logistica.JanelaVeiculos(self, ao_alterar=self._despesas_alteradas)
+        self.configuracoes(aba="veiculos")       # Veículos ficam em Configurações
 
     def tipos_despesa(self):
         self._marcar_nav("config")
@@ -1827,6 +1827,7 @@ class DialogoPercentuais(E.Dialogo):
             nb.grid(row=1, column=0, sticky="nsew", padx=16)
             geral = E.QuadroRolavel(nb, horizontal=False)
             emitente = E.QuadroRolavel(nb)
+            veiculos = ttk.Frame(nb, padding=(0, 8, 0, 0))
             ia = E.QuadroRolavel(nb)
             seguranca = E.QuadroRolavel(nb)
             backup = E.QuadroRolavel(nb)
@@ -1834,6 +1835,11 @@ class DialogoPercentuais(E.Dialogo):
             nb.add(emitente, text="Emitente")
             self.form_emitente = logistica.FormEmitente(emitente.interior)
             self.form_emitente.pack(fill="x")
+            nb.add(veiculos, text="Veículos")
+            app = master if hasattr(master, "_despesas_alteradas") else None
+            self.form_veiculos = logistica.FormVeiculos(
+                veiculos, ao_alterar=app._despesas_alteradas if app else None, botao_salvar=False)
+            self.form_veiculos.pack(fill="both", expand=True)
             nb.add(ia, text="Inteligência Artificial")
             nb.add(seguranca, text="Segurança e Credenciais")
             nb.add(backup, text="Backup e migração")
@@ -1846,7 +1852,7 @@ class DialogoPercentuais(E.Dialogo):
             import backup_ui
             self.aba_backup = backup_ui.AbaBackup(backup.interior, app=master)
             self.aba_backup.pack(fill="x")
-            nb.select({"emitente": emitente, "ia": ia, "seguranca": seguranca, "backup": backup}.get(aba, geral))
+            nb.select({"emitente": emitente, "veiculos": veiculos, "ia": ia, "seguranca": seguranca, "backup": backup}.get(aba, geral))
         corpo.columnconfigure(1, weight=1)
         ttk.Label(corpo, text=titulo if aplicar_em else "Percentuais padrão",
                   style="Titulo.TLabel").grid(row=0, column=0, columnspan=2, sticky="w")
@@ -1888,6 +1894,7 @@ class DialogoPercentuais(E.Dialogo):
             acoes = {
                 str(geral): (self.salvar, ""),
                 str(emitente): (self.form_emitente.salvar, ""),
+                str(veiculos): (self.form_veiculos.salvar, ""),
                 str(ia): (self.aba_ia.salvar, "As ações dos provedores são gravadas na hora."),
                 str(seguranca): (aba_credenciais.carregar, "As ações de credenciais são gravadas na hora."),
                 str(backup): (self.aba_backup.carregar, "Exportar e importar são feitos pelos botões desta aba."),
@@ -1903,6 +1910,8 @@ class DialogoPercentuais(E.Dialogo):
                 resultado = gravar()
                 if aba_ativa == str(emitente) and resultado:
                     aviso.configure(text="Dados do emitente salvos.")
+                elif aba_ativa == str(veiculos) and resultado:
+                    aviso.configure(text="Veículo salvo.")
                 elif mensagem:
                     aviso.configure(text="Alterações desta aba já gravadas.")
                 return "break"
