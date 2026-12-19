@@ -134,6 +134,7 @@ class Worker:
         ag.add_job(self.recebimento, "interval", seconds=30, id="recebimento")
         ag.add_job(self.limpeza, "interval", seconds=6 * 3600, id="limpeza")
         ag.add_job(self.resumos, "interval", seconds=60, id="resumos")
+        ag.add_job(self.backup, "interval", seconds=60, id="backup")
         ag.start()
         self.ajustar_receptor()
         A.evento(f"Worker iniciado (PID {os.getpid()}, {self.motor}).")
@@ -208,6 +209,17 @@ class Worker:
                                        dormir=lambda s: self.parar_evento.wait(s)):
             nivel = "erro" if r.get("status") == "falha" else "info"
             A.evento(f"Automação “{nome}”: {r.get('status')} — {r.get('mensagem', '')}"[:480], nivel, "radar")
+
+    @_protegido("backup")
+    def backup(self):
+        """Backup automático no horário configurado (Configurações › Backup e migração)."""
+        if self.parar_evento.is_set():
+            return
+        import backup_agendado
+        r = backup_agendado.executar_agendado(cancelar=self.parar_evento)
+        if r:
+            A.evento(f"Backup automático concluído: {r.get('arquivo', '')}"
+                     + (f" ({len(r['apagados'])} antigo(s) removido(s))" if r.get("apagados") else ""))
 
     @_protegido("resumos")
     def resumos(self):
