@@ -40,11 +40,13 @@ ESTADOS = {"open": "Conectado", "connecting": "Conectando", "close": "Desconecta
 
 
 class ErroEvolution(Exception):
-    """tipo: config | auth | nao_encontrado | conflito | limite | servidor | rede | resposta"""
+    """tipo: config | auth | nao_encontrado | conflito | limite | servidor | rede | instancia | resposta"""
 
-    def __init__(self, mensagem, tipo="resposta", status=None, repetivel=False, retry_after=None):
+    def __init__(self, mensagem, tipo="resposta", status=None, repetivel=False, retry_after=None, incerto=False):
         super().__init__(mensagem)
         self.tipo, self.status, self.repetivel, self.retry_after = tipo, status, repetivel, retry_after
+        # incerto = a requisição pode ter chegado ao servidor (tempo esgotado na leitura): não reenviar às cegas
+        self.incerto = incerto
 
 
 # --------------------------------------------------------------------------
@@ -149,9 +151,12 @@ class ClienteEvolution:
         except requests.exceptions.SSLError as exc:
             raise ErroEvolution("Falha no certificado HTTPS do servidor Evolution (a verificação de certificado "
                                 "permanece ativa).", "rede") from exc
+        except requests.exceptions.ConnectTimeout as exc:
+            raise ErroEvolution("O servidor Evolution não respondeu dentro do tempo limite de conexão.", "rede",
+                                repetivel=True) from exc
         except requests.exceptions.Timeout as exc:
             raise ErroEvolution("O servidor Evolution não respondeu dentro do tempo limite.", "rede",
-                                repetivel=True) from exc
+                                repetivel=True, incerto=metodo.upper() == "POST") from exc
         except requests.exceptions.ConnectionError as exc:
             raise ErroEvolution("Não foi possível conectar ao servidor Evolution. Verifique a URL e a internet.",
                                 "rede", repetivel=True) from exc
@@ -186,6 +191,10 @@ class ClienteEvolution:
             return ErroEvolution("API Key recusada pelo servidor Evolution (HTTP 401).", "auth", st)
         if st == 403:
             return ErroEvolution(f"Operação não permitida pelo servidor (HTTP 403){sufixo}.", "conflito", st)
+        baixo = det.lower()
+        if any(x in baixo for x in ("connection closed", "not connected", "disconnected", "desconectad")):
+            return ErroEvolution("A instância do WhatsApp está desconectada. Reconecte em WhatsApp Connect "
+                                 "(as mensagens continuam na fila).", "instancia", st, True)
         if st == 404:
             return ErroEvolution(f"Recurso não encontrado (HTTP 404){sufixo}. Confira o nome da instância e a "
                                  "versão da API.", "nao_encontrado", st)

@@ -85,6 +85,14 @@ class AgendadorSimples:
                 t.join(timeout=60)
 
 
+def _intervalo_conectividade() -> int:
+    try:
+        import conectividade_dados as CCD
+        return CCD.config().intervalo_s
+    except Exception:  # noqa: BLE001
+        return 60
+
+
 def _novo_agendador():
     try:
         from apscheduler.executors.pool import ThreadPoolExecutor
@@ -104,6 +112,7 @@ class Worker:
         self._receptor_cfg = None
         self.sessao_radar, self.sessao_whatsapp = sessao_radar, sessao_whatsapp
         self.motor = ""
+        self._offline_avisado = False
 
     # ------------------------------------------------------------------ ciclo de vida
     def iniciar(self) -> bool:
@@ -134,6 +143,7 @@ class Worker:
         ag.add_job(self.recebimento, "interval", seconds=30, id="recebimento")
         ag.add_job(self.limpeza, "interval", seconds=6 * 3600, id="limpeza")
         ag.add_job(self.resumos, "interval", seconds=60, id="resumos")
+        ag.add_job(self.conectividade, "interval", seconds=_intervalo_conectividade(), id="conectividade")
         ag.start()
         self.ajustar_receptor()
         A.evento(f"Worker iniciado (PID {os.getpid()}, {self.motor}).")
@@ -185,6 +195,36 @@ class Worker:
             return envolvido
         return deco
 
+    def _internet(self, tarefa: str) -> bool:
+        """Tarefas externas ficam suspensas quando o diagnóstico global indica OFFLINE (registra o motivo uma vez
+        por queda e avisa a retomada)."""
+        try:
+            import conectividade
+            livre = conectividade.permite_rede()
+        except Exception:  # noqa: BLE001
+            return True
+        if not livre and not self._offline_avisado:
+            self._offline_avisado = True
+            A.evento("Sem acesso à internet: tarefas externas suspensas (Radar automático, fila e consulta do "
+                     f"WhatsApp). Primeira tarefa adiada: {tarefa}.", "aviso")
+            log.warning("Sem acesso à internet: tarefas externas suspensas (%s).", tarefa)
+        elif livre and self._offline_avisado:
+            self._offline_avisado = False
+            A.evento("Conexão restabelecida: tarefas externas retomadas.", "info")
+            log.info("Conexão restabelecida: tarefas externas retomadas.")
+        return livre
+
+    @_protegido("conectividade")
+    def conectividade(self):
+        import conectividade
+        import conectividade_dados as CCD
+        if not conectividade.monitoramento_permitido():
+            return
+        conectividade.iniciar_monitor(laco=False)
+        if CCD.config().monitorar:
+            conectividade.monitor().diagnosticar(forcar=True, cancelar=self.parar_evento)
+        self._internet("verificação")
+
     @_protegido("batimento")
     def batimento(self):
         agora = datetime.now()
@@ -204,6 +244,8 @@ class Worker:
     def monitores(self):
         if self.parar_evento.is_set():
             return
+        if not self._internet("Radar automático"):
+            return
         for nome, r in automacao.ciclo(self.dono, sessao=self.sessao_radar, parar=self.parar_evento.is_set,
                                        dormir=lambda s: self.parar_evento.wait(s)):
             nivel = "erro" if r.get("status") == "falha" else "info"
@@ -220,6 +262,8 @@ class Worker:
     def fila(self):
         import whatsapp_dados as WD
         if not WD.ligado("ativo"):
+            return
+        if not self._internet("fila do WhatsApp"):
             return
         cli = None
         if self.sessao_whatsapp is not None:
@@ -241,7 +285,7 @@ class Worker:
     def recebimento(self):
         import whatsapp_dados as WD
         import whatsapp_webhook as WH
-        if WD.ligado("ativo") and WD.obter("recebimento") == "consulta":
+        if WD.ligado("ativo") and WD.obter("recebimento") == "consulta" and self._internet("consulta de mensagens"):
             cli = WD.cliente(self.sessao_whatsapp) if self.sessao_whatsapp is not None else None
             r = WH.consultar(cli)
             if r["novas"]:
