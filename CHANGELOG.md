@@ -3,6 +3,11 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
+## Próxima versão — Veículos em Configurações
+
+- Nova aba **Configurações › Veículos**, ao lado de Emitente, com o botão Salvar fixo da janela. O menu
+  *Configurações › Veículos…* abre essa aba; o botão *Veículos…* da Logística continua abrindo o mesmo cadastro.
+
 ## 3.6.6 — tela de carregamento, estabilidade, desempenho e padronização visual (2026-12-18)
 
 ### Tela de carregamento na abertura
