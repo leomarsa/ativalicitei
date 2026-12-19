@@ -2,6 +2,7 @@
 cancelamento, limite de candidatas, automações (alerta por item sem duplicar) e migração 15.
 HTTP simulado; nenhuma mensagem real é enviada e nenhuma requisição sai da máquina."""
 
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import os
 import shutil
 import sqlite3

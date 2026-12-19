@@ -31,6 +31,12 @@ def resource_path(rel_path: str) -> Path:
 
 
 def get_data_dir(*, criar: bool = True) -> Path:
+    teste = os.environ.get("ATIVALICITEI_DADOS_TESTE")
+    if teste and not getattr(sys, "frozen", False):     # testes automáticos: nunca a pasta de dados real
+        pasta = Path(teste)
+        if criar:
+            pasta.mkdir(parents=True, exist_ok=True)
+        return pasta
     base = PROJECT_DIR
     if getattr(sys, "frozen", False):
         local = os.environ.get("LOCALAPPDATA")

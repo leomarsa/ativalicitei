@@ -5,6 +5,7 @@ nenhuma chamada real à Anthropic ou ao PNCP.
 PDFs reais (opcionais, fora do repositório): defina ATIVALICITEI_PDF_TEXTO (PDF com texto) e
 ATIVALICITEI_PDF_TR_PETI (TR_COMPRA_D_PETI da DL 005/SMSOCIAL, digitalizado) para rodar TestPdfsReais."""
 
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import json
 import os
 import shutil

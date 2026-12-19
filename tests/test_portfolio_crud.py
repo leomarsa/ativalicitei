@@ -1,5 +1,6 @@
 """CRUD do Portfólio: produtos, serviços, categorias, fornecedores, preço por margem e importação de fichas.
 Usa banco temporário (BaseBanco); nenhuma credencial ou banco real é tocado."""
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import json
 import os
 import tempfile

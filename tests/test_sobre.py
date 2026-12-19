@@ -2,6 +2,7 @@
 ESC/✕/Fechar, cópia da chave PIX e do endereço do projeto, links (navegador simulado), botão do Dashboard com
 dica e destaque do card de apoio, crédito do rodapé abrindo a janela. Nada é aberto de verdade no navegador."""
 
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import os
 import re
 import sys

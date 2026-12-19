@@ -5,6 +5,7 @@ reais e crescente, janela principal oculta até 100 %, banco novo e existente, a
 falha simulada (tela fechada, log e mensagem, banco preservado), primeiro uso do Emitente depois da
 janela visível e o Worker em segundo plano sem Tk. Exige tkinter e display (exceto os testes de processo)."""
 
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import os
 import sqlite3
 import subprocess

@@ -1,6 +1,7 @@
 """Apoio dos testes do WhatsApp Connect, Radar Automático, Worker e agente: banco temporário, segredos em pasta
 temporária e uma sessão HTTP falsa (nenhuma mensagem real é enviada; nenhuma requisição sai da máquina)."""
 
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import json
 import os
 import shutil
