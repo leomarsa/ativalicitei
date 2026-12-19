@@ -522,7 +522,8 @@ def verificar_zip(caminho: str, rep: Reporter = None, faixa=(0, 100)) -> list:
 
 
 def exportar(destino: str = None, senha: str = None, incluir_credenciais: bool = False,
-             incluir_arquivos: bool = True, progresso=None, cancelar=None, kdf: dict = None) -> dict:
+             incluir_arquivos: bool = True, progresso=None, cancelar=None, kdf: dict = None,
+             operacao: str = "exportacao") -> dict:
     """Gera o pacote de backup/migração e devolve o registro (arquivo, caminho, tamanho, sha256, avisos…).
     Exceções: ErroDestino, ErroBackup, EmAndamento, Cancelado. Nenhum arquivo parcial fica no destino."""
     if incluir_credenciais and not senha:
@@ -540,7 +541,7 @@ def exportar(destino: str = None, senha: str = None, incluir_credenciais: bool =
     if not adquirir_trava(quem):
         raise EmAndamento("Já existe um backup ou importação em andamento (nesta tela ou no Worker).")
     tmp = None
-    registro = {"operacao": "exportacao", "criptografado": 1 if senha else 0, "versao_app": versao_app(),
+    registro = {"operacao": operacao, "criptografado": 1 if senha else 0, "versao_app": versao_app(),
                 "computador": computador(), "avisos": []}
     try:
         rep.etapa("Validando o destino", 1)

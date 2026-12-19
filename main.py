@@ -7,6 +7,7 @@ Executar:  python main.py   (ou iniciar.bat)
 
 import os
 import sys
+import threading
 import traceback
 import tkinter as tk
 from datetime import datetime
@@ -242,6 +243,7 @@ class App(tk.Tk):
         yield etapa(9)
         self.abrir_dashboard()  # v2.4: o Dashboard é a tela inicial (consultas externas seguem assíncronas)
         self.after(1500, self._iniciar_worker_se_configurado)
+        E.agendar(self, 120_000, self._backup_automatico)   # backup agendado também sem o Worker
         medir(9)
 
     def revelar(self):
@@ -1679,6 +1681,22 @@ class App(tk.Tk):
 
     _encerrando = False
 
+    def _backup_automatico(self):
+        """Confere o agendamento do backup automático numa thread e volta a conferir a cada 15 minutos.
+        A trava do backup_manager impede duas cópias ao mesmo tempo (programa, Worker e exportação manual)."""
+        if self._encerrando:
+            return
+
+        def rodar():
+            try:
+                import backup_agendado
+                backup_agendado.executar_agendado()
+            except Exception:  # noqa: BLE001 - a falha fica no histórico de backups; nunca derruba a tela
+                registrar_erro(traceback.format_exc())
+
+        threading.Thread(target=rodar, daemon=True, name="backup-automatico").start()
+        E.agendar(self, 15 * 60_000, self._backup_automatico)
+
     def destroy(self):
         self._encerrando = True            # callbacks de <Destroy>/after() tardios passam a não fazer nada
         E.cancelar_agendamentos(self)
@@ -1890,7 +1908,9 @@ class DialogoPercentuais(E.Dialogo):
                 str(emitente): (self.form_emitente.salvar, ""),
                 str(ia): (self.aba_ia.salvar, "As ações dos provedores são gravadas na hora."),
                 str(seguranca): (aba_credenciais.carregar, "As ações de credenciais são gravadas na hora."),
-                str(backup): (self.aba_backup.carregar, "Exportar e importar são feitos pelos botões desta aba."),
+                str(backup): (self.aba_backup.salvar_automatico,
+                              "Salvar grava o agendamento do backup automático; exportar e importar usam os botões "
+                              "desta aba."),
             }
 
             def atualizar_rodape(_=None):

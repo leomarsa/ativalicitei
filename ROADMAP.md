@@ -33,7 +33,7 @@
 - [x] Exportar e importar todos os dados e configurações entre computadores (Configurações › Backup e migração).
 - [x] Credenciais cifradas por senha e re-cifradas no computador novo.
 - [ ] Homologar a importação numa instalação nova pelo Setup em outro computador.
-- [ ] Backup automático agendado pelo Worker (opcional).
+- [x] Backup automático agendado (programa aberto ou Worker), com retenção dos automáticos.
 
 ## Configurações
 
