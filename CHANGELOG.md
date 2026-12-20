@@ -3,6 +3,11 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
+## Em desenvolvimento — retorno contextual na Cotação (2026-12-20)
+
+- Botão **← Voltar** no rodapé fixo da página de itens da licitação, usando a mesma ação do Alt+Seta Esquerda. Retorna à tela de origem (carteira, Dashboard, Radar ou painel anterior); a página de item continua voltando à lista de itens.
+- Sem alterações de banco, credenciais, dependências ou versão do instalador. Homologação visual e compilação Windows pendentes.
+
 ## 3.6.6 — tela de carregamento, estabilidade, desempenho e padronização visual (2026-12-18)
 
 ### Tela de carregamento na abertura

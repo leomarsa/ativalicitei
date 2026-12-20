@@ -315,12 +315,33 @@ class App(tk.Tk):
         self.pg_lista.tv.focus_set()
         return True
 
-    def abrir_itens(self):
-        """Segundo nível: itens da licitação ativa (sem licitação, volta à lista)."""
+    def _origem_cotacao(self):
+        """Captura a página visível antes de abrir os itens, inclusive atalhos e importações."""
+        if self.area.winfo_ismapped():
+            if self.pagina_mapa in ("itens", "item"):
+                return self._origem_itens or self.mostrar_lista_licitacoes
+            return self.mostrar_lista_licitacoes
+        if self.radar is not None and self.radar.winfo_ismapped():
+            copia = bool(self.radar.busca.banner.winfo_ismapped())
+            return lambda: self.abrir_radar(copia=copia)
+        if self.dashboard is not None and self.dashboard.winfo_ismapped():
+            return self.abrir_dashboard
+        for chave, retorno in (("whatsapp", self.abrir_whatsapp),
+                               ("automacoes", self.abrir_automacoes),
+                               ("agente", self.abrir_agente),
+                               ("historico", self.abrir_historico)):
+            painel = self.paineis.get(chave)
+            if painel is not None and painel.winfo_ismapped():
+                return retorno
+        return self.mostrar_lista_licitacoes
+
+    def abrir_itens(self, *, origem=None):
+        """Segundo nível: itens da licitação ativa, com retorno à página de origem."""
         if not self.lic_id:
             return self.mostrar_lista_licitacoes()
         if self.pagina_mapa == "item" and not self._confirmar_descarte():
             return False
+        self._origem_itens = origem or self._origem_cotacao()
         self._mostrar_mapa()
         self._mostrar_pagina("itens")
         lic = licitacoes.obter(self.lic_id) or {}
@@ -386,7 +407,8 @@ class App(tk.Tk):
         if self.pagina_mapa == "item":
             self.abrir_itens()
         elif self.pagina_mapa == "itens":
-            self.mostrar_lista_licitacoes()
+            retorno = self._origem_itens or self.mostrar_lista_licitacoes
+            return retorno()
 
     def licitacoes_alteradas(self, lid=None):
         self.carregar_licitacoes(self.lic_id)
@@ -513,6 +535,7 @@ class App(tk.Tk):
         # v3.4+: três páginas na mesma área — Licitações › Itens da licitação › Item
         area.rowconfigure(0, weight=1)
         self.pagina_mapa = "lista"
+        self._origem_itens = None
         self.pg_lista = mapa_lista_ui.PaginaLicitacoes(area, self)
 
         # ---- página 2: itens da licitação
@@ -553,6 +576,13 @@ class App(tk.Tk):
         ttk.Button(acoes, text="Relatório estratégico", command=lambda: self.abrir_analise("estrategia")).pack(side="left")
         ttk.Button(acoes, text="Cotação com IA", style="Accent.TButton", command=self.abrir_cotacao_ia).pack(side="right")
         self._montar_tabela(pg).grid(row=4, column=0, sticky="nsew")
+
+        # Rodapé fixo: mesma ação do Alt+Seta Esquerda, sem reduzir a largura da tabela.
+        rodape_itens = ttk.Frame(pg, padding=(0, 4))
+        rodape_itens.grid(row=5, column=0, sticky="ew")
+        self.bt_voltar_itens = ttk.Button(rodape_itens, text="← Voltar", style="Contorno.TButton",
+                                         command=self._voltar_mapa)
+        self.bt_voltar_itens.pack(side="left")
 
         # ---- página 3: item em tela cheia
         pi = self.pg_item = ttk.Frame(area)
@@ -1227,10 +1257,10 @@ class App(tk.Tk):
         if licitacoes.obter(lid) is None:
             E.erro(self, "A licitação não existe mais.", "Licitação")
             return False
+        origem = self._origem_cotacao()
         self._mostrar_mapa()
         self.carregar_licitacoes(lid)
-        self.abrir_itens()
-        return True
+        return self.abrir_itens(origem=origem)
 
     def abrir_licitacoes_filtradas(self, ids, titulo):
         if self.mostrar_lista_licitacoes():
@@ -1238,9 +1268,10 @@ class App(tk.Tk):
 
     def licitacao_importada(self, lid):
         """Licitação criada pelo Radar: abre no mapa de cotação, pronta para as 3 cotações."""
+        origem = self._origem_cotacao()
         self._mostrar_mapa()
         self.carregar_licitacoes(lid)
-        self.abrir_itens()
+        self.abrir_itens(origem=origem)
         lic = licitacoes.obter(lid) or {}
         E.info(self, f"Licitação {lic.get('numero', '')} criada com {len(self.itens)} item(ns).\n\n"
                      "Preencha as cotações dos 3 fornecedores de cada item. Custos, despesas, logística, margens e "

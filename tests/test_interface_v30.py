@@ -139,9 +139,24 @@ class TestMapaV30(BaseBanco):
         app._voltar_mapa()
         self.girar()
         self.assertEqual(app.pagina_mapa, "itens")
-        app._voltar_mapa()
+        self.assertTrue(app.bt_voltar_itens.winfo_ismapped())
+        app.bt_voltar_itens.invoke()
         self.girar()
         self.assertEqual(app.pagina_mapa, "lista")
+
+    def test_botao_voltar_itens_retorna_dashboard(self):
+        app = self.app
+        app.abrir_dashboard()
+        self.girar()
+        self.assertTrue(app.dashboard.winfo_ismapped())
+        self.assertTrue(app.abrir_licitacao(self.lid))
+        self.girar()
+        self.assertEqual(app.pagina_mapa, "itens")
+        self.assertTrue(app.bt_voltar_itens.winfo_ismapped())
+        app.bt_voltar_itens.invoke()
+        self.girar()
+        self.assertTrue(app.dashboard.winfo_ismapped())
+        self.assertFalse(app.area.winfo_ismapped())
 
     def test_edicao_na_tabela_com_tab_e_replicacao(self):
         app = self.app

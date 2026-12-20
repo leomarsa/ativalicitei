@@ -357,3 +357,9 @@ verde-petróleo). Backup verificável do código do PC antes da instalação: `C
   o exe em pasta de dados nova abriu o Emitente com a janela visível. `AtivaLICITEI.exe --worker --uma-vez`: código 0,
   sem janela. Capturas em `docs\validacao_carregamento` (só no PC). A janela principal aparece um instante antes de a
   tela sair, de propósito, para não mostrar a área de trabalho entre as duas.
+
+## Retorno contextual na Cotação — 2026-12-20
+
+A página `pg_itens` recebe a ação **← Voltar** no rodapé fixo (`bt_voltar_itens`, `main.py`). `_origem_cotacao` captura a página antes da troca de mapa em `abrir_licitacao`/`licitacao_importada`; `abrir_itens` conserva a origem ao retornar do item; `_voltar_mapa` chama o retorno capturado (fallback: carteira). `Alt+Left` permanece vinculado ao mesmo fluxo. O modo de cópia do Radar e a confirmação de alterações não salvas foram preservados.
+
+Validação em cópia de código do commit `ee7c6b70406b9e9db0f7a2476c9a2e05bc2a2f8f`: hash Git do `main.py` original conferido; oito testes novos de navegação passaram. `validar_isolado.py` na base: 625 testes, 17 erros, 218 saltados; candidata: 634 testes, mesmos 17 erros, 219 saltados, sem novos erros/falhas. Ambiente Linux de análise sem display e sem `requests`, não substitui a `.venv` Windows; teste visual adicional preparado em `test_interface_v30.py`. Nenhum banco operacional ou credencial acessado/alterado. Aguardam homologação Windows e compilação do Setup.
