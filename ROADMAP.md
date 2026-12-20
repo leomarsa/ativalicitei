@@ -275,3 +275,10 @@ As páginas integradas e o Copiloto exibem a ação Voltar no rodapé fixo, alin
 - [ ] Remover botões Fechar internos das páginas integradas (o rodapé já tem Voltar).
 - [ ] Dividir as funções mais complexas (analise_ia.gerar_relatorio, automacao_dados.validar, automacao._executar).
 - [ ] Publicar nova versão do instalador (o PC roda o executável 3.6.1, que ainda tem o erro KeyError 'nvidia').
+
+## Navegação contextual na Cotação — 2026-12-20
+
+- [x] Adicionar botão Voltar no rodapé da página de itens da licitação e reaproveitar a ação do atalho Alt+Seta Esquerda.
+- [x] Capturar origem (carteira, Dashboard, Radar, outros painéis) antes da troca de página e manter origem ao retornar do item.
+- [x] Executar testes unitários e comparar regressão isolada com a base (sem novas falhas; limitações de ambiente registradas na memória técnica).
+- [ ] Homologar aparência e clique em Windows 1366×768, executar regressão na `.venv` completa, recompilar o instalador e publicar release somente após validar.
