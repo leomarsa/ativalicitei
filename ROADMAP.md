@@ -275,3 +275,10 @@ As páginas integradas e o Copiloto exibem a ação Voltar no rodapé fixo, alin
 - [ ] Remover botões Fechar internos das páginas integradas (o rodapé já tem Voltar).
 - [ ] Dividir as funções mais complexas (analise_ia.gerar_relatorio, automacao_dados.validar, automacao._executar).
 - [ ] Publicar nova versão do instalador (o PC roda o executável 3.6.1, que ainda tem o erro KeyError 'nvidia').
+
+## Radar — detalhes da licitação (2026-12-21)
+- [x] Implementar hierarquia visual, indicadores dinâmicos, cronograma, dados complementares e rodapé adaptável.
+- [x] Conectar ações ao Radar, Dashboard, IA, documentos, cotação e fila de WhatsApp Connect; retorno pela origem.
+- [x] Gerar resumo PDF com dados oficiais, conferir destinatário autorizado e testar fila simulada.
+- [x] Regressão isolada em Linux sem acesso externo (669 testes; 108 ignorados; sem falhas).
+- [ ] Homologar layout e comandos em Windows (1366×768 e 1920×1080, DPI 100/125/150%), revisar integração real com destinatário de teste e compatibilidade com a instalação local; integrar branch e gerar novo instalador.

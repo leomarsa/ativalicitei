@@ -41,7 +41,7 @@ O **AtivaLICITEI** centraliza a busca de oportunidades, a cotação de fornecedo
 
 | Módulo | Funcionalidade |
 |---|---|
-| Radar Licitei | Pesquisa de oportunidades por estado, município, modalidade e palavra-chave, com integração PNCP e Compras.gov.br. |
+| Radar Licitei | Pesquisa de oportunidades por estado, município, modalidade e palavra-chave (PNCP e Compras.gov.br); [detalhes, itens, documentos, análise IA e resumo PDF pelo WhatsApp](docs/RADAR_DETALHES.md). |
 | Gestão de licitações | Cadastro manual ou cópia do Radar, seleção de itens e validação do agrupamento por lote. |
 | Mapa de cotação | Comparação de até três fornecedores por item, preço, prazo, garantia e conformidade. |
 | Despesas e logística | Custos diretos e indiretos, rateios, transporte, equipe técnica e deslocamentos. |

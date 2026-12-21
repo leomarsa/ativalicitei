@@ -1188,7 +1188,7 @@ class PainelDashboard(tk.Frame):
                              "Copie-a do Radar Licitei para ter acesso aos documentos do PNCP.", "Documentos")
                 return
             self.app.abrir_radar()
-            self.app.radar.mostrar_detalhes(rd["numero_controle"], aba="documentos")
+            self.app.radar.mostrar_detalhes(rd["numero_controle"], aba="documentos", ao_voltar=self.app.abrir_dashboard)
         elif acao == "edital":
             if not rd:
                 E.info(self, "Não há edital oficial vinculado a esta licitação antiga.", "Edital original")
@@ -1257,7 +1257,7 @@ class PainelDashboard(tk.Frame):
             self.app.abrir_licitacao(a["licitacao_id"])
         elif a.get("numero_controle"):
             self.app.abrir_radar()
-            self.app.radar.mostrar_detalhes(a["numero_controle"])
+            self.app.radar.mostrar_detalhes(a["numero_controle"], ao_voltar=self.app.abrir_dashboard)
         elif a["tipo"] == "ia_indisp":
             self.app.configuracoes()
 

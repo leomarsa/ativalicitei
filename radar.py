@@ -17,6 +17,7 @@ import threading
 import time
 import tkinter as tk
 import webbrowser
+from urllib.parse import urlsplit
 from dataclasses import replace
 from datetime import datetime
 from decimal import Decimal
@@ -184,6 +185,8 @@ class PainelRadar(ttk.Frame):
         self.busca.grid(row=0, column=0, sticky="nsew")
         self.detalhes = None
         self.importacao = None
+        self._retorno_detalhes = None
+        self._detalhes_da_importacao = False
 
     def _trocar(self, tela):
         for t in (self.busca, self.detalhes, self.importacao):
@@ -198,21 +201,57 @@ class PainelRadar(ttk.Frame):
             if t is not None:
                 t.destroy()
         self.detalhes = self.importacao = None
+        self._retorno_detalhes = None
+        self._detalhes_da_importacao = False
         self._trocar(self.busca)
         self.busca.atualizar_tabela()
 
-    def mostrar_detalhes(self, nc, aba="visao", analisar=False):
+    def mostrar_detalhes(self, nc, aba="visao", analisar=False, ao_voltar=None):
         if self.importacao is not None:
             self.importacao.destroy()
             self.importacao = None
         if self.detalhes is not None:
             self.detalhes.destroy()
+        self._retorno_detalhes = ao_voltar
+        self._detalhes_da_importacao = False
         self.detalhes = TelaDetalhes(self, nc, aba=aba, analisar=analisar)
         self._trocar(self.detalhes)
 
-    def mostrar_importacao(self, nc, preselecao=None):
+    def voltar_detalhes(self):
+        if self._detalhes_da_importacao and self.importacao is not None:
+            tela, self.detalhes = self.detalhes, None
+            self._detalhes_da_importacao = False
+            if tela is not None:
+                tela.destroy()
+            self._trocar(self.importacao)
+            return
+        retorno = self._retorno_detalhes
+        self.mostrar_busca()
+        if retorno is not None:
+            retorno()
+
+    def detalhes_da_importacao(self):
+        if self.detalhes is None:
+            self._detalhes_da_importacao = True
+            self.detalhes = TelaDetalhes(self, self.importacao.nc)
+        self._trocar(self.detalhes)
+
+    def voltar_importacao(self):
+        if self.detalhes is None or self._detalhes_da_importacao:
+            self.mostrar_busca()
+            return
         if self.importacao is not None:
             self.importacao.destroy()
+            self.importacao = None
+        self._trocar(self.detalhes)
+
+    def mostrar_importacao(self, nc, preselecao=None):
+        if self._detalhes_da_importacao and self.importacao is not None and preselecao is None:
+            self.voltar_detalhes()
+            return
+        if self.importacao is not None:
+            self.importacao.destroy()
+        self._detalhes_da_importacao = False
         self.importacao = TelaImportacao(self, nc, preselecao)
         self._trocar(self.importacao)
 
@@ -1282,6 +1321,42 @@ def exportar_excel(registros, caminho, favs=frozenset(), legenda=""):
 # Tela 2 — Detalhes da licitação
 # ==========================================================================
 
+class DialogoDestinoPDF(simpledialog.Dialog):
+    """Seleção explícita de destinatário ativo; cancelar não gera nem enfileira um PDF."""
+
+    def __init__(self, pai, contatos):
+        self.contatos = contatos
+        super().__init__(pai, title="Enviar PDF pelo WhatsApp")
+
+    def body(self, master):
+        ttk.Label(master, text="Enviar resumo da licitação em PDF", font=E.F_TITULO).pack(anchor="w")
+        ttk.Label(master, text="O PDF contém dados públicos do edital, itens e documentos consultados. "
+                  "O envio será registrado na fila do WhatsApp.", wraplength=420, justify="left").pack(
+            anchor="w", pady=(6, 12))
+        ttk.Label(master, text="Destinatário autorizado").pack(anchor="w")
+        self.combo = ttk.Combobox(master, state="readonly", width=42, values=[
+            f"{c.get('nome') or 'Contato'} — {c['numero']}" for c in self.contatos])
+        self.combo.pack(fill="x", pady=(3, 4))
+        return self.combo
+
+    def buttonbox(self):
+        box = ttk.Frame(self, padding=(8, 4))
+        ttk.Button(box, text="Cancelar", command=self.cancel).pack(side="right", padx=(6, 0))
+        ttk.Button(box, text="Gerar e enfileirar PDF", style="Accent.TButton", command=self.ok).pack(side="right")
+        box.pack(fill="x")
+        self.bind("<Escape>", self.cancel)
+        self.bind("<Return>", self.ok)
+
+    def validate(self):
+        if self.combo.current() < 0:
+            E.info(self, "Selecione o destinatário antes de continuar.", "WhatsApp")
+            return False
+        return True
+
+    def apply(self):
+        self.result = self.contatos[self.combo.current()]
+
+
 class TelaDetalhes(ttk.Frame):
     def __init__(self, painel: PainelRadar, nc, aba="visao", analisar=False):
         super().__init__(painel)
@@ -1296,7 +1371,13 @@ class TelaDetalhes(ttk.Frame):
         self.rowconfigure(3, weight=1)
         self._montar()
         self._preencher()
-        self.nb.select({"visao": 0, "itens": 1, "docs": 2, "ia": 3}.get(aba, 0))
+        self.nb.select({"visao": 0, "itens": 1, "docs": 2, "documentos": 2, "ia": 3}.get(aba, 0))
+        self._modo_compacto = None
+        self._modo_acoes = None
+        self.bind("<Configure>", self._adaptar, add="+")
+        self._atualizar_prazo()
+        if self.reg.get("detalhes_em"):
+            self.lb_status.configure(text=f"Itens e documentos consultados em {data_br(self.reg['detalhes_em'])}.")
         # itens e documentos guardados no sistema: só consulta o PNCP se nunca consultou ou se a validade do
         # cache venceu (e ainda falta algo); “Recarregar itens e documentos” sempre consulta
         if (not self.itens or not self.docs) and not D.detalhes_recentes(self.reg):
@@ -1305,30 +1386,46 @@ class TelaDetalhes(ttk.Frame):
             self.after(120, self.analisar)
 
     def _montar(self):
-        topo = ttk.Frame(self, padding=(8, 4))
+        topo = ttk.Frame(self, padding=(8, 5, 8, 0))
         topo.grid(row=0, column=0, sticky="ew")
-        ttk.Label(topo, text="Radar Licitei  ›  Detalhes do edital", style="Suave.TLabel").pack(anchor="w")
-        self.lb_titulo = ttk.Label(topo, font=(E.FONTE, 22, "bold"))
-        self.lb_titulo.pack(anchor="w", pady=(4, 0))
-        self.lb_subtitulo = ttk.Label(topo, style="Suave.TLabel", wraplength=790, justify="left")
-        self.lb_subtitulo.pack(anchor="w", pady=(1, 3))
+        topo.columnconfigure(0, weight=1)
+        ttk.Label(topo, text="Radar Licitei  ›  Detalhes do edital", style="Suave.TLabel").grid(
+            row=0, column=0, sticky="w")
+        self.bt_fav = ttk.Button(topo, command=self.alternar_favorito)
+        self.bt_fav.grid(row=0, column=1, rowspan=2, sticky="ne", padx=(8, 0))
+        linha = ttk.Frame(topo)
+        linha.grid(row=1, column=0, sticky="ew", pady=(3, 0))
+        self.lb_titulo = ttk.Label(linha, font=(E.FONTE, 19, "bold"), justify="left")
+        self.lb_titulo.pack(side="left", fill="x")
+        self.lb_situacao = tk.Label(linha, font=E.F_NEGRITO, padx=9, pady=3)
+        self.lb_situacao.pack(side="left", padx=(10, 0))
+        self.lb_subtitulo = ttk.Label(topo, style="Suave.TLabel", justify="left")
+        self.lb_subtitulo.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(1, 4))
+        self.lb_subtitulo.bind("<Configure>", lambda e: self.lb_subtitulo.configure(wraplength=max(100, e.width-2)))
 
-        resumo = ttk.Frame(self, padding=(8, 0))
-        resumo.grid(row=1, column=0, sticky="ew", pady=(2, 8))
-        self.resumo = {}
-        for i, titulo in enumerate(("Valor estimado", "Encerramento das propostas", "Local")):
-            resumo.columnconfigure(i, weight=1, uniform="resumo")
-            cartao = tk.Frame(resumo, bg=E.BRANCO, highlightbackground=E.BORDA, highlightthickness=1)
-            cartao.grid(row=0, column=i, sticky="nsew", padx=(0, 8 if i < 2 else 0))
-            tk.Label(cartao, text=titulo, font=E.F_PEQUENA, bg=E.BRANCO, fg=E.TEXTO_SUAVE).pack(
-                anchor="w", padx=10, pady=(6, 1))
-            valor = tk.Label(cartao, font=(E.FONTE, 13, "bold"), bg=E.BRANCO, fg=E.TEXTO)
-            valor.pack(anchor="w", padx=10, pady=(0, 6))
-            self.resumo[titulo] = valor
+        self.faixa_resumo = ttk.Frame(self, padding=(8, 0))
+        self.faixa_resumo.grid(row=1, column=0, sticky="ew", pady=(5, 8))
+        self.resumo, self.cartoes_resumo, self.sub_resumo = {}, [], {}
+        for titulo, icone, cor, fundo, sub in (
+            ("Valor estimado", "R$", E.VERDE_PETROLEO, VERDE_CLARO, "Valor publicado pela fonte oficial"),
+            ("Encerramento das propostas", "◷", "#98650A", E.FUNDO_PENDENTE, "Prazo oficial"),
+            ("Local", "⌖", E.VERDE_PETROLEO, VERDE_CLARO, "Município / UF"),
+            ("Itens / Documentos", "▤", E.VERDE_PETROLEO, VERDE_CLARO, "Registros disponíveis"),
+        ):
+            c = cartao(self.faixa_resumo, titulo, icone, cor, fundo)
+            self.cartoes_resumo.append(c["frame"])
+            self.resumo[titulo], self.sub_resumo[titulo] = c["valor"], c["sub"]
+            c["sub"].configure(text=sub)
+            # Evita texto cortado em municípios/valores longos.
+            c["frame"].bind("<Configure>", lambda e, c=c: (
+                c["valor"].configure(wraplength=max(75, e.width-58), justify="left"),
+                c["sub"].configure(wraplength=max(75, e.width-58), justify="left")))
+        self._organizar_cartoes(4)
+        self._rotulo_fav()
 
         # ---- abas
         st = ttk.Style(self)
-        st.configure("Radar.TNotebook.Tab", padding=(8, 3), font=(E.FONTE, 10))
+        st.configure("Radar.TNotebook.Tab", padding=(12, 6), font=(E.FONTE, 10))
         st.map("Radar.TNotebook.Tab", background=[("selected", E.VERDE_PETROLEO)],
                foreground=[("selected", E.BRANCO)])
         self.nb = ttk.Notebook(self, style="Radar.TNotebook")
@@ -1345,8 +1442,8 @@ class TelaDetalhes(ttk.Frame):
         visao = E.QuadroRolavel(self.ab_visao, fundo=E.FUNDO, horizontal=False)
         visao.pack(fill="both", expand=True)
         self.visao = visao.interior
-        self.visao.columnconfigure(0, weight=2, uniform="visao")
-        self.visao.columnconfigure(1, weight=1, uniform="visao")
+        self.visao.configure(style="TFrame", padding=(4, 6))
+        self.visao.bind("<Configure>", self._adaptar_visao, add="+")
 
         # itens
         self.ab_itens.columnconfigure(0, weight=1)
@@ -1369,13 +1466,16 @@ class TelaDetalhes(ttk.Frame):
                  font=E.F_PEQUENA, bg=VERDE_CLARO, fg=E.TEXTO_SUAVE).pack(side="left", padx=12)
         bi = ttk.Frame(self.ab_itens, style="Branco.TFrame")
         bi.grid(row=2, column=0, sticky="ew", pady=(6, 0))
-        self.lb_match = tk.Label(bi, text="", font=E.F_PEQUENA, bg=E.BRANCO, fg=E.POSITIVO)
-        self.lb_match.pack(side="left")
-        ttk.Button(bi, text="Importar itens selecionados", command=lambda: self.importar_itens(False)).pack(
-            side="right")
+        bi.columnconfigure(0, weight=1)
+        self.lb_match = tk.Label(bi, text="", font=E.F_PEQUENA, bg=E.BRANCO, fg=E.POSITIVO,
+                                 anchor="w", justify="left")
+        self.lb_match.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 4))
+        self.lb_match.bind("<Configure>", lambda e: self.lb_match.configure(wraplength=max(100, e.width-4)))
+        ttk.Button(bi, text="Importar itens selecionados", command=lambda: self.importar_itens(False)).grid(
+            row=1, column=0, sticky="e", padx=(0, 6))
         self.bt_imp_comp = ttk.Button(bi, text="⭳ Importar itens compatíveis", style="Accent.TButton",
                                       command=lambda: self.importar_itens(True))
-        self.bt_imp_comp.pack(side="right", padx=8)
+        self.bt_imp_comp.grid(row=1, column=1, sticky="e")
         self.tv_itens.configure(selectmode="extended")
 
         # documentos
@@ -1389,53 +1489,152 @@ class TelaDetalhes(ttk.Frame):
         q.grid(row=0, column=0, sticky="nsew")
         bd = ttk.Frame(self.ab_docs, style="Branco.TFrame")
         bd.grid(row=1, column=0, sticky="ew", pady=(6, 0))
-        ttk.Button(bd, text="Baixar selecionado", command=lambda: self.baixar(somente_selecionado=True)).pack(side="left")
-        ttk.Button(bd, text="Baixar todos", command=self.baixar).pack(side="left", padx=8)
-        ttk.Button(bd, text="Abrir arquivo", command=self.abrir_documento).pack(side="left")
-        ttk.Button(bd, text="Abrir pasta", command=self.abrir_pasta).pack(side="left", padx=8)
-        ttk.Button(bd, text="Recarregar itens e documentos", command=lambda: self.carregar_oficiais(True)).pack(
-            side="right")
+        self.botoes_docs = [
+            ttk.Button(bd, text="Baixar selecionado", command=lambda: self.baixar(somente_selecionado=True)),
+            ttk.Button(bd, text="Baixar todos", command=self.baixar),
+            ttk.Button(bd, text="Abrir arquivo", command=self.abrir_documento),
+            ttk.Button(bd, text="Abrir pasta", command=self.abrir_pasta),
+            ttk.Button(bd, text="Recarregar itens e documentos", command=lambda: self.carregar_oficiais(True)),
+        ]
+        for i, botao in enumerate(self.botoes_docs):
+            botao.grid(row=0, column=i, sticky="w", padx=(0, 5), pady=2)
+        bd.bind("<Configure>", self._adaptar_docs, add="+")
 
         # análise IA
         self.ab_ia.columnconfigure(0, weight=1)
         self.ab_ia.rowconfigure(1, weight=1)
         bi = ttk.Frame(self.ab_ia, style="Branco.TFrame")
         bi.grid(row=0, column=0, sticky="ew", pady=(0, 6))
-        ttk.Label(bi, text="A IA interpreta o edital (requisitos, documentos, prazos, pagamento, garantias, riscos). "
+        orientacao = ttk.Label(bi, text="A IA interpreta o edital (requisitos, documentos, prazos, pagamento, garantias, riscos). "
                            "Baixe o edital antes para que o texto seja lido. Nenhum preço ou lance é definido.",
-                  style="SuaveBranco.TLabel", wraplength=900).pack(side="left")
+                  style="SuaveBranco.TLabel", justify="left")
+        orientacao.pack(fill="x")
+        orientacao.bind("<Configure>", lambda e: orientacao.configure(wraplength=max(100, e.width-4)))
         self.txt_ia = tk.Text(self.ab_ia, wrap="word", font=E.F_NORMAL, relief="flat", bg=E.BRANCO, height=8)
         sb = ttk.Scrollbar(self.ab_ia, orient="vertical", command=self.txt_ia.yview)
         self.txt_ia.configure(yscrollcommand=sb.set)
         self.txt_ia.grid(row=1, column=0, sticky="nsew")
         sb.grid(row=1, column=1, sticky="ns")
 
-        # ---- rodapé
-        rod = ttk.Frame(self)
-        rod.grid(row=5, column=0, sticky="ew", pady=(3, 2))
+        # Rodapé fixo, separado das abas roláveis.
+        rod = ttk.Frame(self, padding=(8, 3, 8, 2))
+        rod.grid(row=5, column=0, sticky="ew")
         rod.columnconfigure(0, weight=1)
-        self.lb_status = tk.Label(rod, text="", bg=E.FUNDO, fg=E.TEXTO_SUAVE, font=(E.FONTE, 9, "italic"), anchor="w")
-        self.lb_status.grid(row=1, column=0, sticky="ew")
-        self.barra = ttk.Progressbar(rod, mode="indeterminate", length=160)
-        ac = ttk.Frame(rod)
-        ac.grid(row=0, column=0, columnspan=2, sticky="ew")
-        ttk.Button(ac, text="Voltar ao Radar", command=self.painel.mostrar_busca).pack(side="left", padx=(0, 4))
-        ttk.Button(ac, text="Abrir portal oficial", command=lambda: abrir_link(R.link_portal(self.reg))).pack(
-            side="left", padx=(0, 4))
-        self.bt_fav = ttk.Button(ac, text="", command=self.alternar_favorito)
-        self.bt_fav.pack(side="left", padx=(0, 4))
-        self._rotulo_fav()
-        ttk.Button(ac, text="Copiar para cotação", style="Accent.TButton",
-                   command=lambda: self.painel.mostrar_importacao(self.nc)).pack(side="right")
-        self.bt_ia = ttk.Button(ac, text="Analisar com IA", command=self.analisar)
-        self.bt_ia.pack(side="right", padx=4)
-        ttk.Button(ac, text="Baixar anexos", command=self.baixar).pack(side="right")
+        ttk.Separator(rod).grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 5))
+        self.lb_status = tk.Label(rod, text="", bg=E.FUNDO, fg=E.TEXTO_SUAVE,
+                                  font=E.F_PEQUENA, anchor="w", justify="left")
+        self.lb_status.grid(row=1, column=0, sticky="ew", pady=(0, 3))
+        self.lb_status.bind("<Configure>", lambda e: self.lb_status.configure(wraplength=max(100, e.width-4)))
+        self.barra = ttk.Progressbar(rod, mode="indeterminate", length=120)
+        self.acoes = ttk.Frame(rod)
+        self.acoes.grid(row=2, column=0, columnspan=2, sticky="ew")
+        self.acoes.columnconfigure(0, weight=1)
+        self.acoes_esq = ttk.Frame(self.acoes)
+        self.acoes_dir = ttk.Frame(self.acoes)
+        self.bt_voltar = ttk.Button(self.acoes_esq, text="←  Voltar", command=self.painel.voltar_detalhes)
+        self.bt_voltar.pack(side="left", padx=(0, 5))
+        self.bt_portal = ttk.Button(self.acoes_esq, text="Abrir portal oficial", command=self.abrir_portal)
+        self.bt_portal.pack(side="left")
+        self.bt_baixar = ttk.Button(self.acoes_dir, text="Baixar anexos", command=self.baixar)
+        self.bt_whatsapp = ttk.Button(self.acoes_dir, text="Enviar PDF pelo WhatsApp", command=self.enviar_pdf_whatsapp)
+        self.bt_ia = ttk.Button(self.acoes_dir, text="Analisar com IA", command=self.analisar)
+        self.bt_cotar = ttk.Button(self.acoes_dir, text="Copiar para cotação", style="Accent.TButton",
+                                 command=lambda: self.painel.mostrar_importacao(self.nc))
+        self.botoes_acoes = (self.bt_baixar, self.bt_whatsapp, self.bt_ia, self.bt_cotar)
+        for i, bt in enumerate(self.botoes_acoes):
+            bt.grid(row=0, column=i, padx=(5, 0), sticky="ew")
+        self.acoes_esq.grid(row=0, column=0, sticky="w")
+        self.acoes_dir.grid(row=0, column=1, sticky="e")
+
+    def _organizar_cartoes(self, colunas):
+        for i in range(4):
+            self.faixa_resumo.columnconfigure(i, weight=int(i < colunas), uniform="resumo" if i < colunas else "")
+        for i, frame in enumerate(self.cartoes_resumo):
+            frame.grid(row=i//colunas, column=i%colunas, sticky="nsew", padx=(0, 8 if i%colunas < colunas-1 else 0),
+                       pady=(0, 5 if i//colunas == 0 and colunas == 2 else 0))
+
+    def _adaptar(self, evento):
+        if evento.widget is not self or evento.width < 2:
+            return
+        largura = evento.width
+        compacto = largura < 960
+        self.lb_titulo.configure(wraplength=max(140, largura-300), font=(E.FONTE, 17 if compacto else 19, "bold"))
+        if compacto != self._modo_compacto:
+            self._modo_compacto = compacto
+            self._organizar_cartoes(2 if compacto else 4)
+        largura_dir = sum(bt.winfo_reqwidth()+5 for bt in self.botoes_acoes)
+        lado_a_lado = largura >= self.acoes_esq.winfo_reqwidth() + largura_dir + 35
+        colunas_acoes = 4 if largura >= largura_dir+30 else 2
+        modo = (lado_a_lado, colunas_acoes)
+        if self._modo_acoes != modo:
+            self._modo_acoes = modo
+            self.acoes_dir.grid(row=0 if lado_a_lado else 1, column=1 if lado_a_lado else 0,
+                                sticky="e", pady=(0 if lado_a_lado else 4, 0))
+            for i, bt in enumerate(self.botoes_acoes):
+                bt.grid(row=i//colunas_acoes, column=i%colunas_acoes, pady=2 if colunas_acoes == 2 else 0)
+        self._adaptar_visao()
+
+    def _adaptar_docs(self, evento):
+        if evento.width < 2:
+            return
+        colunas = 3 if evento.width < 850 else 5
+        for n, bt in enumerate(self.botoes_docs):
+            bt.grid(row=n//colunas, column=n%colunas)
+
+    def _adaptar_visao(self, _evento=None):
+        if not hasattr(self, "principal"):
+            return
+        empilhar = 1 < self.visao.winfo_width() < 680
+        if getattr(self, "_visao_empilhada", None) == empilhar:
+            return
+        self._visao_empilhada = empilhar
+        self.visao.columnconfigure(0, weight=2, uniform="visao" if not empilhar else "")
+        self.visao.columnconfigure(1, weight=0 if empilhar else 1, uniform="" if empilhar else "visao")
+        self.principal.grid(row=0, column=0, sticky="nsew", padx=(0, 0 if empilhar else 12))
+        self.dados.grid(row=1 if empilhar else 0, column=0 if empilhar else 1, sticky="new",
+                        pady=(10 if empilhar else 0, 0))
+
+    def _atualizar_resumo_contagem(self):
+        ni, nd = len(self.itens), len(self.docs)
+        self.resumo["Itens / Documentos"].configure(
+            text=f"{ni} {'item' if ni == 1 else 'itens'} · {nd} {'doc.' if nd == 1 else 'docs.'}")
+        baixados = sum(os.path.isfile(d.get("arquivo_local") or "") for d in self.docs)
+        self.sub_resumo["Itens / Documentos"].configure(text=f"{baixados} de {nd} documentos baixados")
+
+    def _atualizar_prazo(self):
+        if not self.winfo_exists():
+            return
+        situacao = R.classificar_situacao(self.reg) if self.reg else "—"
+        cor, fundo = (E.POSITIVO, E.FUNDO_POSITIVO) if situacao == R.ABERTA else (
+            (E.NEGATIVO, E.FUNDO_NEGATIVO) if situacao in (R.ENCERRADA, "Revogada", "Anulada") else
+            (E.TEXTO_SUAVE, E.FUNDO_PENDENTE))
+        self.lb_situacao.configure(text=situacao, fg=cor, bg=fundo)
+        dias = R.dias_para_encerrar(self.reg)
+        if situacao == R.ABERTA and dias is not None:
+            texto = "Menos de 24 h restantes" if dias < 1 else f"Restam {int(dias)} dia(s)"
+            self.resumo["Encerramento das propostas"].configure(fg="#98650A" if dias < 1 else E.TEXTO)
+        else:
+            texto = situacao
+            self.resumo["Encerramento das propostas"].configure(fg=E.NEGATIVO if situacao == R.ENCERRADA else E.TEXTO)
+        self.sub_resumo["Encerramento das propostas"].configure(text=texto)
+        E.agendar(self, 60000, self._atualizar_prazo)
+
+    def abrir_portal(self):
+        url = R.link_portal(self.reg) or self.reg.get("link_origem") or ""
+        try:
+            partes = urlsplit(url)
+            valido = partes.scheme in ("http", "https") and bool(partes.netloc)
+        except ValueError:
+            valido = False
+        if not valido:
+            E.info(self, "O endereço do portal oficial não está disponível para esta contratação.")
+            return
+        abrir_link(url)
 
     def _preencher(self):
         r = self.reg
         edital = D.numero_edital(r) if r else self.nc
-        situacao = R.classificar_situacao(r) if r else "—"
-        self.lb_titulo.configure(text=f"{edital}  ·  {situacao}")
+        self.lb_titulo.configure(text=edital)
         self.lb_subtitulo.configure(text=f"{r.get('modalidade') or 'Contratação'}  ·  {r.get('orgao') or '—'}")
         self.resumo["Valor estimado"].configure(text=fmt_moeda(de_db(r.get("valor_estimado")), "Não informado"))
         self.resumo["Encerramento das propostas"].configure(text=data_br(r.get("data_encerramento")))
@@ -1443,27 +1642,57 @@ class TelaDetalhes(ttk.Frame):
 
         for widget in self.visao.winfo_children():
             widget.destroy()
-        principal = ttk.Frame(self.visao, style="Branco.TFrame", padding=10)
-        principal.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
-        dados = ttk.Frame(self.visao, style="Branco.TFrame", padding=10)
-        dados.grid(row=0, column=1, sticky="nsew")
+        def secao(pai):
+            borda = tk.Frame(pai, bg=E.BRANCO, highlightthickness=1, highlightbackground=E.BORDA)
+            interior = ttk.Frame(borda, style="Branco.TFrame", padding=12)
+            interior.pack(fill="both", expand=True)
+            return borda, interior
+
+        self.principal = ttk.Frame(self.visao)
+        self.dados, dados = secao(self.visao)
+        obj_borda, principal = secao(self.principal)
+        obj_borda.pack(fill="x")
+        prazo_borda, cronograma = secao(self.principal)
+        prazo_borda.pack(fill="x", pady=(10, 0))
+        self._visao_empilhada = None
+        self._adaptar_visao()
 
         def campo(pai, titulo, valor):
-            ttk.Label(pai, text=titulo, style="Suave.TLabel").pack(anchor="w", pady=(8, 1))
-            lb = ttk.Label(pai, text=str(valor if valor not in (None, "") else "—"), justify="left")
+            ttk.Label(pai, text=titulo, style="SuaveBranco.TLabel").pack(anchor="w", pady=(8, 1))
+            lb = ttk.Label(pai, text=str(valor if valor not in (None, "") else "—"), justify="left", style="Branco.TLabel")
             lb.pack(fill="x")
             lb.bind("<Configure>", lambda e: lb.configure(wraplength=max(80, e.width - 2)))
 
-        ttk.Label(principal, text="Objeto da contratação", style="Titulo.TLabel").pack(anchor="w")
-        objeto = ttk.Label(principal, text=r.get("objeto") or "—", justify="left")
-        objeto.pack(fill="x", pady=(8, 12))
-        objeto.bind("<Configure>", lambda e: objeto.configure(wraplength=max(80, e.width - 2)))
-        ttk.Separator(principal).pack(fill="x", pady=(0, 12))
-        ttk.Label(principal, text="Prazos", font=E.F_NEGRITO).pack(anchor="w")
-        campo(principal, "Publicação", data_br(r.get("data_publicacao")))
-        campo(principal, "Abertura de propostas", data_br(r.get("data_abertura")))
+        def titulo(pai, texto):
+            tk.Label(pai, text=texto, font=(E.FONTE, 12, "bold"), bg=E.BRANCO, fg=E.AZUL_PETROLEO).pack(anchor="w")
 
-        ttk.Label(dados, text="Dados do edital", style="Titulo.TLabel").pack(anchor="w")
+        titulo(principal, "Objeto da contratação")
+        objeto = ttk.Label(principal, text=r.get("objeto") or "—", justify="left", style="Branco.TLabel")
+        objeto.pack(fill="x", pady=(8, 2))
+        objeto.bind("<Configure>", lambda e: objeto.configure(wraplength=max(80, e.width - 2)))
+
+        titulo(cronograma, "Cronograma da licitação")
+        etapas = ttk.Frame(cronograma, style="Branco.TFrame")
+        etapas.pack(fill="x", pady=(10, 0))
+        for i, (nome, chave) in enumerate((
+            ("Publicação", "data_publicacao"), ("Abertura de propostas", "data_abertura"),
+            ("Encerramento", "data_encerramento"),
+        )):
+            etapas.columnconfigure(i, weight=1, uniform="etapas")
+            f = tk.Frame(etapas, bg=E.BRANCO)
+            f.grid(row=0, column=i, sticky="nsew", padx=(0, 6 if i < 2 else 0))
+            cor = E.VERDE_PETROLEO if i < 2 else "#98650A"
+            tk.Frame(f, bg=cor, height=3).pack(fill="x", pady=(0, 6))
+            lb = tk.Label(f, text=nome, bg=E.BRANCO, fg=E.TEXTO_SUAVE, font=E.F_PEQUENA,
+                          anchor="w", justify="left")
+            lb.pack(fill="x")
+            dt = tk.Label(f, text=data_br(r.get(chave)), bg=E.BRANCO, fg=E.TEXTO, font=E.F_NEGRITO,
+                          anchor="w", justify="left")
+            dt.pack(fill="x", pady=(3, 0))
+            f.bind("<Configure>", lambda e, a=lb, b=dt: (
+                a.configure(wraplength=max(50, e.width-2)), b.configure(wraplength=max(50, e.width-2))))
+
+        titulo(dados, "Dados do edital")
         campo(dados, "Número PNCP", r.get("numero_controle"))
         campo(dados, "Unidade compradora", r.get("unidade"))
         campo(dados, "Modo de disputa", r.get("modo_disputa"))
@@ -1529,6 +1758,7 @@ class TelaDetalhes(ttk.Frame):
         self.nb.tab(1, text=f"☰  Itens ({len(self.itens)})" + (f" · ✔ {comp}" if comp else ""))
         tot = R.total_itens(self.itens)
         self.lb_total_itens.configure(text=f"Total   {fmt_moeda(tot)}" if tot is not None else "Total   —")
+        self._atualizar_resumo_contagem()
 
     def _rotulo_fav(self):
         self.bt_fav.configure(text="★  Favorita" if self.nc in D.favoritos() else "☆  Favoritar")
@@ -1556,6 +1786,7 @@ class TelaDetalhes(ttk.Frame):
                 d["arquivo_local"] or ("(inativo)" if not d.get("ativo", 1) else "não baixado")),
                 tags=("par" if n % 2 == 0 else "impar",))
         self.nb.tab(2, text=f"▤  Documentos ({len(self.docs)})")
+        self._atualizar_resumo_contagem()
 
     def _ocupado(self, texto):
         self.lb_status.configure(text=texto)
@@ -1636,10 +1867,12 @@ class TelaDetalhes(ttk.Frame):
         d = self._doc(sel[0]) if sel else None
         if not d:
             E.info(self, "Selecione um documento.")
-        elif d["arquivo_local"]:
+        elif d["arquivo_local"] and os.path.isfile(d["arquivo_local"]):
             E.abrir_no_sistema(d["arquivo_local"])
-        else:
+        elif d.get("ativo", 1):
             self.baixar(lista=[d])
+        else:
+            E.info(self, "Este documento está inativo e não possui arquivo local disponível.")
 
     def abrir_pasta(self):
         pasta = R.pasta_contratacao(D.pasta_documentos(), self.nc)
@@ -1658,7 +1891,7 @@ class TelaDetalhes(ttk.Frame):
                     E.info(self, "Selecione um documento na aba Documentos.")
                     return
             else:
-                lista = [d for d in self.docs if not d["arquivo_local"] and d.get("ativo", 1)]
+                lista = [d for d in self.docs if d.get("ativo", 1) and not os.path.isfile(d["arquivo_local"] or "")]
                 if not lista:
                     E.info(self, "Todos os documentos ativos já foram baixados." if self.docs else
                            "Não há documentos publicados para esta contratação.")
@@ -1700,6 +1933,53 @@ class TelaDetalhes(ttk.Frame):
             E.erro(self, f"Falha no download:\n{exc}", "Download")
 
         self.tarefa = Tarefa(self, trabalho, progresso, ok, falha)
+
+    # ---------------------------------------------------------------- WhatsApp (fila existente, não envia automaticamente)
+    def enviar_pdf_whatsapp(self):
+        if self.tarefa is not None and self.tarefa.ativa:
+            E.info(self, "Aguarde a operação em andamento terminar.")
+            return
+        if not self.reg:
+            E.info(self, "Os dados oficiais da licitação não estão disponíveis.", "WhatsApp")
+            return
+        try:
+            import whatsapp_dados as WD
+            import radar_pdf
+            cfg = WD.configuracao()
+            if not (cfg.ativo and cfg.url and cfg.instancia and cfg.tem_chave):
+                E.info(self, "Ative e configure a conexão em WhatsApp Connect antes de enviar o PDF.", "WhatsApp")
+                return
+            contatos = WD.autorizados(somente_ativos=True)
+        except Exception as exc:
+            E.erro(self, f"Não foi possível consultar a configuração do WhatsApp ({type(exc).__name__}).", "WhatsApp")
+            return
+        if not contatos:
+            E.info(self, "Cadastre um destinatário ativo e autorizado em WhatsApp Connect.", "WhatsApp")
+            return
+        contato = DialogoDestinoPDF(self, contatos).result
+        if contato is None:
+            return
+        reg, itens, docs = dict(self.reg), list(self.itens), list(self.docs)
+        self._ocupado("Gerando PDF e registrando na fila do WhatsApp…")
+        self.bt_whatsapp.configure(state="disabled")
+
+        def trabalho(cancelar, prog):
+            return radar_pdf.enfileirar(reg, itens, docs, contato["numero"], cancelar=cancelar)
+
+        def ok(mid):
+            self._ocupado("")
+            self.bt_whatsapp.configure(state="normal")
+            self.lb_status.configure(text=f"PDF registrado na fila do WhatsApp (envio nº {mid}).")
+            E.info(self, "O PDF foi colocado na fila. Acompanhe o envio e eventuais falhas em WhatsApp Connect.",
+                   "WhatsApp")
+
+        def falha(exc):
+            self._ocupado("")
+            self.bt_whatsapp.configure(state="normal")
+            self.lb_status.configure(text="Não foi possível registrar o PDF na fila do WhatsApp.")
+            E.erro(self, f"Falha ao preparar o envio:\n{exc}", "WhatsApp")
+
+        self.tarefa = Tarefa(self, trabalho, None, ok, falha)
 
     # ---------------------------------------------------------------- IA
     def _mostrar_analise(self, a):
@@ -1781,7 +2061,7 @@ class TelaImportacao(ttk.Frame):
         r = self.reg
         topo = ttk.Frame(self)
         topo.grid(row=0, column=0, sticky="ew")
-        ttk.Button(topo, text="←", width=3, command=self.painel.mostrar_busca).grid(row=0, column=0, rowspan=2,
+        ttk.Button(topo, text="←", width=3, command=self.painel.voltar_importacao).grid(row=0, column=0, rowspan=2,
                                                                                     padx=(0, 14))
         tk.Label(topo, text="Nova licitação — copiar do Radar", font=(E.FONTE, 16, "bold"), bg=E.FUNDO,
                  fg=E.TEXTO).grid(row=0, column=1, sticky="w")
@@ -1860,8 +2140,8 @@ class TelaImportacao(ttk.Frame):
         self.lb_msg.grid(row=1, column=0, columnspan=2, sticky="ew")
         ac = ttk.Frame(rod)
         ac.grid(row=0, column=0, columnspan=2, sticky="w")
-        ttk.Button(ac, text="←  Voltar", command=self.painel.mostrar_busca).pack(side="left", padx=(0, 8))
-        ttk.Button(ac, text="Ver detalhes", command=lambda: self.painel.mostrar_detalhes(self.nc)).pack(side="left",
+        ttk.Button(ac, text="←  Voltar", command=self.painel.voltar_importacao).pack(side="left", padx=(0, 8))
+        ttk.Button(ac, text="Ver detalhes", command=self.painel.detalhes_da_importacao).pack(side="left",
                                                                                                       padx=(0, 8))
         self.bt_criar = ttk.Button(ac, text="✔  Criar Licitação e Cotar", style="Accent.TButton", command=self.criar)
         self.bt_criar.pack(side="left")

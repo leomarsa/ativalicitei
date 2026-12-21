@@ -1118,6 +1118,7 @@ class App(tk.Tk):
         self.area.grid_remove()
         if self.dashboard is not None:
             self.dashboard.grid_remove()
+        self.radar.mostrar_busca()  # entrada pelo menu sempre abre a página de origem
         self.radar.grid(row=0, column=1, sticky="nsew")
         self.radar.modo_copia(copia)
         self.title("AtivaLICITEI — Radar Licitei")
