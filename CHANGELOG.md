@@ -3,6 +3,15 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
+## Em desenvolvimento — detalhes da licitação (21/12/2026)
+
+- Radar: cabeçalho com situação independente, quatro indicadores (valor, prazo, local e itens/documentos), objeto, cronograma completo e dados complementares.
+- Abas e rodapé de ações organizados com layout adaptativo; favorito, portal oficial, consulta/download de anexos, IA e cópia para cotação preservam as integrações existentes.
+- Voltar respeita a origem (busca, Dashboard ou importação); acesso pelo menu Radar retorna à busca.
+- Enviar PDF pelo WhatsApp gera um resumo informativo dos dados públicos disponíveis, exige seleção explícita de destinatário autorizado e usa a fila existente (histórico e reenvio).
+- Nenhuma alteração de esquema, credenciais ou cálculos; sem novas dependências. Validado em regressão isolada Linux (669 testes, 108 ignorados, 0 falhas); homologação visual e recompilação Windows pendentes.
+- Operação e roteiro de homologação em `docs/RADAR_DETALHES.md`.
+
 ## 3.6.6 — tela de carregamento, estabilidade, desempenho e padronização visual (2026-12-18)
 
 ### Tela de carregamento na abertura

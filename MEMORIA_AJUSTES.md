@@ -357,3 +357,14 @@ verde-petróleo). Backup verificável do código do PC antes da instalação: `C
   o exe em pasta de dados nova abriu o Emitente com a janela visível. `AtivaLICITEI.exe --worker --uma-vez`: código 0,
   sem janela. Capturas em `docs\validacao_carregamento` (só no PC). A janela principal aparece um instante antes de a
   tela sair, de propósito, para não mostrar a área de trabalho entre as duas.
+
+
+## Radar — detalhes do edital (2026-12-21)
+
+Base `main` 3.6.6, commit ee7c6b70406b9e9db0f7a2476c9a2e05bc2a2f8f. Copiadas as fontes para área isolada antes da edição; hashes das fontes originais conferidos com os blobs do GitHub. Nenhum acesso ou alteração ao banco operacional, credenciais ou instalação Windows. Branch `feat/radar-detalhes-20261221` independente da correção de Voltar no mapa de cotações.
+
+- `radar.py`: detalhes com quatro cartões, badge de situação atualizado a cada minuto, cronograma com encerramento, dados complementares roláveis, abas com contagens e rodapé fixo responsivo. Voltar preserva origem e detalhes durante a importação; alias `documentos` abre aba correta; portal valida URL HTTP(S).
+- `dashboard.py` e `main.py`: retorno ao Dashboard quando origem, acesso pelo menu Radar volta à busca.
+- `radar_pdf.py`: PDF persistente em exports/radar, com dados oficiais; nenhum custo interno, parecer de IA ou anexo original. Seleção explícita de contato ativo, validação de configuração/autorização, fila já existente (origem radar), cancelamento e remoção de PDF incompleto/recusado. Nenhum envio real nos testes.
+- `tests/test_radar_detalhes.py`: 10 testes (9 aprovados, 1 requer display). Regressão isolada `validar_isolado.py`: 669 testes em 21,625 s, 561 aprovados, 108 ignorados, sem falhas/erros. Runtime Python 3.12, dependências existentes; diretório de pacotes do sistema acrescentado ao fim de sys.path para requests. Sem instalação de bibliotecas.
+- Pendência: ambiente Linux não dispõe de display Tk funcional. Validar em Windows com DPI 100/125/150%, 1366×768 e 1920×1080, confirmar fluxos reais com destinatário de teste autorizado, conferir diferença da versão instalada antes do merge e gerar novo EXE/Setup. Ver `docs/RADAR_DETALHES.md`.
