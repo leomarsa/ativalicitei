@@ -997,17 +997,17 @@ class JanelaEmpresa(E.Dialogo):
 # Janela: Configurações › Veículos
 # ==========================================================================
 
-class JanelaVeiculos(E.Dialogo):
+class FormVeiculos(ttk.Frame):
+    """Cadastro de veículos: aba Configurações › Veículos e janela avulsa aberta pela Logística."""
     COLS = [("desc", "Descrição", 200, "w"), ("placa", "Placa", 85, "center"), ("tipo", "Tipo", 110, "w"),
             ("comb", "Combustível", 100, "w"), ("cons", "Consumo km/l", 100, "e"), ("preco", "R$/litro", 85, "e"),
             ("man", "Manutenção/km", 105, "e"), ("dep", "Depreciação/km", 110, "e"), ("out", "Outros/km", 85, "e"),
             ("custo", "Custo/km total", 110, "e"), ("ativo", "Ativo", 55, "center")]
 
-    def __init__(self, master, ao_alterar=None):
-        super().__init__(master, "Veículos", 1160, 640)
+    def __init__(self, master, ao_alterar=None, *, botao_salvar=True):
+        super().__init__(master)
         self.ao_alterar, self.vid = ao_alterar, None
-        c = ttk.Frame(self, padding=14)
-        c.pack(fill="both", expand=True)
+        c = self
         c.columnconfigure(0, weight=1)
         c.rowconfigure(1, weight=1)
         ttk.Label(c, text="Veículos usados nos deslocamentos", style="Titulo.TLabel").grid(row=0, column=0, sticky="w")
@@ -1037,10 +1037,10 @@ class JanelaVeiculos(E.Dialogo):
             "veículo são recalculados.")).grid(row=3, column=1, columnspan=5, sticky="w")
         b = ttk.Frame(c)
         b.grid(row=3, column=0, sticky="e", pady=(10, 0))
-        ttk.Button(b, text="Novo", command=self.limpar).pack(side="left", padx=4)
-        ttk.Button(b, text="Salvar veículo", style="Accent.TButton", command=self.salvar).pack(side="left")
+        ttk.Button(b, text="Novo veículo", command=self.limpar).pack(side="left", padx=4)
+        if botao_salvar:          # na aba de Configurações, o Salvar fica na barra fixa da janela
+            ttk.Button(b, text="Salvar veículo", style="Accent.TButton", command=self.salvar).pack(side="left")
         self.recarregar()
-        self.mostrar()
 
     def recarregar(self):
         self.tv.delete(*self.tv.get_children())
@@ -1085,7 +1085,7 @@ class JanelaVeiculos(E.Dialogo):
         erros += validar_veiculo(d) if not erros else []
         if erros:
             E.erro(self, "\n".join(erros))
-            return
+            return False
         n = uso_veiculo(self.vid) if self.vid else 0
         self.vid = salvar_veiculo(d, self.vid)
         self.recarregar()
@@ -1095,6 +1095,19 @@ class JanelaVeiculos(E.Dialogo):
                          "das licitações afetadas ficaram desatualizadas.")
         if self.ao_alterar:
             self.ao_alterar()
+        return True
+
+
+class JanelaVeiculos(E.Dialogo):
+    """Janela avulsa (botão "Veículos…" da Logística) com o mesmo cadastro da aba Configurações › Veículos."""
+
+    def __init__(self, master, ao_alterar=None):
+        super().__init__(master, "Veículos", 1160, 640)
+        self.form = FormVeiculos(self, ao_alterar)
+        self.form.configure(padding=14)
+        self.form.pack(fill="both", expand=True)
+        self.tv = self.form.tv
+        self.mostrar()
 
 
 # ==========================================================================

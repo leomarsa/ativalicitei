@@ -1,5 +1,6 @@
 """Testes da composição de custos por tipos de despesa (despesas_calc) e da integração com os cálculos."""
 
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import os
 import sqlite3
 import sys

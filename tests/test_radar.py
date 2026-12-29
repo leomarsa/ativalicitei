@@ -3,6 +3,7 @@
 Os testes com dados reais das APIs governamentais ficam em test_radar_integracao.py.
 """
 
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import json
 import os
 import shutil

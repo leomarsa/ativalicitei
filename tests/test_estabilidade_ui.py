@@ -9,6 +9,7 @@ Regressões cobertas:
 - o OpenPyXL não é carregado na abertura do programa.
 Exige tkinter e display (exceto o teste de import)."""
 
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import os
 import subprocess
 import sys

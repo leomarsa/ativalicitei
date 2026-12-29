@@ -1,6 +1,7 @@
 """Agente de IA no WhatsApp e AtivaLICITEI Worker — com mocks: nenhuma mensagem real é enviada,
 nenhuma IA real é chamada e nenhum comando recebido é executado."""
 
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import os
 import sys
 import unittest

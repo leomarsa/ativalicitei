@@ -2,6 +2,7 @@
 pesquisa por itens na tela de busca, destaque dos itens nos detalhes e importação com pré-seleção, e produtos na
 automação. Exige tkinter e display (xvfb-run); sem eles os testes são ignorados. Nenhum acesso à rede."""
 
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import os
 import sys
 import time

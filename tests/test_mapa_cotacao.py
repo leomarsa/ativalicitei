@@ -2,6 +2,7 @@
 validade, sugestão de fornecedores, preços de referência (Radar e Compras.gov.br com cliente falso) e pedido de
 cotação. Nenhum acesso à rede e nenhuma mensagem real."""
 
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import json
 import os
 import sys

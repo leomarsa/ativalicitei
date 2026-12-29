@@ -1,6 +1,6 @@
 """Radar Licitei — busca derivada do cache, atualização incremental e estimativa da consulta nacional."""
 
-import json
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import os
 import sys
 import unittest

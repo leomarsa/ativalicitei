@@ -2,6 +2,7 @@
 nos idênticos sincronizados), filtros, visões de colunas, painel com data/validade/frete e pedido de cotação com
 WhatsApp restrito a números autorizados (apenas fila local; nada é enviado). Exige tkinter e display."""
 
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import os
 import sys
 import time

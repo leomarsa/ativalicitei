@@ -33,6 +33,12 @@ TEXTO_IMPORTAR = ("No computador novo: instale o AtivaLICITEI, copie o arquivo A
                   "atual fica guardada) e o programa reinicia.")
 
 
+OPERACOES = {"exportacao": "Exportação", "importacao": "Importação", "automatico": "Automático"}
+TEXTO_AUTOMATICO = ("O programa (ou o Worker, se estiver ligado) gera sozinho uma cópia de todos os dados no horário "
+                    "marcado. A cópia automática não leva as credenciais nem tem senha; para migrar de computador, use "
+                    "a exportação acima. Só os backups automáticos mais antigos são apagados; os manuais ficam.")
+
+
 def mensagem_erro(exc) -> str:
     if isinstance(exc, BC.ErroSenha):
         return "Senha incorreta (ou arquivo adulterado)."
@@ -119,9 +125,12 @@ class AbaBackup(ttk.Frame):
         self.bt_procurar.pack(side="left", padx=(8, 0))
         ttk.Button(bi, text="Atualizar lista", command=self.procurar_backups).pack(side="left", padx=(8, 0))
 
+        # ---------------------------------------------------------------- automático
+        self._montar_automatico(row=4)
+
         # ---------------------------------------------------------------- progresso
         pr = ttk.Frame(self)
-        pr.grid(row=4, column=0, sticky="ew", pady=(10, 0))
+        pr.grid(row=5, column=0, sticky="ew", pady=(10, 0))
         pr.columnconfigure(0, weight=1)
         self.pb = ttk.Progressbar(pr, maximum=100)
         self.pb.grid(row=0, column=0, sticky="ew")
@@ -132,21 +141,93 @@ class AbaBackup(ttk.Frame):
 
         # ---------------------------------------------------------------- histórico
         hb = ttk.Frame(self)
-        hb.grid(row=5, column=0, sticky="ew", pady=(10, 2))
+        hb.grid(row=6, column=0, sticky="ew", pady=(10, 2))
         ttk.Label(hb, text="Histórico", style="Titulo.TLabel").pack(side="left")
         ttk.Button(hb, text="Abrir pasta de backups", command=self.abrir_pasta).pack(side="right")
         q, self.tv = E.tabela_com_rolagem(self, self.COLS, alturas=6)
-        q.grid(row=6, column=0, sticky="nsew")
+        q.grid(row=7, column=0, sticky="nsew")
         self.tv.tag_configure("falha", foreground=E.NEGATIVO)
         self.carregar()
         self.procurar_backups()
+
+    def _montar_automatico(self, row):
+        import backup_agendado as BA
+        au = ttk.LabelFrame(self, text=" 3. Backup automático (neste computador) ", padding=10)
+        au.grid(row=row, column=0, sticky="ew", pady=(10, 0))
+        au.columnconfigure(1, weight=1)
+        ttk.Label(au, text=TEXTO_AUTOMATICO, style="Suave.TLabel", wraplength=820, justify="left").grid(
+            row=0, column=0, columnspan=3, sticky="w", pady=(0, 6))
+        cfg = BA.config()
+        self.v_auto = tk.BooleanVar(value=cfg.ativo)
+        ttk.Checkbutton(au, text="Fazer backup automático", variable=self.v_auto).grid(
+            row=1, column=0, columnspan=3, sticky="w")
+        linha = ttk.Frame(au)
+        linha.grid(row=2, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        rotulos = {v: k for k, v in BA.FREQUENCIAS.items()}
+        self.v_auto_freq = tk.StringVar(value=BA.FREQUENCIAS[cfg.frequencia])
+        ttk.Label(linha, text="Frequência").pack(side="left")
+        ttk.Combobox(linha, textvariable=self.v_auto_freq, values=list(rotulos), state="readonly", width=10).pack(
+            side="left", padx=(6, 14))
+        ttk.Label(linha, text="Horário").pack(side="left")
+        self.v_auto_hora = tk.StringVar(value=cfg.hora)
+        ttk.Entry(linha, textvariable=self.v_auto_hora, width=7).pack(side="left", padx=(6, 14))
+        ttk.Label(linha, text="Guardar os últimos").pack(side="left")
+        self.v_auto_manter = tk.StringVar(value=str(cfg.manter))
+        ttk.Spinbox(linha, from_=1, to=365, textvariable=self.v_auto_manter, width=5).pack(side="left", padx=6)
+        ttk.Label(linha, text="backups automáticos").pack(side="left")
+        ttk.Label(au, text="Pasta").grid(row=3, column=0, sticky="w", pady=(6, 0))
+        self.v_auto_destino = tk.StringVar(value=cfg.destino)
+        ttk.Entry(au, textvariable=self.v_auto_destino).grid(row=3, column=1, sticky="ew", padx=6, pady=(6, 0))
+        ttk.Button(au, text="Escolher pasta…", command=self._escolher_destino_auto).grid(
+            row=3, column=2, sticky="e", pady=(6, 0))
+        ttk.Label(au, text="Em branco: a pasta de backups do programa. De preferência, um disco externo ou uma pasta "
+                           "sincronizada com a nuvem.", style="Suave.TLabel").grid(
+            row=4, column=1, columnspan=2, sticky="w", padx=6)
+        self.v_auto_arquivos = tk.BooleanVar(value=cfg.arquivos)
+        ttk.Checkbutton(au, text="Incluir relatórios exportados e documentos baixados pelo Radar (arquivo maior)",
+                        variable=self.v_auto_arquivos).grid(row=5, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        ba = ttk.Frame(au)
+        ba.grid(row=6, column=0, columnspan=3, sticky="ew", pady=(8, 0))
+        ttk.Button(ba, text="Salvar agendamento", style="Accent.TButton", command=self.salvar_automatico).pack(
+            side="left")
+        self.lb_auto = ttk.Label(ba, text=BA.resumo(cfg), style="Suave.TLabel", wraplength=600, justify="left")
+        self.lb_auto.pack(side="left", padx=(12, 0))
+        self._rotulos_freq = rotulos
+
+    def _escolher_destino_auto(self):
+        pasta = filedialog.askdirectory(parent=self, title="Pasta dos backups automáticos",
+                                        initialdir=self.v_auto_destino.get() or BM.destino_padrao())
+        if pasta:
+            self.v_auto_destino.set(pasta)
+
+    def salvar_automatico(self) -> bool:
+        import backup_agendado as BA
+        try:
+            manter = int(self.v_auto_manter.get())
+        except ValueError:
+            manter = 0
+        cfg = BA.Config(ativo=self.v_auto.get(), frequencia=self._rotulos_freq.get(self.v_auto_freq.get(), ""),
+                        hora=self.v_auto_hora.get(), destino=self.v_auto_destino.get().strip(), manter=manter,
+                        arquivos=self.v_auto_arquivos.get())
+        erros = BA.validar(cfg)
+        if not erros and cfg.ativo:
+            try:
+                BM.validar_destino(cfg.pasta)
+            except BM.ErroBackup as exc:
+                erros.append(str(exc))
+        if erros:
+            E.erro(self, "\n".join(erros), "Backup automático")
+            return False
+        BA.salvar(cfg)
+        self.lb_auto.configure(text="Agendamento salvo. " + BA.resumo())
+        return True
 
     # ------------------------------------------------------------------ utilidades
     def carregar(self):
         self.tv.delete(*self.tv.get_children())
         for r in BM.historico():
             self.tv.insert("", "end", iid=str(r["id"]), tags=("falha",) if r["resultado"] == "falha" else (),
-                           values=(r["criado_em"], "Exportação" if r["operacao"] == "exportacao" else "Importação",
+                           values=(r["criado_em"], OPERACOES.get(r["operacao"], r["operacao"]),
                                    r["arquivo"], BM.formatar_bytes(r["tamanho"]),
                                    "sim" if r["criptografado"] else "não", r["credenciais"] or 0,
                                    {"concluido": "Concluído", "falha": "Falha", "cancelado": "Cancelado"}.get(

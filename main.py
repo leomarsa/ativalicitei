@@ -7,6 +7,7 @@ Executar:  python main.py   (ou iniciar.bat)
 
 import os
 import sys
+import threading
 import traceback
 import tkinter as tk
 from datetime import datetime
@@ -242,6 +243,8 @@ class App(tk.Tk):
         yield etapa(9)
         self.abrir_dashboard()  # v2.4: o Dashboard é a tela inicial (consultas externas seguem assíncronas)
         self.after(1500, self._iniciar_worker_se_configurado)
+        E.agendar(self, 120_000, self._backup_automatico)   # backup agendado também sem o Worker
+        self._ligar_conectividade()  # monitor global de conectividade e modo offline
         medir(9)
 
     def revelar(self):
@@ -259,6 +262,41 @@ class App(tk.Tk):
         if self.state() == "withdrawn":
             self.deiconify()
         self.pronto = True
+
+    def _ligar_conectividade(self):
+        import conectividade
+        import conectividade_ui as CU
+        self.rodape.indicador.atualizar(conectividade.monitor().estado_rapido())
+        self._conectividade = CU.Ligacao(self, self._conectividade_mudou)
+        conectividade.iniciar_monitor()
+        self.bind("<Destroy>", self._parar_conectividade, add="+")
+
+    def _parar_conectividade(self, e=None):
+        if e is not None and e.widget is not self:
+            return
+        try:
+            import conectividade
+            conectividade.monitor().parar(0.5)
+            if getattr(self, "_conectividade", None) is not None:
+                self._conectividade.desligar()
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _conectividade_mudou(self, diag, anterior):
+        """Chamado na thread do Tk quando chega um novo diagnóstico."""
+        import conectividade as C
+        self.rodape.indicador.atualizar(diag)
+        offline = diag.estado == C.OFFLINE
+        voltou = anterior is not None and anterior.estado == C.OFFLINE and not offline
+        if getattr(self, "copiloto", None) is not None and hasattr(self.copiloto, "definir_offline"):
+            self.copiloto.definir_offline(offline)
+        dash = getattr(self, "dashboard", None)
+        if dash is not None and hasattr(dash, "conectividade_mudou"):
+            dash.conectividade_mudou(offline, voltou)
+
+    def abrir_conectividade(self):
+        import conectividade_ui as CU
+        return CU.CentralConectividade.abrir(self)
 
     def _preparar_credenciais(self):
         """v3.2: cria a chave mestra do cofre neste usuário e migra as chaves do armazenamento anterior."""
@@ -472,6 +510,7 @@ class App(tk.Tk):
         cfg.add_command(label="Copiloto IA…", command=lambda: self.copiloto.configurar())
         cfg.add_command(label="Segurança e Credenciais…", command=self.seguranca_credenciais)
         cfg.add_command(label="Backup e migração…", command=lambda: self.configuracoes(aba="backup"))
+        cfg.add_command(label="Conectividade e modo offline…", command=self.abrir_conectividade)
         cfg.add_command(label="WhatsApp Connect (Evolution API)…", command=self.abrir_whatsapp)
         cfg.add_command(label="Automações e Worker…", command=self.abrir_automacoes)
         cfg.add_command(label="Agente de IA…", command=self.abrir_agente)
@@ -1545,7 +1584,7 @@ class App(tk.Tk):
         logistica.JanelaEmpresa(self, ao_alterar=self._despesas_alteradas)
 
     def veiculos(self):
-        logistica.JanelaVeiculos(self, ao_alterar=self._despesas_alteradas)
+        self.configuracoes(aba="veiculos")       # Veículos ficam em Configurações
 
     def tipos_despesa(self):
         self._marcar_nav("config")
@@ -1679,6 +1718,22 @@ class App(tk.Tk):
 
     _encerrando = False
 
+    def _backup_automatico(self):
+        """Confere o agendamento do backup automático numa thread e volta a conferir a cada 15 minutos.
+        A trava do backup_manager impede duas cópias ao mesmo tempo (programa, Worker e exportação manual)."""
+        if self._encerrando:
+            return
+
+        def rodar():
+            try:
+                import backup_agendado
+                backup_agendado.executar_agendado()
+            except Exception:  # noqa: BLE001 - a falha fica no histórico de backups; nunca derruba a tela
+                registrar_erro(traceback.format_exc())
+
+        threading.Thread(target=rodar, daemon=True, name="backup-automatico").start()
+        E.agendar(self, 15 * 60_000, self._backup_automatico)
+
     def destroy(self):
         self._encerrando = True            # callbacks de <Destroy>/after() tardios passam a não fazer nada
         E.cancelar_agendamentos(self)
@@ -1686,6 +1741,7 @@ class App(tk.Tk):
 
     def sair(self):
         if self._confirmar_descarte():
+            self._parar_conectividade()
             database.fechar()
             self.destroy()
 
@@ -1719,8 +1775,12 @@ class RodapeGlobal(tk.Frame):
         esq.place(x=0, rely=0.5, anchor="w")
         self.lb_banco = tk.Label(esq, text="●", fg=E.POSITIVO, bg=E.BRANCO, font=(E.FONTE, 11))
         self.lb_banco.pack(side="left", padx=(16, 4))
-        tk.Label(esq, text="Banco conectado · SQLite local", fg=E.POSITIVO, bg=E.BRANCO, font=E.F_PEQUENA).pack(
-            side="left")
+        self.lb_banco_txt = tk.Label(esq, text="Banco conectado · SQLite local", fg=E.POSITIVO, bg=E.BRANCO,
+                                     font=E.F_PEQUENA)
+        self.lb_banco_txt.pack(side="left")
+        import conectividade_ui
+        self.indicador = conectividade_ui.IndicadorRodape(esq, ao_clicar=self._abrir_conectividade)
+        self.indicador.pack(side="left")
         self.esq = esq
         centro = tk.Frame(self, bg=E.BRANCO)
         centro.place(relx=0.5, rely=0.5, anchor="center")
@@ -1742,6 +1802,14 @@ class RodapeGlobal(tk.Frame):
         self.update_idletasks()
         self.configure(height=max(esq.winfo_reqheight(), centro.winfo_reqheight()) + 10)
         self.bind("<Configure>", lambda e: self._ajustar())
+
+    def _abrir_conectividade(self):
+        app = self.winfo_toplevel()
+        if hasattr(app, "abrir_conectividade"):
+            app.abrir_conectividade()
+        else:
+            import conectividade_ui
+            conectividade_ui.CentralConectividade.abrir(app)
 
     def abrir_site(self):
         """O crédito do rodapé abre a janela Sobre (que tem os links do GitHub e contatos)."""
@@ -1797,7 +1865,13 @@ class RodapeGlobal(tk.Frame):
             texto = texto + "…" if texto else ""
         self.lb_status.configure(text=texto)
         # o bloco da esquerda nunca encosta no centro: some quando não há espaço
-        if self.esq.winfo_reqwidth() + 24 > total // 2 - cw // 2:
+        espaco = total // 2 - cw // 2
+        completo = "Banco conectado · SQLite local"
+        if self.lb_banco_txt.cget("text") != completo:
+            self.lb_banco_txt.configure(text=completo)
+        if self.esq.winfo_reqwidth() + 24 > espaco:
+            self.lb_banco_txt.configure(text="Banco conectado")     # encurta antes de esconder
+        if self.esq.winfo_reqwidth() + 24 > espaco:
             self.esq.place_forget()
         elif not self.esq.winfo_ismapped():
             self.esq.place(x=0, rely=0.5, anchor="w")
@@ -1827,6 +1901,7 @@ class DialogoPercentuais(E.Dialogo):
             nb.grid(row=1, column=0, sticky="nsew", padx=16)
             geral = E.QuadroRolavel(nb, horizontal=False)
             emitente = E.QuadroRolavel(nb)
+            veiculos = ttk.Frame(nb, padding=(0, 8, 0, 0))
             ia = E.QuadroRolavel(nb)
             seguranca = E.QuadroRolavel(nb)
             backup = E.QuadroRolavel(nb)
@@ -1834,6 +1909,11 @@ class DialogoPercentuais(E.Dialogo):
             nb.add(emitente, text="Emitente")
             self.form_emitente = logistica.FormEmitente(emitente.interior)
             self.form_emitente.pack(fill="x")
+            nb.add(veiculos, text="Veículos")
+            app = master if hasattr(master, "_despesas_alteradas") else None
+            self.form_veiculos = logistica.FormVeiculos(
+                veiculos, ao_alterar=app._despesas_alteradas if app else None, botao_salvar=False)
+            self.form_veiculos.pack(fill="both", expand=True)
             nb.add(ia, text="Inteligência Artificial")
             nb.add(seguranca, text="Segurança e Credenciais")
             nb.add(backup, text="Backup e migração")
@@ -1846,7 +1926,7 @@ class DialogoPercentuais(E.Dialogo):
             import backup_ui
             self.aba_backup = backup_ui.AbaBackup(backup.interior, app=master)
             self.aba_backup.pack(fill="x")
-            nb.select({"emitente": emitente, "ia": ia, "seguranca": seguranca, "backup": backup}.get(aba, geral))
+            nb.select({"emitente": emitente, "veiculos": veiculos, "ia": ia, "seguranca": seguranca, "backup": backup}.get(aba, geral))
         corpo.columnconfigure(1, weight=1)
         ttk.Label(corpo, text=titulo if aplicar_em else "Percentuais padrão",
                   style="Titulo.TLabel").grid(row=0, column=0, columnspan=2, sticky="w")
@@ -1888,9 +1968,12 @@ class DialogoPercentuais(E.Dialogo):
             acoes = {
                 str(geral): (self.salvar, ""),
                 str(emitente): (self.form_emitente.salvar, ""),
+                str(veiculos): (self.form_veiculos.salvar, ""),
                 str(ia): (self.aba_ia.salvar, "As ações dos provedores são gravadas na hora."),
                 str(seguranca): (aba_credenciais.carregar, "As ações de credenciais são gravadas na hora."),
-                str(backup): (self.aba_backup.carregar, "Exportar e importar são feitos pelos botões desta aba."),
+                str(backup): (self.aba_backup.salvar_automatico,
+                              "Salvar grava o agendamento do backup automático; exportar e importar usam os botões "
+                              "desta aba."),
             }
 
             def atualizar_rodape(_=None):
@@ -1903,6 +1986,8 @@ class DialogoPercentuais(E.Dialogo):
                 resultado = gravar()
                 if aba_ativa == str(emitente) and resultado:
                     aviso.configure(text="Dados do emitente salvos.")
+                elif aba_ativa == str(veiculos) and resultado:
+                    aviso.configure(text="Veículo salvo.")
                 elif mensagem:
                     aviso.configure(text="Alterações desta aba já gravadas.")
                 return "break"

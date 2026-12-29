@@ -1,4 +1,5 @@
 """Testes do motor de viabilidade e da estratégia de lances."""
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import os
 import sys
 import unittest

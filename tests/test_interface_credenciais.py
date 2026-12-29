@@ -1,6 +1,7 @@
 """Tela Segurança e Credenciais (v3.2): tabela sempre mascarada, cadastro com campo mascarado, ativar/desativar e
 exclusão com confirmação. Credenciais fictícias; exige tkinter, display e a biblioteca cryptography."""
 
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import os
 import sys
 import time

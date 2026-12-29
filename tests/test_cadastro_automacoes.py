@@ -2,6 +2,7 @@
 horários de envio, resumos, consolidação entre automações, IA (mock), modelos, progresso e preservação do banco.
 Sem rede e sem mensagens reais: APIs e IA são simuladas."""
 
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import json
 import os
 import sqlite3

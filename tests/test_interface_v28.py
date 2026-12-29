@@ -2,6 +2,7 @@
 progresso e rodapé global. Exige tkinter e um display (no Linux: xvfb-run); sem eles os testes são ignorados.
 Nada é enviado: a execução e o navegador são simulados."""
 
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import os
 import sys
 import time

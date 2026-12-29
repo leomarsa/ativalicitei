@@ -1,6 +1,7 @@
 """Testes do gerenciador de provedores de IA: alternância automática, créditos esgotados, todos fora do ar,
 autorizações (nuvem/pago) e bloqueio de modelo pago no OpenRouter gratuito. HTTP sempre simulado."""
 
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import json
 import os
 import shutil
