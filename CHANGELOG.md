@@ -10,6 +10,21 @@ Todas as versões preservam o banco de dados existente. As mudanças de estrutur
   trava da exportação. Usa o pacote da exportação, sem senha e sem credenciais.
 - Retenção apaga só os automáticos mais antigos da pasta configurada; manuais nunca. Falha espera 30 minutos.
 - Histórico mostra a operação "Automático". Sem migração de banco. Guia: `docs/BACKUP.md`.
+## Próxima versão — Veículos em Configurações
+
+- Nova aba **Configurações › Veículos**, ao lado de Emitente, com o botão Salvar fixo da janela. O menu
+  *Configurações › Veículos…* abre essa aba; o botão *Veículos…* da Logística continua abrindo o mesmo cadastro.
+## Próxima versão — Central de Conectividade e Modo Offline · esquema 26
+- `conectividade.py`, `conectividade_dados.py`, `conectividade_ui.py`: diagnóstico por DNS + HTTPS + latência em
+  vários destinos, estados ONLINE/INSTÁVEL/OFFLINE/VERIFICANDO/INDETERMINADO, estados de serviço (disponível,
+  indisponível, tempo esgotado, limite, autenticação, não configurado), cache de 30 s, tentativas limitadas,
+  circuit breaker e estado compartilhado entre programa e Worker.
+- Radar: alerta “Sem acesso à internet” (Tentar novamente / Consultar cache / Fechar) e cache preservado em quedas.
+- IA suspensa sem internet, sem trocar de provedor; Copiloto em modo offline.
+- WhatsApp: fila mantida sem duplicar; envio incerto vai para revisão humana; mensagens distintas para sem
+  internet, instância desconectada e servidor fora do ar.
+- Worker suspende e retoma as tarefas externas; Dashboard mostra valores com a data, marcados como desatualizados.
+- Indicador colorido no rodapé e Central de Conectividade com histórico (30 dias) e configurações.
 
 ## 3.6.6 — tela de carregamento, estabilidade, desempenho e padronização visual (2026-12-18)
 
