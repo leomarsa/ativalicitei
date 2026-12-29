@@ -325,6 +325,7 @@ class TestTelaBusca(Base):
         E.erro = lambda *a, **k: self.msgs.append(("erro", a))
         E.confirmar = lambda *a, **k: True
         self.chamadas = 0
+        self.urls = []
         self.falhar = False
         teste = self
         original = R.ClienteHTTP
@@ -333,6 +334,7 @@ class TestTelaBusca(Base):
             def __init__(self, cancelar=None, timeout=30, **kw):
                 def rota(u, p):
                     teste.chamadas += 1
+                    teste.urls.append(u)
                     if teste.falhar:
                         return ConnectionError("rede fora")
                     if "pncp.gov.br" in u:
@@ -391,6 +393,34 @@ class TestTelaBusca(Base):
         self.assertEqual(len(self.busca.registros), 2)              # resultado anterior preservado
         self.assertIn("CACHE LOCAL", self.busca.lb_origem.cget("text"))
         self.assertNotEqual(int(self.busca.barra["value"]), 100)    # consulta parcial não chega a 100 %
+
+    def test_busca_mais_restrita_filtra_o_que_ja_foi_baixado(self):
+        self.busca.buscar(R.Filtros(uf="MT", fonte="pncp"))
+        self.esperar()
+        antes = self.chamadas
+        self.busca.buscar(R.Filtros(uf="MT", fonte="pncp", palavra="led", modalidade=6))
+        self.esperar()
+        self.assertEqual(self.chamadas, antes)                      # nada baixado de novo
+        self.assertEqual(len(self.busca.registros), 2)
+        self.assertIn("Filtrado da consulta", self.busca.lb_prog.cget("text"))
+
+    def test_atualizar_traz_so_o_publicado_desde_a_ultima(self):
+        self.busca.buscar(R.Filtros(uf="MT", fonte="pncp"))
+        self.esperar()
+        self.assertTrue(any("/proposta" in u for u in self.urls))
+        self.urls.clear()
+        self.busca.atualizar()
+        self.esperar()
+        self.assertTrue(self.urls and all("/publicacao" in u for u in self.urls))   # incremental
+        self.assertEqual(len(self.busca.registros), 2)
+        ultima = self.D.ultima_consulta()
+        self.assertEqual(ultima["status"], "concluida")
+        self.assertTrue(ultima["avisos"].startswith(self.D.AVISO_INCREMENTAL))
+        self.D.salvar("cache_incremental_horas", "0")               # desligada: volta a ser completa
+        self.urls.clear()
+        self.busca.atualizar()
+        self.esperar()
+        self.assertTrue(any("/proposta" in u for u in self.urls))
 
     def test_cache_desligado_sempre_consulta(self):
         self.D.salvar("cache_ativo", "0")

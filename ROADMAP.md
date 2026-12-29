@@ -275,3 +275,4 @@ As páginas integradas e o Copiloto exibem a ação Voltar no rodapé fixo, alin
 - [ ] Remover botões Fechar internos das páginas integradas (o rodapé já tem Voltar).
 - [ ] Dividir as funções mais complexas (analise_ia.gerar_relatorio, automacao_dados.validar, automacao._executar).
 - [ ] Publicar nova versão do instalador (o PC roda o executável 3.6.1, que ainda tem o erro KeyError 'nvidia').
+- [x] Radar: busca mais restrita filtra o que já foi baixado, atualização incremental e aviso de tempo na busca nacional.

@@ -635,11 +635,25 @@ def _ymd(d: date) -> str:
     return d.strftime("%Y%m%d")
 
 
-def planejar(f: Filtros, cfg: Configuracao, hoje: date) -> tuple:
-    """Lista de consultas (rótulo, url, parâmetros, leitor, tamanho, normalizador, origem) por fonte + avisos."""
+def planejar(f: Filtros, cfg: Configuracao, hoje: date, desde: Optional[date] = None) -> tuple:
+    """Lista de consultas (rótulo, url, parâmetros, leitor, tamanho, normalizador, origem) por fonte + avisos.
+
+    desde (atualização incremental): pede às APIs só o que foi publicado a partir dessa data. Para licitações
+    abertas no PNCP usa /publicacao (a /proposta não aceita data inicial); quem chamou junta o resultado com a
+    consulta completa anterior."""
     pncp, compras, avisos = [], [], []
     if f.fonte in ("ambas", "pncp"):
-        if f.situacao == "abertas":
+        if f.situacao == "abertas" and desde is not None:
+            base = {"dataInicial": _ymd(desde), "dataFinal": _ymd(hoje)}
+            if f.uf:
+                base["uf"] = f.uf.upper()
+            if f.codigo_ibge:
+                base["codigoMunicipioIbge"] = str(f.codigo_ibge)
+            for cod in ([int(f.modalidade)] if f.modalidade else sorted(MODALIDADES_PNCP)):
+                pncp.append((f"PNCP · novas publicações · {MODALIDADES_PNCP.get(cod, cod)}",
+                             f"{PNCP_CONSULTA}/v1/contratacoes/publicacao", dict(base, codigoModalidadeContratacao=cod),
+                             ler_pagina_pncp, cfg.tamanho_pncp, normalizar_pncp, "pncp"))
+        elif f.situacao == "abertas":
             # contratações com recebimento de propostas em aberto até hoje + horizonte
             params = {"dataFinal": _ymd(hoje + timedelta(days=cfg.horizonte_dias))}
             if f.uf:
@@ -656,6 +670,8 @@ def planejar(f: Filtros, cfg: Configuracao, hoje: date) -> tuple:
         else:
             ini = f.publicacao_inicio or (hoje - timedelta(days=cfg.periodo_pncp_dias))
             fim = f.publicacao_fim or hoje
+            if desde is not None:
+                ini = max(ini, desde)
             base = {"dataInicial": _ymd(ini), "dataFinal": _ymd(fim)}
             if f.uf:
                 base["uf"] = f.uf.upper()
@@ -672,6 +688,8 @@ def planejar(f: Filtros, cfg: Configuracao, hoje: date) -> tuple:
         if (fim - ini).days > 365:
             ini = fim - timedelta(days=365)
             avisos.append("Compras.gov.br aceita no máximo 365 dias de publicação; o período foi limitado.")
+        if desde is not None:
+            ini = max(ini, desde)
         base = {"dataPublicacaoPncpInicial": ini.isoformat(), "dataPublicacaoPncpFinal": fim.isoformat()}
         if f.uf:
             base["unidadeOrgaoUfSigla"] = f.uf.upper()
@@ -690,16 +708,16 @@ def planejar(f: Filtros, cfg: Configuracao, hoje: date) -> tuple:
 
 
 def buscar(f: Filtros, cliente: ClienteHTTP, cfg: Configuracao = None, progresso=None, hoje: date = None,
-           agora: datetime = None) -> ResultadoBusca:
+           agora: datetime = None, desde: Optional[date] = None) -> ResultadoBusca:
     """Consulta as fontes escolhidas (PNCP e Compras.gov.br em paralelo), pagina tudo, deduplica por
-    numeroControlePNCP e aplica os filtros locais."""
+    numeroControlePNCP e aplica os filtros locais. desde: só publicações a partir dessa data (incremental)."""
     cfg = cfg or Configuracao()
     hoje = hoje or date.today()
     agora = agora or datetime.now()
     cliente.intervalo = max(0, cfg.intervalo_ms) / 1000
     if f.fonte in ("ambas", "pncp") and not f.uf:
         cliente.intervalo = max(1.0, cliente.intervalo)
-    plano_pncp, plano_compras, avisos = planejar(f, cfg, hoje)
+    plano_pncp, plano_compras, avisos = planejar(f, cfg, hoje, desde)
     trava = threading.Lock()
     estado = {"incompleta": False, "cancelada": False, "lidos": 0, "pct": 5}
     coletados = {"pncp": [], "compras": []}

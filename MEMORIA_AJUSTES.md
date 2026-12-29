@@ -357,3 +357,14 @@ verde-petróleo). Backup verificável do código do PC antes da instalação: `C
   o exe em pasta de dados nova abriu o Emitente com a janela visível. `AtivaLICITEI.exe --worker --uma-vez`: código 0,
   sem janela. Capturas em `docs\validacao_carregamento` (só no PC). A janela principal aparece um instante antes de a
   tela sair, de propósito, para não mostrar a área de trabalho entre as duas.
+
+## 2026-12-29 — cache do Radar sem buscas repetidas
+
+- `radar_dados.cobre(base, filtros)`: decide se uma consulta completa cobre outra (fonte/situação/período iguais;
+  estado, cidade, modalidade, valor e palavra podem ser mais amplos na base). `consulta_derivada` grava a filtragem
+  como consulta `concluida` com o `concluida_em` da base (vence junto) e `requisicoes = 0`.
+- Incremental: `base_incremental` (consulta exata ≤ `cache_incremental_horas`), `desde_incremental` (dia anterior),
+  `R.buscar(..., desde=)` → `planejar` troca a `/proposta` por `/publicacao` por modalidade; `juntar_incremental`
+  marca o aviso `AVISO_INCREMENTAL`, que `estimativa_consulta` ignora (para não subestimar a consulta completa).
+- Limitação conhecida: a incremental não percebe cancelamento ou prorrogação de licitações antigas; por isso a janela
+  padrão é 24 h. Depois disso a consulta volta a ser completa.

@@ -25,7 +25,11 @@ CONFIG_PADRAO = {
     "intervalo_ms": "300", "pasta_documentos": "", "portfolio": "", "ultimos_filtros": "",
     # cache inteligente das buscas (persistente no SQLite)
     "cache_ativo": "1", "cache_minutos": "30", "cache_auto_atualizar": "1", "cache_usar_anterior": "1",
+    # atualização incremental: até N horas depois de uma consulta completa, as APIs só devolvem o que foi
+    # publicado desde ela (0 = sempre consulta completa)
+    "cache_incremental_horas": "24",
 }
+INCREMENTAL_HORAS = (0, 6, 12, 24, 48)   # opções oferecidas na configuração
 VALIDADES_CACHE = (5, 15, 30, 60, 120)   # minutos oferecidos na configuração
 LIMITE_LOGS = 5000
 #: o Dashboard sincroniza o Radar em segundo plano (compatibilidade: True enquanto a sincronização roda)
@@ -78,9 +82,7 @@ def _con():
         return database.conexao()
     con = getattr(_local, "con", None)
     if con is None or getattr(_local, "caminho", None) != database.caminho_banco():
-        con = sqlite3.connect(database.caminho_banco(), timeout=30)
-        con.row_factory = sqlite3.Row
-        con.execute("PRAGMA foreign_keys = ON")
+        con = database.conectar(database.caminho_banco())   # mesmas opções (WAL, busy_timeout) da interface
         _local.con, _local.caminho = con, database.caminho_banco()
     return con
 
@@ -163,26 +165,38 @@ CAMPOS = ("numero_controle", "id_compras", "fonte", "cnpj", "ano", "sequencial",
           "data_abertura", "data_encerramento", "situacao_id", "situacao_nome", "link_origem", "dados_originais")
 
 
+LOTE_GRAVACAO = 400   # abaixo do limite de 999 parâmetros do SQLite antigo no IN (...)
+
+
 def salvar_resultados(registros) -> None:
     """Insere ou atualiza (mesmo numeroControlePNCP = mesmo registro). Preserva favoritos, análise e vínculos;
     um idCompra já conhecido nunca é apagado por uma consulta só ao PNCP."""
     con = _con()
-    with con:
-        for r in registros:
-            atual = con.execute("SELECT id_compras, fonte FROM radar_licitacoes WHERE numero_controle = ?",
-                                (r["numero_controle"],)).fetchone()
-            d = {k: r.get(k) for k in CAMPOS}
-            if atual:
-                if not d["id_compras"] and atual["id_compras"]:
-                    d["id_compras"] = atual["id_compras"]
-                    if d["fonte"] == "PNCP":
-                        d["fonte"] = "PNCP + Compras.gov.br"
-                sets = ", ".join(f"{k}=?" for k in CAMPOS[1:])
-                con.execute(f"UPDATE radar_licitacoes SET {sets}, atualizado_em=datetime('now','localtime') "
-                            "WHERE numero_controle = ?", [d[k] for k in CAMPOS[1:]] + [d["numero_controle"]])
-            else:
-                con.execute(f"INSERT INTO radar_licitacoes ({', '.join(CAMPOS)}) VALUES ({', '.join('?' * len(CAMPOS))})",
-                            [d[k] for k in CAMPOS])
+    registros = list(registros)
+    sets = ", ".join(f"{k}=?" for k in CAMPOS[1:])
+    # Lotes curtos: cada transação libera o banco logo em seguida. Uma busca nacional traz dezenas de milhares de
+    # licitações; numa transação única a interface (e o Worker) ficavam esperando o fim da gravação inteira.
+    for i in range(0, len(registros), LOTE_GRAVACAO):
+        lote = registros[i:i + LOTE_GRAVACAO]
+        with con:
+            ncs = [r["numero_controle"] for r in lote]
+            atuais = {row["numero_controle"]: row for row in con.execute(
+                f"SELECT numero_controle, id_compras, fonte FROM radar_licitacoes "
+                f"WHERE numero_controle IN ({', '.join('?' * len(ncs))})", ncs)}
+            for r in lote:
+                d = {k: r.get(k) for k in CAMPOS}
+                atual = atuais.get(d["numero_controle"])
+                if atual:
+                    if not d["id_compras"] and atual["id_compras"]:
+                        d["id_compras"] = atual["id_compras"]
+                        if d["fonte"] == "PNCP":
+                            d["fonte"] = "PNCP + Compras.gov.br"
+                    con.execute(f"UPDATE radar_licitacoes SET {sets}, atualizado_em=datetime('now','localtime') "
+                                "WHERE numero_controle = ?", [d[k] for k in CAMPOS[1:]] + [d["numero_controle"]])
+                else:
+                    con.execute(f"INSERT INTO radar_licitacoes ({', '.join(CAMPOS)}) "
+                                f"VALUES ({', '.join('?' * len(CAMPOS))})", [d[k] for k in CAMPOS])
+                    atuais[d["numero_controle"]] = d   # repetido no mesmo lote vira atualização
 
 
 def obter_licitacao(nc: str) -> Optional[dict]:
@@ -253,6 +267,7 @@ class ConfigCache:
     minutos: int = 30
     auto_atualizar: bool = True      # cache vencido: consulta as APIs automaticamente
     usar_anterior: bool = True       # API indisponível: mostra o último resultado completo guardado
+    incremental_horas: int = 24      # janela da atualização incremental (0 = desligada)
 
 
 def config_cache() -> ConfigCache:
@@ -262,8 +277,12 @@ def config_cache() -> ConfigCache:
         minutos = 30
     if minutos not in VALIDADES_CACHE:
         minutos = min(VALIDADES_CACHE, key=lambda v: abs(v - minutos))
+    try:
+        horas = max(0, min(72, int(obter("cache_incremental_horas"))))
+    except (TypeError, ValueError):
+        horas = 24
     return ConfigCache(obter("cache_ativo") != "0", minutos, obter("cache_auto_atualizar") != "0",
-                       obter("cache_usar_anterior") != "0")
+                       obter("cache_usar_anterior") != "0", horas)
 
 
 def chave_filtros(filtros: R.Filtros) -> str:
@@ -338,6 +357,124 @@ def consulta_cache(filtros: R.Filtros, minutos: int = None, permitir_vencido=Fal
         d.update(controles=controles, filtros=filtros, vencido=vencido,
                  valido_ate=fim + timedelta(minutes=minutos), registros=reavaliar(guardados, filtros, agora))
         return d
+    return None
+
+
+def _palavras(texto) -> set:
+    return set(R.sem_acentos(texto or "").split())
+
+
+def cobre(base: R.Filtros, f: R.Filtros) -> bool:
+    """True quando o resultado COMPLETO da consulta `base` contém tudo o que a consulta `f` traria das APIs, de
+    modo que basta filtrar localmente o que já está guardado. Precisam ser iguais: fonte, situação e período de
+    publicação (o que as APIs consultam). Podem ser mais amplos na base: estado, cidade, modalidade, palavra-chave
+    (vazia; ou contida, quando só o PNCP é consultado, porque ele não filtra palavra) e faixa de valores."""
+    if base.fonte != f.fonte or base.situacao != f.situacao:
+        return False
+    if (base.publicacao_inicio, base.publicacao_fim) != (f.publicacao_inicio, f.publicacao_fim):
+        return False
+    if base.uf and base.uf.upper() != (f.uf or "").upper():
+        return False
+    if base.codigo_ibge and str(base.codigo_ibge) != str(f.codigo_ibge or ""):
+        return False
+    if base.modalidade not in (None, "") and (f.modalidade in (None, "") or int(base.modalidade) != int(f.modalidade)):
+        return False
+    pb, pf = _palavras(base.palavra), _palavras(f.palavra)
+    if pb and pb != pf and not (base.fonte == "pncp" and pb <= pf):
+        return False
+    if base.valor_min is not None and (f.valor_min is None or f.valor_min < base.valor_min):
+        return False
+    if base.valor_max is not None and (f.valor_max is None or f.valor_max > base.valor_max):
+        return False
+    return True
+
+
+def consulta_derivada(filtros: R.Filtros, minutos: int = None, agora: datetime = None):
+    """Sem cache exato: procura uma consulta completa e válida MAIS AMPLA (ex.: mesma busca sem palavra-chave, ou
+    o Brasil inteiro) e filtra localmente o que ela guardou, sem baixar tudo de novo. A filtragem vira uma
+    consulta própria (mesma data da base, para vencer junto com ela) e é devolvida como cache normal."""
+    agora = agora or datetime.now()
+    minutos = config_cache().minutos if minutos is None else minutos
+    limite = (agora - timedelta(minutes=minutos)).strftime("%Y-%m-%d %H:%M:%S")
+    chave = chave_filtros(filtros)
+    for row in _con().execute("SELECT * FROM radar_consultas WHERE status = 'concluida' AND concluida_em >= ? "
+                              "AND chave != ? ORDER BY id DESC LIMIT 200", (limite, chave)):
+        d = dict(row)
+        try:
+            base = R.Filtros.de_dict(json.loads(d["parametros"] or "{}"))
+        except (ValueError, TypeError, ArithmeticError):
+            continue
+        if not cobre(base, filtros):
+            continue
+        try:
+            controles = json.loads(d["resultado"] or "[]")
+        except (ValueError, TypeError):
+            continue
+        guardados = licitacoes_por_controle(controles)
+        if len(guardados) != len(controles):
+            continue      # parte dos registros foi limpa: a base não está completa
+        registros = reavaliar(guardados, filtros, agora)
+        con = _con()
+        with con:
+            con.execute(
+                "INSERT INTO radar_consultas (parametros, chave, iniciada_em, concluida_em, status, total, "
+                "requisicoes, avisos, resultado, duracao_ms) VALUES (?, ?, ?, ?, 'concluida', ?, 0, ?, ?, 0)",
+                (json.dumps(filtros.como_dict(), ensure_ascii=False), chave, d["iniciada_em"], d["concluida_em"],
+                 len(registros), f"Filtrada localmente da consulta #{d['id']}, sem consultar as APIs.",
+                 json.dumps([r["numero_controle"] for r in registros])))
+        salvar("ultimos_filtros", json.dumps(filtros.como_dict(), ensure_ascii=False))
+        c = consulta_cache(filtros, minutos, agora=agora)
+        if c is not None:
+            c["derivada_de"] = d
+        return c
+    return None
+
+
+def base_incremental(filtros: R.Filtros, horas: int = None, agora: datetime = None):
+    """Consulta completa com os mesmos filtros feita há no máximo `horas` (configuração): a próxima atualização
+    pede às APIs só o que foi publicado desde ela. None = fazer a consulta completa."""
+    horas = config_cache().incremental_horas if horas is None else horas
+    if horas <= 0:
+        return None
+    return consulta_cache(filtros, horas * 60, agora=agora)
+
+
+AVISO_INCREMENTAL = "Atualização incremental: só o publicado"
+
+
+def desde_incremental(base: dict):
+    """Data inicial da atualização incremental: o dia anterior ao da consulta base (margem para publicações
+    que chegam às APIs com atraso)."""
+    fim = datetime.strptime(base["concluida_em"], "%Y-%m-%d %H:%M:%S")
+    return (fim - timedelta(days=1)).date()
+
+
+def juntar_incremental(base: dict, res: R.ResultadoBusca, filtros: R.Filtros, agora: datetime = None):
+    """Resultado da consulta completa anterior (reavaliado: prazos vencidos saem) + o que as APIs trouxeram agora
+    (versão nova prevalece). Devolve um ResultadoBusca com a lista completa, pronto para registrar_consulta."""
+    from dataclasses import replace as _replace
+    novos = {r["numero_controle"]: r for r in res.registros}
+    antigos = [r for r in reavaliar(licitacoes_por_controle(base["controles"]), filtros, agora)
+               if r["numero_controle"] not in novos]
+    juntos = antigos + list(novos.values())
+    juntos.sort(key=lambda r: (r.get("data_encerramento") or "9999", r["numero_controle"]))
+    aviso = f"{AVISO_INCREMENTAL} desde {base['concluida_em'][:16]} (consulta #{base['id']})."
+    return _replace(res, registros=juntos, avisos=[aviso] + list(res.avisos)), len(novos)
+
+
+def estimativa_consulta(filtros: R.Filtros) -> Optional[dict]:
+    """Duração da última consulta completa parecida (mesma fonte e situação, mesmo alcance: Brasil inteiro ou o
+    mesmo estado), para avisar quanto tempo a busca deve levar. None = sem histórico."""
+    uf = (filtros.uf or "").upper()
+    for row in _con().execute("SELECT parametros, duracao_ms, total, concluida_em FROM radar_consultas "
+                              "WHERE status = 'concluida' AND duracao_ms > 0 AND avisos NOT LIKE ? "
+                              "ORDER BY id DESC LIMIT 300", (AVISO_INCREMENTAL + "%",)):
+        try:
+            p = R.Filtros.de_dict(json.loads(row["parametros"] or "{}"))
+        except (ValueError, TypeError, ArithmeticError):
+            continue
+        if p.fonte == filtros.fonte and p.situacao == filtros.situacao and (p.uf or "").upper() == uf:
+            return {"segundos": row["duracao_ms"] / 1000, "total": row["total"], "quando": row["concluida_em"]}
     return None
 
 
