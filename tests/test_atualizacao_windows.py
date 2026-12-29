@@ -1,3 +1,4 @@
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import sqlite3
 import tempfile
 import unittest

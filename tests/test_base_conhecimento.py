@@ -1,5 +1,6 @@
 """Testes da fase 5: base de conhecimento do AtivaLICITEI AI (pareceres, lances, capital de giro,
 modais de logística, instrução permanente, migração v6 e relatório de 16 seções)."""
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import os
 import shutil
 import sys

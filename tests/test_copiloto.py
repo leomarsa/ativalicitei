@@ -2,6 +2,7 @@
 IA, dicas locais, ações permitidas, busca de fornecedores (clientes falsos), perguntas à IA (executar falso) e
 pesquisa web com cliente Anthropic falso. Nenhum acesso à rede, nenhuma chamada real de IA."""
 
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import os
 import sys
 import unittest

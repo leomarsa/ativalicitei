@@ -1,5 +1,6 @@
 """Testes da logística: motor de custo (Decimal), serviços de CEP/rota (simulados) e integração com despesas."""
 
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import importlib.util
 import os
 import shutil

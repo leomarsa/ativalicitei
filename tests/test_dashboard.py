@@ -3,6 +3,7 @@
 Os testes com as fontes reais (Open-Meteo, AwesomeAPI, PTAX) ficam em test_dashboard_integracao.py.
 """
 
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import json
 import os
 import shutil

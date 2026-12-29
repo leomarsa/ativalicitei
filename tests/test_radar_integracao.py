@@ -7,6 +7,7 @@ a variável de ambiente RADAR_INTEGRACAO=1 está definida:
     python -m unittest tests.test_radar_integracao -v
 """
 
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import os
 import shutil
 import sys

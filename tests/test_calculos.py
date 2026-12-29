@@ -1,4 +1,5 @@
 """Testes do módulo de cálculos. Executar:  python -m unittest discover -s tests"""
+import isolamento  # noqa: F401,I001 - isola o ambiente real; precisa ser o primeiro import
 import os
 import sys
 import unittest
