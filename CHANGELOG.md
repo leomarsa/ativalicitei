@@ -3,6 +3,22 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
+## Próxima versão — cache do Radar sem buscas repetidas (2026-12-29)
+
+- **Busca mais restrita filtra o que já foi baixado**: trocar a palavra-chave, a modalidade, a faixa de valor ou
+  escolher um estado/cidade dentro de uma busca completa e válida mais ampla (por exemplo, a do Brasil inteiro) não
+  consulta as APIs de novo: o Radar filtra os registros guardados e grava o resultado como cache próprio, com a mesma
+  validade da base. Fonte, situação e período precisam ser os mesmos; palavra-chave só pode ser mais restrita quando a
+  fonte é só o PNCP (o Compras.gov.br filtra a palavra na própria API). `radar_dados.cobre` / `consulta_derivada`.
+- **Atualização incremental**: até 24 h depois de uma consulta completa com os mesmos filtros (configurável em
+  Configurações do Radar › Cache: desligada, 6, 12, 24 ou 48 h), atualizar pede às APIs só o que foi publicado desde
+  o dia anterior ao da consulta (PNCP `/publicacao`, porque a `/proposta` não aceita data inicial; Compras.gov.br pela
+  data de publicação) e junta com o resultado anterior, com prazos reavaliados e a versão nova prevalecendo. Depois do
+  prazo, a consulta volta a ser completa e traz também cancelamentos e prazos alterados.
+- **Aviso antes da busca nacional com o tempo esperado**: usa a duração da última consulta completa parecida (mesma
+  fonte, situação e alcance) ou informa que a busca será incremental.
+- Testes: `tests/test_radar_incremental.py` (11) e 2 testes de tela em `tests/test_radar_cache.py`.
+
 ## Próxima versão — telas sem travar durante buscas grandes do Radar (2026-12-18)
 
 - **Banco sempre em WAL**: o banco do PC estava no modo DELETE (gravado assim pela importação de backup), e nesse modo a

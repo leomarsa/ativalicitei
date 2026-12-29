@@ -39,6 +39,34 @@ AZUL_CLARO, VERDE_CLARO, AMARELO_CLARO = "#E8F0FB", "#E3F4EA", "#FFF4D6"
 # Utilitários
 # ==========================================================================
 
+def rotulo_incremental(horas) -> str:
+    return "Desligada (sempre completa)" if not horas else f"Até {horas} horas"
+
+
+def duracao_aproximada(segundos) -> str:
+    minutos = round((segundos or 0) / 60)
+    if minutos < 1:
+        return "menos de 1 minuto"
+    return "cerca de 1 minuto" if minutos == 1 else f"cerca de {minutos} minutos"
+
+
+def texto_consulta_nacional(filtros, base=None) -> str:
+    """Aviso antes de consultar o Brasil inteiro, com a duração esperada (histórico) ou a atualização incremental."""
+    if base is not None:
+        return ("Nenhum estado foi escolhido. Como a última consulta completa do Brasil com estes filtros foi em "
+                f"{data_br(base['concluida_em'])}, só será consultado o que foi publicado desde "
+                f"{D.desde_incremental(base):%d/%m} (atualização incremental). Costuma ser bem mais rápido que a "
+                "consulta completa.\n\nDeseja continuar?")
+    est = D.estimativa_consulta(filtros)
+    if est is not None:
+        tempo = (f"A última consulta parecida, em {data_br(est['quando'])}, levou {duracao_aproximada(est['segundos'])} "
+                 f"e trouxe {est['total']} licitações.")
+    else:
+        tempo = "Ainda não há uma consulta parecida para estimar o tempo: pode levar vários minutos."
+    return ("Nenhum estado foi escolhido: a consulta será feita em todo o Brasil (milhares de registros).\n\n"
+            f"{tempo}\n\nEscolher um estado deixa a busca muito mais rápida.\n\nDeseja continuar?")
+
+
 def data_br(iso, hora=True) -> str:
     if not iso:
         return "—"
@@ -749,14 +777,20 @@ class TelaBusca(ttk.Frame):
             self._progresso_visivel(True)
             self._mostrar_progresso({"etapa": "Verificando o cache local", "percentual": 0})
             c = D.consulta_cache(filtros, cc.minutos, permitir_vencido=not cc.auto_atualizar)
+            if c is None:
+                # outra consulta válida e mais ampla já trouxe tudo: filtra o que está guardado
+                c = D.consulta_derivada(filtros, cc.minutos)
             if c is not None:
-                self._usar_cache(c, vencido=c["vencido"])
+                base = c.get("derivada_de")
+                self._usar_cache(c, vencido=c["vencido"], aviso=None if base is None else (
+                    f"Filtrado da consulta de {data_br(base['concluida_em'])} já guardada, sem baixar de novo · "
+                    f"{len(c['registros'])} registros · válido até {c['valido_ate']:%d/%m %H:%M}"))
                 return
             self._progresso_visivel(False)
+        base = D.base_incremental(filtros, cc.incremental_horas) if cc.ativo else None
+        desde = D.desde_incremental(base) if base is not None else None
         D.interromper_sincronizacao_painel()   # a busca do usuário tem prioridade sobre a sincronização automática
-        if not filtros.uf and not E.confirmar(
-                self, "Consulta nacional", "Nenhum estado foi escolhido: a consulta será feita em todo o Brasil e pode "
-                                           "levar vários minutos (milhares de registros).\n\nDeseja continuar?"):
+        if not filtros.uf and not E.confirmar(self, "Consulta nacional", texto_consulta_nacional(filtros, base)):
             return
         cfg = D.configuracao()
         iniciada = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -771,19 +805,23 @@ class TelaBusca(ttk.Frame):
 
         def trabalho(cancelar, prog):
             cliente = R.ClienteHTTP(cancelar, cfg.timeout)
-            res = R.buscar(filtros, cliente, cfg, progresso=prog)
+            res = R.buscar(filtros, cliente, cfg, progresso=prog, desde=desde)
             # gravação no SQLite em segundo plano (conexão própria desta thread): 95 % → 99 %
             if not res.cancelada:
                 prog({"etapa": "Gravando no banco local", "percentual": 96, "registros": len(res.registros)})
             D.salvar_resultados(res.registros)
             D.registrar_logs(res.logs)
+            novos = None
+            if base is not None and not res.cancelada:
+                # incremental: junta o que chegou agora com a consulta completa anterior
+                res, novos = D.juntar_incremental(base, res, filtros)
             cid = D.registrar_consulta(filtros, res, iniciada, int((time.monotonic() - t0) * 1000))
             if not res.cancelada:
                 prog({"etapa": "Preparando a apresentação", "percentual": 99, "registros": len(res.registros)})
-            return res, cid
+            return res, cid, novos
 
         def ok(resultado):
-            res, _ = resultado
+            res, _, novos = resultado
             self.ultima = D.ultima_consulta()
             status = "cancelada" if res.cancelada else ("incompleta" if res.incompleta else "concluida")
             controles = [r["numero_controle"] for r in res.registros]
@@ -803,9 +841,13 @@ class TelaBusca(ttk.Frame):
             if status == "concluida":
                 self._progresso_visivel(True)
                 self._percentual(100)
-                self._status(f"Consulta concluída em {decorrido} · {len(self.registros)} registros · resultado "
-                             f"guardado no cache por {cc.minutos} min" if cc.ativo else
-                             f"Consulta concluída em {decorrido} · {len(self.registros)} registros")
+                if novos is not None:
+                    self._status(f"Atualização incremental em {decorrido}: {novos} licitações publicadas ou alteradas "
+                                 f"desde {data_br(base['concluida_em'])} · {len(self.registros)} registros no total")
+                else:
+                    self._status(f"Consulta concluída em {decorrido} · {len(self.registros)} registros · resultado "
+                                 f"guardado no cache por {cc.minutos} min" if cc.ativo else
+                                 f"Consulta concluída em {decorrido} · {len(self.registros)} registros")
             elif anterior is not None:
                 self._origem(True, anterior["concluida_em"], len(self.registros), anterior["vencido"])
                 self._status(f"Consulta parcial: uma fonte ficou indisponível. Exibindo o último resultado completo "
@@ -2159,13 +2201,16 @@ class DialogoConfigRadar(E.Dialogo):
                                                                                      sticky="w")
         ttk.Label(f, style="Suave.TLabel", wraplength=680, justify="left", text=(
             "Cada busca concluída fica guardada no banco local (também depois de fechar o sistema). Repetindo os "
-            "mesmos filtros dentro da validade, o resultado aparece na hora, sem consultar as APIs. Os prazos são "
-            "sempre reavaliados: licitações já encerradas não aparecem como abertas.")).grid(
+            "mesmos filtros dentro da validade, o resultado aparece na hora, sem consultar as APIs. Uma busca mais "
+            "restrita (outra palavra-chave, modalidade, faixa de valor ou estado dentro de uma busca do Brasil) é "
+            "filtrada do que já foi baixado. Os prazos são sempre reavaliados: licitações já encerradas não aparecem "
+            "como abertas.")).grid(
             row=1, column=0, columnspan=2, sticky="w", pady=(2, 10))
         self.c_ativo = tk.BooleanVar(value=cc.ativo)
         self.c_auto = tk.BooleanVar(value=cc.auto_atualizar)
         self.c_anterior = tk.BooleanVar(value=cc.usar_anterior)
         self.c_min = tk.StringVar(value=f"{cc.minutos} minutos")
+        self.c_inc = tk.StringVar(value=rotulo_incremental(cc.incremental_horas))
         ttk.Checkbutton(f, text="Usar o cache das buscas", variable=self.c_ativo).grid(row=2, column=0, columnspan=2,
                                                                                        sticky="w", pady=3)
         ttk.Label(f, text="Validade do cache").grid(row=3, column=0, sticky="w", pady=3)
@@ -2177,18 +2222,26 @@ class DialogoConfigRadar(E.Dialogo):
         ttk.Checkbutton(f, variable=self.c_anterior, text=(
             "Se uma API estiver indisponível, mostrar o último resultado completo guardado")).grid(
             row=5, column=0, columnspan=2, sticky="w", pady=3)
+        ttk.Label(f, text="Atualização incremental").grid(row=6, column=0, sticky="w", pady=3)
+        ttk.Combobox(f, textvariable=self.c_inc, state="readonly", width=22,
+                     values=[rotulo_incremental(h) for h in D.INCREMENTAL_HORAS]).grid(row=6, column=1, sticky="w",
+                                                                                       padx=8)
+        ttk.Label(f, style="Suave.TLabel", wraplength=680, justify="left", text=(
+            "Dentro desse prazo após uma consulta completa, atualizar pede às APIs só o que foi publicado desde ela. "
+            "Depois do prazo, a consulta volta a ser completa (traz também cancelamentos e prazos alterados).")).grid(
+            row=7, column=0, columnspan=2, sticky="w", pady=(0, 4))
         caixa = tk.Frame(f, bg=E.BRANCO, highlightbackground=E.BORDA, highlightthickness=1)
-        caixa.grid(row=6, column=0, columnspan=2, sticky="ew", pady=(14, 6))
+        caixa.grid(row=8, column=0, columnspan=2, sticky="ew", pady=(14, 6))
         self.lb_est = tk.Label(caixa, bg=E.BRANCO, fg=E.TEXTO, font=E.F_NORMAL, justify="left", anchor="w",
                                padx=12, pady=10)
         self.lb_est.pack(fill="x")
         ttk.Button(f, text="Limpar somente o cache…", style="Perigo.TButton", command=self._limpar_cache).grid(
-            row=7, column=0, sticky="w", pady=(4, 0))
+            row=9, column=0, sticky="w", pady=(4, 0))
         ttk.Label(f, style="Suave.TLabel", wraplength=680, justify="left", text=(
             "A limpeza apaga o histórico de buscas e as licitações do Radar que não têm vínculo. Nunca apaga "
             "favoritas, licitações importadas para cotação, análises de IA, documentos baixados, licitações "
             "cadastradas, cotações, fornecedores, configurações ou chaves.")).grid(
-            row=8, column=0, columnspan=2, sticky="w", pady=(6, 0))
+            row=10, column=0, columnspan=2, sticky="w", pady=(6, 0))
         self._estatisticas()
 
     def _estatisticas(self):
@@ -2264,6 +2317,8 @@ class DialogoConfigRadar(E.Dialogo):
         D.salvar("cache_minutos", self.c_min.get().split()[0])
         D.salvar("cache_auto_atualizar", "1" if self.c_auto.get() else "0")
         D.salvar("cache_usar_anterior", "1" if self.c_anterior.get() else "0")
+        D.salvar("cache_incremental_horas", str(next((h for h in D.INCREMENTAL_HORAS
+                                                      if rotulo_incremental(h) == self.c_inc.get()), 24)))
         self.destroy()
 
 
