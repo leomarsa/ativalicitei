@@ -3,6 +3,10 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
+## Próxima versão — Veículos em Configurações
+
+- Nova aba **Configurações › Veículos**, ao lado de Emitente, com o botão Salvar fixo da janela. O menu
+  *Configurações › Veículos…* abre essa aba; o botão *Veículos…* da Logística continua abrindo o mesmo cadastro.
 ## Próxima versão — Central de Conectividade e Modo Offline · esquema 26
 - `conectividade.py`, `conectividade_dados.py`, `conectividade_ui.py`: diagnóstico por DNS + HTTPS + latência em
   vários destinos, estados ONLINE/INSTÁVEL/OFFLINE/VERIFICANDO/INDETERMINADO, estados de serviço (disponível,
