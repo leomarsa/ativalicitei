@@ -421,6 +421,9 @@ def processar_fila(cli: W.ClienteEvolution = None, agora=None, limite: int = 10,
     dono = dono or f"{socket.gethostname()}:{os.getpid()}"
     dormir = dormir if dormir is not None else time.sleep
     recuperar_interrompidas(agora)
+    if _sem_internet():
+        res["motivo"] = "sem acesso à internet — as mensagens continuam na fila e serão enviadas na reconexão"
+        return res
     pendentes = [dict(r) for r in _con().execute(
         "SELECT * FROM whatsapp_mensagens WHERE direcao='saida' AND status='pendente' AND "
         "(proxima_tentativa IS NULL OR proxima_tentativa <= ?) ORDER BY id LIMIT ?", (_fmt(agora), int(limite)))]
@@ -457,6 +460,25 @@ def processar_fila(cli: W.ClienteEvolution = None, agora=None, limite: int = 10,
                 r = cli.enviar_texto(m["instancia"] or obter("instancia"), m["numero"], m["conteudo"])
         except W.ErroEvolution as exc:
             tent = m["tentativas"] + 1
+            if getattr(exc, "incerto", False):
+                # o servidor pode ter entregado: nunca reenvia automaticamente (evita mensagem duplicada)
+                _finalizar(m["id"], "falha", tentativas=tent, erro="Resultado do envio incerto (tempo esgotado "
+                           "aguardando a resposta do servidor). Confira no WhatsApp antes de reenviar.")
+                res["falhas"] += 1
+                res["motivo"] = str(exc)
+                break
+            if exc.tipo == "rede" and _confirmar_offline():
+                # sem internet: volta para a fila sem gastar tentativa
+                _finalizar(m["id"], "pendente", erro="Sem acesso à internet — aguardando a reconexão.",
+                           proxima=_fmt(agora + timedelta(seconds=60)))
+                res["reagendadas"] += 1
+                res["motivo"] = "sem acesso à internet — mensagens mantidas na fila"
+                break
+            if exc.tipo == "instancia":
+                _finalizar(m["id"], "pendente", erro=str(exc), proxima=_fmt(agora + timedelta(minutes=5)))
+                res["reagendadas"] += 1
+                res["motivo"] = str(exc)
+                break
             if exc.repetivel and tent < m["max_tentativas"]:
                 espera = exc.retry_after or ESPERAS_REENVIO[min(tent - 1, len(ESPERAS_REENVIO) - 1)]
                 _finalizar(m["id"], "pendente", erro=str(exc), tentativas=tent,
@@ -477,6 +499,23 @@ def processar_fila(cli: W.ClienteEvolution = None, agora=None, limite: int = 10,
         usadas += 1
         res["enviadas"] += 1
     return res
+
+
+def _sem_internet() -> bool:
+    try:
+        import conectividade
+        return not conectividade.permite_rede()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _confirmar_offline() -> bool:
+    """Separa "sem internet" de "servidor Evolution fora do ar" refazendo o diagnóstico global."""
+    try:
+        import conectividade
+        return conectividade.confirmar_offline()
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _finalizar(mid, status, erro=None, tentativas=None, proxima=None, mensagem_id=None, enviada=None):
