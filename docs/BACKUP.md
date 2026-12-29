@@ -51,6 +51,25 @@ A aba lista sozinha os backups encontrados na pasta de backups deste computador 
 Trabalho, Downloads, Documentos (também do OneDrive) e na raiz de pendrives e discos. Cópias simples do banco
 (`.sqlite3`/`.db`) dessas pastas de backups também podem ser importadas (só o banco, sem arquivos nem credenciais).
 
+## Backup automático
+
+Em *Configurações › Backup e migração › 3. Backup automático*: ligue, escolha **diário** ou **semanal**, o horário, a
+pasta (em branco = pasta de backups do programa; de preferência um disco externo ou pasta sincronizada com a nuvem)
+e quantos backups automáticos guardar (padrão 7). *Salvar agendamento* (ou o Salvar da janela) grava.
+
+- Quem faz: o Worker, se estiver ligado, confere a cada minuto; o programa aberto confere 2 minutos depois de abrir
+  e a cada 15 minutos. A trava `backup` impede duas cópias ao mesmo tempo.
+- Se o computador estava desligado no horário, o backup sai na primeira conferência depois, e o próximo não vem
+  antes de 12 horas (diário).
+- O pacote é o mesmo da exportação, **sem senha e sem credenciais** (para migrar, use a exportação com senha).
+- Depois de uma falha (pendrive desconectado, sem espaço), nova tentativa só após 30 minutos; a falha aparece no
+  histórico e no resumo da aba.
+- Retenção: apaga só os backups **automáticos** mais antigos que ele mesmo criou na pasta configurada. Backups
+  manuais e outros arquivos nunca são apagados.
+- Configurações (tabela `configuracoes`): `backup_auto_ativo`, `backup_auto_frequencia`, `backup_auto_hora`,
+  `backup_auto_destino`, `backup_auto_manter`, `backup_auto_arquivos`, `backup_auto_ultimo`, `backup_auto_falha_em`.
+  Sem migração de banco.
+
 ## Teste de migração (instalação nova)
 
 1. No computador atual: Configurações › Backup e migração › marque *Proteger com senha*, defina a senha e clique em
@@ -69,5 +88,7 @@ Trabalho, Downloads, Documentos (também do OneDrive) e na raiz de pendrives e d
 - `backup_restore.py`: verificação, extração segura, importação e reversão (sem tkinter).
 - `backup_crypto.py`: arquivo `.zip.aes` (AES-256-GCM em blocos de 1 MiB, KDF da senha com limites conferidos).
 - `backup_ui.py`: aba de Configurações (operações em thread, progresso e cancelamento).
+- `backup_agendado.py`: agendamento, execução e retenção do backup automático (sem tkinter).
 - Banco: migração **22** (`backup_historico`, sem senhas).
 - Testes: `tests/test_backup.py` (pastas e bancos temporários, credenciais fictícias).
+- Testes do automático: `tests/test_backup_agendado.py`.

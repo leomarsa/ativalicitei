@@ -3,6 +3,13 @@
 Todas as versões preservam o banco de dados existente. As mudanças de estrutura são migrações numeradas
 (`PRAGMA user_version`), com cópia de segurança automática antes de cada uma.
 
+## Próxima versão — Backup automático
+
+- *Configurações › Backup e migração* ganhou **Backup automático**: diário ou semanal, horário, pasta e quantos
+  guardar (padrão 7). Feito pelo Worker (a cada minuto) ou pelo programa aberto (a cada 15 minutos), com a mesma
+  trava da exportação. Usa o pacote da exportação, sem senha e sem credenciais.
+- Retenção apaga só os automáticos mais antigos da pasta configurada; manuais nunca. Falha espera 30 minutos.
+- Histórico mostra a operação "Automático". Sem migração de banco. Guia: `docs/BACKUP.md`.
 ## Próxima versão — Veículos em Configurações
 
 - Nova aba **Configurações › Veículos**, ao lado de Emitente, com o botão Salvar fixo da janela. O menu
